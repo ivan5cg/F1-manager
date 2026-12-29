@@ -45,3 +45,8 @@ export function humedadCarroceria(anterior: number | undefined, lluvia: number, 
   if (anterior === undefined) return objetivo;
   return anterior + (objetivo - anterior) * (1 - Math.exp(-dt / (objetivo > anterior ? 8 : 120)));
 }
+
+/** Deriva lateral por metro de caída. Viento en km/h y caída de referencia de 8 m/s. */
+export function inclinacionLluvia(viento: number) {
+  return Math.min(0.85, Math.max(0, viento) / (3.6 * 8));
+}

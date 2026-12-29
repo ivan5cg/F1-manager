@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela } from "../src/ui/map3d/climaVisual";
+import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia } from "../src/ui/map3d/climaVisual";
 
 test("los reflejos conservan los más cercanos en orden, incluidos empates y cambios de cámara", () => {
   const focos = Array.from({ length: 240 }, (_, i) => ({ x: i % 12, z: (i * 13) % 70, id: i }));
@@ -51,4 +51,11 @@ test("la humedad permanece en la carrocería al cambiar de cámara y se evapora 
   assert.ok(a > 0.7 && a < 0.8);
   assert.ok(Math.abs(humedadCarroceria(a, 0, 30) - humedadCarroceria(mojado, 0, 60)) < 1e-10);
   assert.ok(humedadCarroceria(0, 1.5, 30) > 0.95);
+});
+
+test("la lluvia cae vertical en calma y se inclina con el viento sin volverse horizontal", () => {
+  assert.equal(inclinacionLluvia(0), 0);
+  assert.equal(inclinacionLluvia(14.4), 0.5);
+  assert.ok(inclinacionLluvia(20) > inclinacionLluvia(10));
+  assert.equal(inclinacionLluvia(120), 0.85);
 });

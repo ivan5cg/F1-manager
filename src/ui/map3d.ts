@@ -16,7 +16,7 @@
 //    (F1_TRACK_ADS, más abajo), por decisión del proyecto.
 import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
-import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela } from "./map3d/climaVisual";
+import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
@@ -220,7 +220,7 @@ ruidoNubes.minFilter = ruidoNubes.magFilter = THREE.LinearFilter;
 ruidoNubes.wrapS = ruidoNubes.wrapT = ruidoNubes.wrapR = THREE.RepeatWrapping;
 ruidoNubes.needsUpdate = true;
 const skyU = { uRuido: { value: ruidoNubes }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
-  uCloudCol: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uNight: { value: 0 }, uCity: { value: 0 }, uFlash: { value: 0 },
+  uCloudCol: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uOcaso: { value: 0 }, uNight: { value: 0 }, uCity: { value: 0 }, uFlash: { value: 0 },
   uWx: { value: null }, uWxR: { value: 40000 }, uCam: { value: new THREE.Vector2() }, uWind: { value: new THREE.Vector2() },
   uVol: { value: 4 } }; // Número de muestras de densidad a lo largo de cada rayo.
 const _dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
@@ -229,11 +229,15 @@ const envHdriU = { uHdriA: { value: _dummyTex }, uHdriB: { value: _dummyTex }, u
 const skyMat = (env) => new THREE.ShaderMaterial({
   uniforms: { ...skyU, ...envHdriU, uEnv: { value: env } }, precision: "highp", fog: false, depthWrite: false,
   vertexShader: VERTICE_CIELO,
-  fragmentShader: `uniform vec3 uZen, uHor, uSun, uSunCol, uCloudCol, uGround; uniform float uEnv, uNight, uWxR, uCity, uFlash, uVol, uHdriMix, uHdriHas; uniform vec2 uCam, uWind; uniform sampler2D uWx, uHdriA, uHdriB; varying highp vec3 vDir;` + GLSL_NOISE + VOLUMEN_NUBES + `
+  fragmentShader: `uniform vec3 uZen, uHor, uSun, uSunCol, uCloudCol, uGround; uniform float uEnv, uNight, uOcaso, uWxR, uCity, uFlash, uVol, uHdriMix, uHdriHas; uniform vec2 uCam, uWind; uniform sampler2D uWx, uHdriA, uHdriB; varying highp vec3 vDir;` + GLSL_NOISE + VOLUMEN_NUBES + `
     void main(){
       vec3 d = normalize(vDir);
       float up = max(d.y, 0.0);
-      vec3 col = mix(uHor, uZen, pow(up, 0.5));
+      vec3 col = mix(uHor, uZen, 1.0 - exp(-3.1 * up));
+      // Franja ámbar hacia el sol y anticrepúsculo rosado en la dirección opuesta.
+      float rumbo = dot(d.xz, uSun.xz);
+      float aureola = exp(-abs(up - .065) * 8.) * uOcaso;
+      col += mix(vec3(.21,.045,.065), vec3(.82,.265,.045), smoothstep(-.4,.95,rumbo)) * aureola;
       float s = clamp(dot(d, uSun), 0.0, 1.0);
       // bruma: el cielo se aclara hacia el sol, sobre todo cerca del horizonte
       col += uSunCol * (pow(s, 6.0) * 0.10 + pow(s, 40.0) * 0.22) * (1.0 - 0.6 * up);
@@ -245,20 +249,34 @@ const skyMat = (env) => new THREE.ShaderMaterial({
       // estrellas
       if (uNight > 0.01 && uEnv < 0.5 && d.y > .03) {
         vec2 sq = d.xz / (d.y + 0.35) * 150.0; float st = h21(floor(sq));
-        col += vec3(0.8, 0.86, 1.0) * step(0.9972, st) * (1.-smoothstep(0.1, 0.5, length(fract(sq) - 0.5))) * uNight * smoothstep(0.03, 0.3, d.y) * (0.4 + 2.2 * fract(st * 91.7));
+        col += vec3(0.8, 0.86, 1.0) * step(0.9972, st) * (1.-smoothstep(0.1, 0.5, length(fract(sq) - 0.5))) * smoothstep(.64,1.,uNight) * smoothstep(0.03, 0.3, d.y) * (0.4 + 2.2 * fract(st * 91.7));
       }
       float c = 0.0;
       if (d.y > 0.0) {
         vec2 pw = uCam + d.xz * (1600.0 / sqrt(d.y*d.y+.0049));
         vec2 wx = texture2D(uWx, pw / (2.0 * uWxR) + 0.5).rg;
+        // Cirros altos con deriva distinta. Reutilizan el volumen de ruido del cielo.
+        if (uVol >= 5. && wx.g < .85 && d.y > .035) {
+          vec2 alto = (uCam + d.xz * (5400. / (d.y + .09))) / 2600. + 1.6 * uWind;
+          vec2 eje = mat2(.8,.6,-.6,.8) * alto;
+          float velo = ruido(vec3(eje * vec2(.042,.20), .74));
+          float hilo = ruido(vec3(eje * vec2(.09,.65), .36));
+          float cirro = smoothstep(.53,.77,.72*velo+.28*hilo) * smoothstep(.035,.19,d.y)
+            * smoothstep(.0,.16,wx.g) * (1.-smoothstep(.52,.85,wx.g));
+          col = mix(col, uCloudCol + vec3(.53,.14,.02)*uOcaso, .27*cirro);
+        }
         vec4 nube = integrarNubes(d, s, wx);
         c = nube.a;
         col = col*(1.-c) + nube.rgb;
         // Jirones de lluvia en coordenadas cartesianas para cerrar los 360° sin costura.
         if (wx.r > .001 && d.y < .24) {
           float fall = smoothstep(0.,.04,d.y)*(1.-smoothstep(.04,.24,d.y));
-          float streak = ruido(vec3(d.xz*4. + uWind*.12,d.y*.5));
-          col = mix(col, uCloudCol*.36, wx.r*fall*.8*(uEnv>.5 ? 1. : .45+.55*streak));
+          vec2 frente = d.xz + uWind*.035;
+          float streak = ruido(vec3(frente*3.4,d.y*.65));
+          float bandas = ruido(vec3(frente*16.,d.y*1.6));
+          float cortina = smoothstep(.22,.74,.73*streak+.27*bandas);
+          vec3 agua = uCloudCol * mix(vec3(.48,.56,.67),vec3(.15,.21,.32),cortina);
+          col = mix(col, agua, fall * min(.9,wx.r*1.36) * (.44+.56*cortina));
         }
       }
       col += uSunCol * disc * (1.0 - c) * (1.0 - uEnv);
@@ -6380,6 +6398,7 @@ function updateLight(dt, now) {
   const grey = cloud * 0.85 * day;
   const zen = _c1.copy(SKY.zNight).lerp(_c3.copy(SKY.zDay).lerp(SKY.zDusk, warm), day).lerp(SKY.zGrey, grey);
   const hor = _c2.copy(SKY.hNight).lerp(_c3.copy(SKY.hDay).lerp(SKY.hDusk, warm * 0.8), day).lerp(SKY.hGrey, grey);
+  skyU.uOcaso.value = warm * (1 - rainDim);
   skyU.uZen.value.copy(zen); skyU.uHor.value.copy(hor); skyU.uSun.value.copy(sunDir); skyU.uNight.value = 1 - day;
   skyU.uSunCol.value.copy(sun.color).multiplyScalar(day * (1 - 0.7 * cloud) + 0.25 * (1 - sunK));
   skyU.uCloudCol.value.setRGB(1, 1, 1).lerp(hor, 0.3 + 0.4 * cloud).multiplyScalar((0.25 + 0.75 * day) * 1.1);
@@ -6586,6 +6605,7 @@ function lowerQuality() {
 
 // ------------------------------------------------------------------ lluvia
 const RAIN_N = 1300;
+const desplazamientoLluvia = new THREE.Vector2();
 const rain = (() => {
   const seed = new Float32Array(RAIN_N * 6), end = new Float32Array(RAIN_N * 2);
   for (let i = 0; i < RAIN_N; i++) { const a = Math.random(), b = Math.random(), c = Math.random(); seed.set([a, b, c, a, b, c], i * 6); end[i * 2 + 1] = 1; }
@@ -6593,15 +6613,26 @@ const rain = (() => {
   g.setAttribute("position", new THREE.BufferAttribute(seed, 3));
   g.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
   const m = new THREE.ShaderMaterial({
-    uniforms: { uCenter: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(100, 100, 100) }, uTime: { value: 0 }, uLum: { value: 1 }, uWind: { value: new THREE.Vector2() }, uTex: U.uCloud, uTexR: U.uTexR },
-    vertexShader: `attribute float aEnd; uniform vec3 uCenter, uSize; uniform float uTime, uTexR; uniform vec2 uWind; uniform sampler2D uTex; varying float vA, vEnd, vDist;
-      void main(){ vec3 q = fract(position + vec3(uWind.x * uTime * 0.25, -uTime * (0.9 + position.x * 0.5), uWind.y * uTime * 0.25)) - 0.5;
-        vec3 p = uCenter + q * uSize; p.y += uSize.y * 0.45; p += aEnd * vec3(uWind.x * 0.4, -1.0, uWind.y * 0.4) * uSize.y * 0.016;
-        vA = texture2D(uTex, p.xz / (2.0 * uTexR) + 0.5).r; vEnd = aEnd; vDist = length((modelViewMatrix * vec4(p, 1.0)).xyz);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+    uniforms: { uDesplazamiento: { value: desplazamientoLluvia }, uCenter: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector3(100, 100, 100) }, uTime: { value: 0 }, uLum: { value: 1 }, uWind: { value: new THREE.Vector2() }, uTex: U.uCloud, uTexR: U.uTexR },
+    vertexShader: `attribute float aEnd; uniform vec3 uCenter, uSize; uniform float uTime, uTexR; uniform vec2 uWind, uDesplazamiento; uniform sampler2D uTex; varying float vA, vEnd, vDist;
+      void main(){
+        float tam = fract(position.x * 71.3 + position.z * 37.2);
+        // Desplazamiento acumulado para que al girar el viento las gotas no salten.
+        vec3 q = fract(position + vec3(uDesplazamiento.x, -uTime*(.22+.14*tam), uDesplazamiento.y)) - .5;
+        vec3 p = uCenter + q * uSize; p.y += uSize.y * .45;
+        float intensidad = texture2D(uTex, p.xz / (2.0 * uTexR) + 0.5).r;
+        float largo = min(1.35,uSize.y*.018) * (.37+.63*tam) * (.75+.65*intensidad);
+        p += aEnd * vec3(uWind.x, -1.0, uWind.y) * largo;
+        vA = smoothstep(.0,.25,intensidad) * (.09+.21*tam) * (.55+.65*intensidad);
+        vA *= smoothstep(.0,.12,intensidad - .48*fract(position.z*123.7));
+        vEnd = aEnd;
+        vec4 vista = modelViewMatrix * vec4(p,1.);
+        vDist = length(vista.xyz);
+        gl_Position = projectionMatrix * vista; }`,
     fragmentShader: `uniform float uLum; varying float vA, vEnd, vDist;
-      void main(){ float fade = sin(vEnd * 3.14159) * smoothstep(3.0, 14.0, vDist) * (1.0 - smoothstep(140.0, 420.0, vDist));
-        gl_FragColor = vec4(vec3(0.78, 0.82, 0.88) * uLum, min(0.22, vA * 0.55) * fade);
+      void main(){ float fade = smoothstep(.0,.83,vEnd) * (1.-smoothstep(.82,1.,vEnd))
+                              * smoothstep(2.0, 10.0, vDist) * (1.0 - smoothstep(100.0, 320.0, vDist));
+        gl_FragColor = vec4(vec3(.81,.88,.99) * uLum, vA * fade);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -6728,7 +6759,7 @@ const LENS_MAT = new THREE.ShaderMaterial({
         vec2 dirGota = normalize(vec2(sign(c.x + 0.5) * uSpeed * 1.4, -0.7));
         vec2 centro = c + 0.5 + (vec2(h21(c + 1.3), h21(c + 2.7)) - 0.5) * 0.22;
         vec2 delta = g - centro - dirGota * salida * (0.19 + 0.16 * uSpeed);
-        float base = (0.035 + 0.078 * h21(c + 8.1)) * smoothstep(0.0, 0.18, ph);
+        float base = (0.023 + 0.073 * h21(c + 8.1)) * smoothstep(0.0, 0.18, ph);
         float r = max(0.001, base * sqrt(1.0 + 0.36 * pareja * fusion));
         float longitudinal = dot(delta, dirGota);
         vec2 localGota = delta - dirGota * longitudinal * salida * (0.16 + 0.28 * uSpeed);
@@ -6742,10 +6773,14 @@ const LENS_MAT = new THREE.ShaderMaterial({
         }
         float m = (1.0 - smoothstep(r * 0.6, r, d)) * smoothstep(0.0, 0.12, ph)
           * (1.0 - smoothstep(0.78 - 0.16 * uSpeed, 1.0, ph));
-        // el borde oscuro y un brillo arriba a la izquierda: lo que hace que se lea como una gota
-        float rim = smoothstep(r * 0.55, r, d), hi = 1.0 - smoothstep(0.0, r * 0.35, length(localGota + vec2(r * 0.35, -r * 0.35)));
-        col += m * (vec3(0.05) * rim + vec3(0.9) * hi);
-        a = max(a, m * (0.25 + 0.4 * rim + 0.6 * hi));
+        // Interior transparente, borde en sombra y reflejo del cielo en el labio inferior.
+        vec2 n = localGota / r;
+        float rim = smoothstep(.43,.88,d/r);
+        float hi = 1. - smoothstep(.04,.32,length(n-vec2(-.28,.39)));
+        float arco = smoothstep(.36,.73,d/r) * smoothstep(.08,.58,-n.y);
+        float brillo = hi + .66*arco;
+        col += m * (vec3(.065,.092,.13)*rim + vec3(.83,.91,1.)*brillo);
+        a = max(a, m * (.075 + .52*rim + .72*brillo));
       }
       // suciedad: motas pardas, más hacia los bordes
       float e = smoothstep(0.15, 0.55, length(p * vec2(0.8, 1.2)));
@@ -9626,7 +9661,9 @@ function draw3d(dt, now) {
     if (!isPaused()) rainClock += dt * 1.6 * (replay ? replay.speed : 1);
     const u = rain.material.uniforms, sz = clamp(halfH * 3.2, 60, 4000);
     u.uTime.value = rainClock; u.uLum.value = 0.28 + 0.65 * dayK + 0.25 * U.uFlood.value; u.uCenter.value.copy(cur.look); u.uSize.value.set(sz, sz * 0.75, sz);
-    u.uWind.value.set(Math.cos(sess.weather.windDir), -Math.sin(sess.weather.windDir));
+    const deriva = inclinacionLluvia(sess.weather.surfaceWind ?? 0);
+    u.uWind.value.set(Math.cos(smoothWindDir) * deriva, -Math.sin(smoothWindDir) * deriva);
+    if (!isPaused()) desplazamientoLluvia.addScaledVector(u.uWind.value, dt * .32 * (replay ? replay.speed : 1));
   }
   // motas rápidas de aire/polvo junto a la cámara a alta velocidad (solo en cámara a bordo / piloto con q >= 1)
   {
