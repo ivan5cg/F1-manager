@@ -8,6 +8,7 @@
 // paquetes discretos con aciertos y fallos, evolución de unidad de potencia por motorista y mejora de fiabilidad).
 import { Rng, clamp } from "./rng";
 import type { TeamDef } from "./session";
+import { CREDITO, FOCO_K, type EcoState, type Foco } from "./economia";
 
 export type DevArea = "aero" | "motor" | "fiab";
 export type DevSize = 1 | 2 | 3;
@@ -24,6 +25,8 @@ export interface DevPart {
 export interface DevState {
   budget: number;
   parts: DevPart[];
+  /** El dinero de la temporada (economia.ts). Sin él, una temporada de antes: presupuesto fijo y piezas a la carta. */
+  eco?: EcoState;
   /** Sistema de túnel de viento (temporadas desde noviembre de 2026): sin él, la aerodinámica va por piezas. */
   aero?: AeroPlan;
 }
@@ -75,6 +78,13 @@ export interface AeroPkg {
   otherLaps?: number;
   medido?: number;
   sigma?: number;
+  /** Con dinero de la pista (economia.ts): en qué se trabajó, lo que rindió el dinero (1, lo normal) y lo que trae además. */
+  foco?: Foco;
+  dinero?: number;
+  motor?: number;
+  fiab?: number;
+  /** Agarre que se guarda para el coche del año que viene. */
+  futuro?: number;
   /** ¿Se monta? Sin decidir, va en el coche (en los libres se prueba). */
   montar?: boolean;
 }
@@ -164,6 +174,18 @@ export function makeAeroPkg(a: AeroPlan, period: number, cal: number, seed: numb
   const f = r.chance(AERO_BAD) ? r.range(-0.95, 0.05) : clamp(r.gauss(1.02, 0.15), 0.75, 1.35);
   return { period, ready, split: [...splitAt(a, period)], atr, expect, real: expect * f * (realK / Math.max(0.01, devK)) };
 }
+/** Potencia y averías que quita en una temporada entera trabajar siempre en ello, con el dinero normal. */
+export const MOTOR_TEMPORADA = 0.4, FIAB_TEMPORADA = 0.6;
+/** El paquete de un periodo con lo que se eligió y el dinero que había: aerodinámica, motor, fiabilidad y futuro. */
+export function conDinero(p: AeroPkg, cal: number, foco: Foco, dinero: number, motorK = 1): AeroPkg {
+  const k = FOCO_K[foco], n = Math.max(1, aeroPkgCount(cal));
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  return {
+    ...p, foco, dinero: r3(dinero), expect: p.expect * k.aero * dinero, real: p.real * k.aero * dinero,
+    motor: r3((MOTOR_TEMPORADA / n) * k.motor * dinero * motorK), fiab: r3((FIAB_TEMPORADA / n) * k.fiab * dinero),
+    ...(k.futuro ? { futuro: r3(Math.max(0, p.expect) * k.futuro * dinero) } : {}),
+  };
+}
 /** Error de la medida en libres (agarre): sin vueltas de prueba de piezas, ±0,11 s (lo que se intuye del resto de
  *  vueltas); con unas 16 (programa equilibrado), ±0,05 s; con ~40 (validar), ±0,035 s. En fines de semana sprint,
  *  los rastrillos aero en FP1 compensan parcialmente la falta de FP2/FP3. */
@@ -252,7 +274,16 @@ export function devBudget(leftOfCap: number | null): number {
 }
 export const newDev = (leftOfCap: number | null): DevState => ({ budget: devBudget(leftOfCap), parts: [] });
 export const devSpent = (d: DevState) => d.parts.reduce((a, p) => a + p.cost, 0);
-export const devLeft = (d: DevState) => Math.round((d.budget - devSpent(d) - (d.aero?.reserva ?? 0)) * 10) / 10;
+export const devLeft = (d: DevState) => (d.eco ? Math.round((d.eco.saldo + CREDITO) * 10) / 10 : Math.round((d.budget - devSpent(d) - (d.aero?.reserva ?? 0)) * 10) / 10);
+/** Un gasto extraordinario (un fichaje): con dinero de la pista, recorta las mejoras siguientes. */
+export function gastar(d: DevState, m: number): void {
+  if (d.eco) d.eco.saldo = Math.round((d.eco.saldo - m) * 100) / 100;
+  else d.budget = Math.round((d.budget - m) * 10) / 10;
+}
+
+/** Lo que ha ido llegando al coche este año: las piezas de una temporada de antes y las mejoras de cada periodo ya montadas. */
+export const llegadas = (d: DevState | undefined): Pick<DevPart, "id" | "area" | "ready" | "expect" | "real">[] =>
+  [...(d?.parts ?? []), ...(d?.aero?.pkgs ?? []).filter((p) => p.montar !== false).map((p) => ({ id: 1000 + p.period, area: "aero" as const, ready: p.ready, expect: p.expect, real: p.real }))];
 
 /** Máximo de piezas en fabricación simultánea en la fábrica. */
 export const MAX_CONCURRENT_PARTS = 2;
@@ -287,9 +318,10 @@ export function orderPart(d: DevState, area: DevArea, size: DevSize, round: numb
 /** Lo que llevan las piezas que ya han llegado en la ronda `round`, por área (con los topes). */
 export function devGains(d: DevState | undefined, round: number, works: boolean, motorCap?: number): { aero: number; motor: number; fuel: number; fiab: number } {
   const sum = (a: DevArea) => (d?.parts ?? []).filter((p) => p.area === a && p.ready <= round).reduce((x, p) => x + p.real, 0);
+  const deMejoras = (k: "motor" | "fiab") => (d?.aero?.pkgs ?? []).reduce((x, p) => x + (p.ready <= round ? (p[k] ?? 0) : 0), 0);
   const cap = motorCap ?? (works ? MOTOR_CAP.works : MOTOR_CAP.client);
-  const motor = Math.min(sum("motor"), cap);
-  return { aero: sum("aero"), motor, fuel: Math.min(FUEL_CAP, motor * FUEL_PER_POWER), fiab: Math.min(FIAB_CAP, sum("fiab")) };
+  const motor = Math.min(sum("motor") + deMejoras("motor"), cap);
+  return { aero: sum("aero"), motor, fuel: Math.min(FUEL_CAP, motor * FUEL_PER_POWER), fiab: Math.min(FIAB_CAP, sum("fiab") + deMejoras("fiab")) };
 }
 
 /** El equipo del jugador con sus piezas montadas. */
@@ -372,6 +404,8 @@ export interface AtrPlan {
   /** Temporadas con el túnel de viento del jugador: los rivales también miden sus paquetes y no montan los malos
    *  (y salen mal menos a menudo: AERO_BAD). */
   v2?: boolean;
+  /** Lo que rinde el dinero de un equipo en las carreras de antes de la ronda `hasta` (1, lo normal). Ver economia.ts. */
+  dinero?: (equipo: string, hasta: number) => number;
 }
 
 /** Ronda (índice) de la revisión de mitad de año: tras ~el 45 % del calendario (Austria, la 11.ª de 24); sin ella en
@@ -475,7 +509,8 @@ export function rivalDevAt(base: TeamDef[], seed: number, round: number, totalRo
       const hi = Math.max(lo, Math.min(maxR, Math.round(((i + 1.1) / (nPkg + 0.35)) * maxR)));
       const pkgR = rng.int(lo, hi);
       prevR = pkgR;
-      const expect = totalAeroExp * 0.8 * weights[i] * kAt(pkgR);
+      // (un equipo que rompe coches o puntúa menos de lo esperado trae mejoras más pequeñas)
+      const expect = totalAeroExp * 0.8 * weights[i] * kAt(pkgR) * (pkgR <= rNow ? atrPlan.dinero?.(t.id, pkgR) ?? 1 : 1);
       let f = atrPlan.v2
         ? (rng.chance(AERO_BAD) ? rng.range(-0.5, 0.4) : clamp(rng.gauss(1.03, 0.18), 0.72, 1.42))
         : (rng.chance(0.22) ? rng.range(0.25, 0.65) : clamp(rng.gauss(1.03, 0.18), 0.72, 1.42));

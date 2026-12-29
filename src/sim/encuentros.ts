@@ -12,7 +12,7 @@ import type { ResultRow, TeamDef } from "./session";
 import type { WeekendState } from "./weekend";
 import { applyPress, carRank, expectedPos, moralOf, rivalryOf } from "./morale";
 import { caracterOf, hash, type Caracter } from "./caracter";
-import { carLevel, type DevArea } from "./development";
+import { carLevel, llegadas, type DevArea } from "./development";
 import { setupSigma } from "./setup";
 import { anclasDelMomento, elegirAncla, type Ancla, type RolAncla } from "./anclas";
 import { ruedaDePrensa } from "./ruedaPrensa";
@@ -1455,7 +1455,7 @@ export function evaluarPromesasTrasCarrera(
     if (prom.tipo === "podio") ok = mejorPos <= 3;
     else if (prom.tipo === "puntos") ok = mejorPos <= 10;
     else if (prom.tipo === "mejora") {
-      const huboPieza = !!s.dev?.parts?.some((pt) => pt.ready > prom.ronda && pt.ready <= rondaActual);
+      const huboPieza = llegadas(s.dev).some((pt) => pt.real > 0 && pt.ready > prom.ronda && pt.ready <= rondaActual);
       ok = huboPieza || mejorPos <= 8;
       if (!ok && rondaActual - prom.ronda < 3) continue;
     } else if (prom.tipo === "prioridad") {

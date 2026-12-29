@@ -1,7 +1,7 @@
-import { TEAMS, BASE_TEAMS, MARKET, CIRCUITS, DRIVERS, getTrack, calendarOf, devContext, devBonuses, atrPlan, myAtr, ensureAeroPkgs, useSeason } from "../data";
+import { TEAMS, BASE_TEAMS, MARKET, CIRCUITS, DRIVERS, getTrack, calendarOf, devBonuses, atrPlan, ensureAeroPkgs, useSeason } from "../data";
 import { rivalTechMult } from "../../sim/market";
-import { motorCapFor, DevArea, devLeft, isWorks, devGains, rivalDevAt, atrMult, atrMidRound, DEV_AREAS, DEV_SIZES } from "../../sim/development";
-import { AERO_S, POWER_S, fmtDevS as fmtS, devGainText, devOrderHtml, wireDevOrder } from "../devPanel";
+import { motorCapFor, isWorks, devGains, rivalDevAt, atrMidRound } from "../../sim/development";
+import { AERO_S, POWER_S, fmtDevS as fmtS, devGainText, focoHtml, wireFoco, cuentasHtml, misCuentas, mejoraEnCurso, ritmoDinero, segundosMejora, fmtM } from "../devPanel";
 import { esc, fmtLap, flagHtml, sheet, confirmSheet } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { WeekendInfo } from "../../sim/weekendInfo";
@@ -9,7 +9,7 @@ import type { SessionKind, TeamDef } from "../../sim/sessionMeta";
 import { yearOf } from "../temporadaMeta";
 import { saveSeason, hasSession, getActiveSlot } from "../store";
 import { devPlanoHtml } from "../planos";
-import { tunnelHtml, tunnelFacts, tunnelHelp, wireTunnel, pkgWeekendHtml, wirePkgWeekend, settlePkg, weekendPkg } from "../tunel";
+import { mejorasHtml, tunnelFacts, tunnelHelp, pkgWeekendHtml, wirePkgWeekend, settlePkg, weekendPkg } from "../tunel";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, resultsTable } from "./comun";
 import { longRunsPanel } from "./garaje";
 
@@ -80,26 +80,10 @@ export function wirePreseason(root: HTMLElement, nav: Nav, s: SeasonState, redra
 function devPanel(s: SeasonState, team: TeamDef, cal: string[], done: boolean, hasWeekendPkg: boolean): string {
   const d = s.dev;
   if (!d) return "";
-  const ctx = devContext(s), left = devLeft(d);
-  const { topPotencia, motorK } = devBonuses(s);
+  const { topPotencia } = devBonuses(s);
   const gp = (r: number) => (r < cal.length ? esc(CIRCUITS[cal[r]].gp.replace("Gran Premio de ", "GP de ").replace(/ \(.*\)$/, "")) : "después de la última carrera");
-  const atrNow = myAtr(s, s.round), aeroK = atrMult(atrNow);
   const midR = atrMidRound(cal.length);
-  const atrNext = midR !== null && s.round < midR ? null : atrNow;
-  const atrText = `Tu cuota ATR de túnel de viento y CFD: <b>${atrNow} %</b> (las piezas aerodinámicas rinden ×${aeroK.toFixed(2).replace(".", ",")}). ${
-    midR === null ? "" : atrNext === null ? `Se revisa con la clasificación de constructores tras el ${gp(midR - 1)}: cuanto peor vayas, más túnel.` : "Revisada a mitad de año con la clasificación de constructores."}`;
-  const cap = motorCapFor(team, topPotencia);
-  const now = devGains(d, s.round, isWorks(team), cap);
-  const ICON: Record<DevArea, string> = { aero: "🌀", motor: "⚡", fiab: "🔧" };
-  const order = done ? "" : devOrderHtml(s, d, team, (Object.keys(DEV_AREAS) as DevArea[]).filter((a) => !(d.aero && a === "aero")), cal.length, gp);
-  const parts = d.parts.slice().sort((a, b) => b.id - a.id);
-  const partsHtml = parts.length ? `<div class="dv-parts">${parts.map((p) => {
-    const arrived = p.ready <= s.round, k = p.real / Math.max(1e-9, p.expect);
-    const [icon, val, cls, note] = !arrived ? ["🏭", devGainText(p.area, p.expect), "dim", `en fábrica · llega al ${gp(p.ready)}`]
-      : k < 0.75 ? ["⚠️", devGainText(p.area, p.real), "redt", `decepciona · esperado ${devGainText(p.area, p.expect)}`]
-      : ["✓", devGainText(p.area, p.real), k > 1.12 ? "green" : "", k > 1.12 ? `mejor de lo esperado (${devGainText(p.area, p.expect)})` : "montada"];
-    return `<div class="dv-part"><span class="dv-i">${ICON[p.area]}</span><span class="grow"><b>${DEV_AREAS[p.area].name}</b> <span class="dim small">${DEV_SIZES[p.size].name.toLowerCase()}</span><br><small class="dim">${note}</small></span><b class="${cls}">${icon} ${val}</b></div>`;
-  }).join("")}</div>` : "";
+  const now = devGains(d, s.round, isWorks(team), motorCapFor(team, topPotencia));
 
   // rivales: lo que llega esta ronda y cuánto ha avanzado cada uno (barras)
   let rivalHtml = "";
@@ -123,41 +107,30 @@ function devPanel(s: SeasonState, team: TeamDef, cal: string[], done: boolean, h
     rivalHtml = news.length || bars ? `<div class="dv-sec"><div class="dv-sub">En el paddock · ${gp(Math.min(s.round, cal.length - 1))}</div>${news.length ? news.join("") : `<div class="dim small">Nadie estrena piezas esta ronda.</div>`}${bars}</div>` : "";
   }
 
-  // resumen arriba: presupuesto, cuota ATR y lo que viene del túnel
-  const tf = d.aero ? tunnelFacts(s) : null;
-  const atrShow = tf ? tf.atr : atrNow;
+  // resumen arriba: la mejora que viene, el dinero que lleva y la cuota de túnel
+  const m = mejoraEnCurso(s), dinero = ritmoDinero(m.rinde), ultima = misCuentas(s).at(-1);
+  const tf = tunnelFacts(s);
   const tile = (k: string, v: string, sub: string, extra = "") => `<div class="dv-tile"><i>${k}</i><b>${v}</b>${extra}<span>${sub}</span></div>`;
   const tiles = `<div class="dv-tiles">
-    ${tile("Presupuesto", `${String(left).replace(".", ",")} M`, d.aero ? `libres de ${d.budget} M (${d.aero.reserva} M al túnel)` : `libres de ${d.budget} M`, `<em class="meter"><em style="width:${Math.max(0, Math.min(100, (left / d.budget) * 100))}%"></em></em>`)}
-    ${cal.length > 1 ? tile("Túnel · ATR", `${atrShow} %`, midR !== null && s.round < midR ? `se revisa tras el ${gp(midR - 1)}` : "revisada a mitad de año", `<em class="meter atr"><em style="left:${((atrShow - 70) / 50) * 100}%"></em></em>`) : ""}
-    ${tf ? tile(tf.nextGp ? "Próximo paquete" : "Año que viene", `${tf.fmtExp}`, tf.nextGp ? `llega al ${esc(tf.nextGp)}` : "las horas de este periodo") : ""}
+    ${m.gp ? tile("Próxima mejora", fmtS(segundosMejora(m.de(m.foco))), `por vuelta · ${esc(m.gp)}`) : tile("Año que viene", "🔭", "se trabaja en el coche nuevo")}
+    ${tile("Dinero", ultima ? fmtM(ultima.total) : "—", `${ultima ? "última carrera · " : ""}<span class="${dinero.cls}">${dinero.txt}</span>`)}
+    ${cal.length > 1 ? tile("Túnel · ATR", `${tf.atr} %`, midR !== null && s.round < midR ? `se revisa tras el ${gp(midR - 1)}` : "revisada a mitad de año", `<em class="meter atr"><em style="left:${((tf.atr - 70) / 50) * 100}%"></em></em>`) : ""}
   </div>`;
   const installed = now.aero || now.motor || now.fiab ? `<div class="dv-chips"><span class="dim small">Ya en el coche</span>${[now.aero ? `🌀 ${devGainText("aero", now.aero)}` : "", now.motor ? `⚡ ${devGainText("motor", now.motor)}` : "", now.fiab ? `🔧 ${devGainText("fiab", now.fiab)}` : ""].filter(Boolean).map((x) => `<span class="chip">${x}</span>`).join("")}</div>` : "";
-  const help = `<details class="fold dv-help"><summary>¿Cómo funciona?</summary><div class="small">
-    ${d.aero ? tunnelHelp(s) : `<p>${atrText}</p>`}
-    <p>${d.aero ? `Motor y fiabilidad se compran con el presupuesto (la fabricación de los paquetes aerodinámicos ya se lleva ${d.aero.reserva} M)` : "Las piezas se piden con el presupuesto de la temporada"}: las pequeñas y medianas tardan 2 rondas en llegar y las grandes, 3. ${d.aero ? "Una de cada ocho" : "Una de cada cuatro"} rinde menos de lo que esperaban tus ingenieros.</p>
-    <p>${s.equipo ? "Los rivales traen paquetes según su director técnico y su cuota ATR (70–120 %)." : "Los rivales traen paquetes a lo largo del año según su cuota ATR (70–120 %): unos aciertan grandes saltos y otros tropiezan."}</p>
-  </div></details>`;
+  const help = `<details class="fold dv-help"><summary>¿Cómo funciona?</summary><div class="small">${tunnelHelp(s)}</div></details>`;
 
   return `<div class="panel"><div class="hd"><span class="t">Desarrollo del coche</span></div><div class="bd">
     ${tiles}
-    ${d.aero ? `<div${hasWeekendPkg ? "" : ` class="sala-sec" data-sec="tunel_viento"`}>${tunnelHtml(s, done)}</div>` : ""}
+    <div${hasWeekendPkg ? "" : ` class="sala-sec" data-sec="tunel_viento"`}>${done ? "" : focoHtml(s, false)}</div>
+    ${cuentasHtml(s)}
     <div class="sala-sec" data-sec="mesa_planos">
-      <div class="tun-hd" style="margin-top:10px"><b>Piezas</b><span>${d.aero ? "motor y fiabilidad · " : ""}pequeñas y medianas en 2 rondas, grandes en 3</span></div>
-      ${devPlanoHtml(d, s.round, (r) => (r < cal.length ? CIRCUITS[cal[r]].gp.replace("Gran Premio de ", "GP de ").replace(/ \(.*\)$/, "") : "después de la última carrera"))}
+      ${mejorasHtml(s)}
       ${installed}
-      ${order}
-      ${partsHtml}
+      ${d.parts.length || d.aero?.pkgs.length ? devPlanoHtml(d, s.round, (x) => gp(x)) : ""}
       ${rivalHtml}
     </div>
     ${help}
   </div></div>`;
-}
-
-function wireDev(root: HTMLElement, s: SeasonState, redraw: () => void) {
-  const team = TEAMS.find((t) => t.id === s.playerTeam);
-  if (!team) return;
-  wireDevOrder(root, s, team, () => { saveSeason(s); redraw(); });
 }
 
 // ------------------------------------------------------------ sala: oficina técnica
@@ -174,7 +147,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
 
   const render = () => {
     if (s.gp) {
-      return `<div class="panel"><div class="hd"><span class="t">Oficina técnica</span></div><div class="bd small dim">El desarrollo por piezas, el túnel de viento y el test de Barcelona se gestionan en el modo temporada.</div></div>`;
+      return `<div class="panel"><div class="hd"><span class="t">Oficina técnica</span></div><div class="bd small dim">El desarrollo del coche y el test de Barcelona se gestionan en el modo temporada.</div></div>`;
     }
     if (ensureAeroPkgs(s)) { saveSeason(s); useSeason(s); }
     const cal = calendarOf(s);
@@ -199,8 +172,7 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
     if (s.gp) return;
     const wk = makeWk();
     wirePreseason(root, nav, s, redraw, close);
-    wireDev(root, s, redraw);
-    wireTunnel(s, redraw);
+    wireFoco(root, s, redraw);
     if (wk) wirePkgWeekend(s, wk, () => { saveSeason(s); redraw(); });
   };
 

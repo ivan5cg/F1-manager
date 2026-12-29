@@ -84,39 +84,28 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
   anterior y desde la primera, y una gráfica ronda a ronda. Sale del coche con el que corre cada uno en cada gran
   premio (tus paquetes y piezas, los de los rivales). `npx tsx scripts/rendimiento.ts [equipo|propio] [semilla]
   [--completo] [--tunel[=lenta,media,rápida,recta]]` saca la misma tabla.
-- **Desarrollo del coche** (en la pantalla de temporada). Un presupuesto por temporada (40 M con un equipo real; en
-  «crea tu equipo», de 25 a 50 M según lo que quedó del techo de gasto) y las horas de túnel de viento y CFD:
-  - **La aerodinámica no se compra** (`src/sim/development.ts`, `src/ui/tunel.ts`). El año se parte en periodos (3
-    rondas en el calendario corto, 4 en el completo) y en cada uno tienes las horas que te da tu **cuota ATR**: del
-    70 % del primero de constructores del año anterior al 120 % del último, revisada a mitad de año. Las repartes entre
-    curva lenta, media y rápida y eficiencia en recta; al acabar el periodo sale un paquete que llega a la carrera
-    siguiente. Concentrar da más donde concentras: un paquete
-    de curva lenta vale mucho en Mónaco y poco en Monza. Lo que se espera de cada uno sube con el ATR (×0,84 a ×1,18)
-    y con tu director técnico. La fabricación se lleva el 40 % del presupuesto.
-  - **El último periodo trabaja para el año siguiente** (y el de todos los equipos): el coche nuevo de cada uno sale
-    con lo que da un paquete con la cuota ATR de ese periodo, frente a la media de la parrilla. Como el que acaba
-    peor tiene más horas, empieza el año algo más cerca (con un ATR del 120 %, unas centésimas por vuelta frente al
-    del 70 %). Las noticias del mercado lo cuentan. Lo que ganan tus paquetes durante el año pasa al coche nuevo
-    como el resto del desarrollo (el 65 %).
-  - **Se prueba en los libres.** Uno de cada ocho paquetes sale mal: da poco o hace el coche más lento. Antes de los
-    libres 1 eliges el programa: **validar** (las tandas largas del viernes pasan a ser pruebas de piezas: ±0,035 s
-    de error, pero llegas al domingo sabiendo peor cuánto gasta cada neumático), **equilibrado** (una tanda larga para
-    el paquete: ±0,05 s) o **priorizar neumáticos** (±0,11 s). Al simular los libres, el equipo lo cumple; jugándolos,
-    hay un tipo de tanda «Prueba de piezas». Antes de la clasificación ves lo medido y decides si se monta (desde
-    ahí, parque cerrado); si no decides, el equipo lo monta cuando lo medido es positivo. Lo que da de verdad se ve
-    tras correr con él. `npx tsx scripts/tunel.ts [circuito] [semilla] [equipo] [--sprint]` compara los tres programas.
-  - **Motor y fiabilidad** siguen por piezas con el presupuesto: pequeñas (4 M) y medianas (8 M) tardan 2 rondas en
-    llegar; grandes (14 M), 3; motor y eficiencia (potencia y algo menos de consumo, con un tope en la temporada más
-    bajo si el motor es de cliente) y fiabilidad (menos averías). Una de cada ocho rinde menos de lo esperado.
-  - **Los rivales** traen paquetes según su ATR (2 a 4 en la temporada, con aciertos y fallos), la evolución de su
-    motorista y algo de fiabilidad; en «crea tu equipo», además según su director técnico. También miden sus
-    paquetes: uno que sale mal no lo montan («En el paddock» lo cuenta).
-  - **La pantalla** (Oficina técnica): arriba, tres fichas con el presupuesto que queda, la cuota ATR (en una escala del 70 al 120 %) y lo que se espera del próximo paquete. Debajo, el reparto de horas del periodo en una barra de colores con un mando por tipo de curva, los paquetes del año (con su reparto y lo que han dado), los planos, las piezas pedidas y lo que han avanzado los rivales en barras. Las explicaciones van plegadas en «¿Cómo funciona?».
-  - Las temporadas empezadas antes del túnel de viento siguen con la aerodinámica por piezas (una de cada cuatro
-    decepciona) y sus rivales como estaban.
+- **El dinero sale de la pista** (`src/sim/economia.ts`). Tras cada carrera, cada equipo cobra un fijo y un premio por los
+  puestos de sus dos coches, y una prima (o un recorte) según acaben mejor o peor de lo que se esperaba de su coche al
+  empezar el año; y paga lo que rompe (un coche destrozado, dos tercios de lo que ingresa un equipo medio en una carrera). Los
+  rivales, con las mismas cuentas, sacadas de los resultados guardados. Los **patrocinadores** suman o restan según la
+  imagen del equipo. Se ve en «La caja», tras la carrera, y en la Oficina técnica.
+- **Desarrollo del coche**: cada 3 carreras (4 en el calendario completo) llega una mejora, y **solo se decide en qué se
+  trabaja**: *este coche* (carga y motor), *que no se rompa* (media mejora y muchas menos averías) o *el del año que viene*
+  (casi nada ahora y un paso mayor en invierno). No hay piezas que comprar ni horas de túnel que repartir.
+  - Lo que cuenta es el dinero **de más o de menos sobre lo esperado**: un 10 % más, una mejora un 10 % mayor (de ×0,6 a
+    ×2). A los grandes ya les frenan el techo de gasto y la **cuota ATR** (horas de túnel de viento: del 70 % del primero
+    al 120 % del último, que se revisa a mitad de año). En invierno pesa algo más de la mitad.
+  - Uno de cada ocho paquetes sale mal: se mide en los libres del gran premio en que se estrena y, si no funciona, no se
+    monta (se puede cambiar antes de la clasificación). La previa y la retransmisión cuentan quién estrena mejoras.
+  - **Los rivales** traen de 2 a 4 paquetes por temporada según su ATR y su dinero, con aciertos y fallos.
+  - **Fichajes y cláusulas** se pagan recortando poco a poco las mejoras siguientes; hasta 20 M se pueden adelantar.
+  - **Invierno**: otra única decisión (equilibrado, chasis, motor o fiabilidad).
+  - Medido con `npx tsx scripts/partidas.ts EQUIPO SEMILLA AÑOS --rapida --completo --mano=0.01`: el último equipo, llevado
+    claramente mejor de lo que da su coche, pasa del 9.º al 5.º o 6.º en dos temporadas y pelea arriba a la tercera o cuarta;
+    llevado como lo que es, se queda donde está.
+  - Una partida empezada con el presupuesto fijo pasa a este sistema conservando sus piezas.
 - **Sin directiva ni objetivos** (desde noviembre de 2026): eran demasiado arbitrarios (con uno de los dos mejores
-  coches se cumplían el 20 %; con uno del medio, el 90 %). El presupuesto de desarrollo ya no depende de los
-  resultados (40 M con un equipo real; en «crea tu equipo», según el techo) y nadie te despide. Las partidas de antes
+  coches se cumplían el 20 %; con uno del medio, el 90 %). Nadie te despide. Las partidas de antes
   conservan sus objetivos en el historial, pero ya no cuentan.
 - **Equipo técnico entre temporadas** («crea tu equipo»): en la pantalla de fin de temporada puedes cambiar de jefe de
   equipo, director técnico o motor. Fichar a uno de otro equipo cuesta su cláusula, que sale del presupuesto de

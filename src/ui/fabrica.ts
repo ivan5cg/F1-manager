@@ -1,27 +1,17 @@
 // La fábrica entre carreras (PLAN-PADDOCK-GP.md, fase 6): nave 3D con vistas fijas por zona
 // (túnel y CFD, banco de motor, taller y dirección técnica). En modo 2D o sin WebGL2, abre la oficina de hoy.
-import { CIRCUITS, TEAMS, calendarOf, devBonuses, devContext, ensureAeroPkgs, myAtr, useSeason } from "./data";
+import { CIRCUITS, TEAMS, calendarOf, devBonuses, ensureAeroPkgs, useSeason } from "./data";
 import { esc, setBack, hayWebGL2 } from "./common";
 import { loadPrefs, saveSeason } from "./store";
 import type { SeasonState } from "../sim/season";
-import { DEV_AREAS, DEV_SIZES, atrMult, devLeft, type DevArea } from "../sim/development";
-import { devOrderHtml, wireDevOrder } from "./devPanel";
+import { cuentasHtml, focoHtml, mejoraEnCurso, wireFoco } from "./devPanel";
 import { informeFabrica, type ZonaFabrica } from "../sim/fabrica";
 import type { FabricaEscena3D } from "../paddock/fabrica3d";
 import { jefeDelJugador } from "../paddock/jefes";
-import { tunnelHtml, wireTunnel } from "./tunel";
+import { mejorasHtml } from "./tunel";
 import { devPlanoHtml } from "./planos";
 import { abrirSala } from "./salas/barra";
 import type { Nav } from "./salas/comun";
-
-const AERO_S = 0.98;
-const POWER_S = 0.22;
-const fmtS = (x: number) => `${x >= 0 ? "−" : "+"}${Math.abs(x).toFixed(2).replace(".", ",")} s`;
-function gainTxt(area: DevArea, x: number): string {
-  if (area === "aero") return `${fmtS(x * AERO_S)}/v`;
-  if (area === "motor") return `${fmtS(x * POWER_S)}/v`;
-  return `−${Math.round(x * 100)} % averías`;
-}
 
 export function abrirFabrica(
   nav: Nav,
@@ -97,20 +87,17 @@ export function abrirFabrica(
   const renderPanel = () => {
     if (!vivo) return;
     const d = s.dev;
-    const { topPotencia, motorK } = devBonuses(s);
-    const inf = informeFabrica(s, team, cal, gpNombre, topPotencia);
-    const ctx = devContext(s);
-    const aeroK = atrMult(myAtr(s, s.round));
-    const left = d ? devLeft(d) : 0;
+    const m = mejoraEnCurso(s);
+    const inf = informeFabrica(s, team, cal, gpNombre, devBonuses(s).topPotencia, { rinde: m.rinde, llega: m.gp });
 
     let cuerpo = "";
     if (!zona) {
       cuerpo = `
         <div class="pdk-dlg-hd"><div>
-          <span class="pdk-dlg-tag tecnico">Vista general · ${String(inf.presupuestoLibre).replace(".", ",")} M libres</span>
+          <span class="pdk-dlg-tag tecnico">Vista general</span>
           <div class="pdk-dlg-title">Fábrica de ${esc(team.nombre)}</div>
         </div></div>
-        <div class="pdk-dlg-line">Toca una zona para enfocar la cámara y hablar con su responsable. Piezas en curso: <b>${inf.piezasEnCurso}</b>.</div>
+        <div class="pdk-dlg-line">Toca una zona para enfocar la cámara y hablar con su responsable.${m.gp ? ` Próxima mejora: <b>${esc(m.gp)}</b>.` : ""}</div>
         <div class="pdk-dlg-opts">${(["tunel", "motor", "taller", "director"] as ZonaFabrica[]).map((z) => {
           const az = inf.zonas[z];
           return `<button type="button" class="pdk-dlg-opt" data-zona="${z}">
@@ -121,23 +108,12 @@ export function abrirFabrica(
     } else {
       const az = inf.zonas[zona];
       let controles = "";
-      if (zona === "tunel" && d?.aero) {
-        controles = `<div style="max-height:34vh;overflow:auto;margin-top:6px">${tunnelHtml(s, done)}</div>`;
-      } else if (zona === "motor" && d && !done) {
-        controles = `<div style="margin-top:6px">${devOrderHtml(s, d, team, ["motor", "fiab"], cal.length, gpNombre)}</div>`;
+      if (d && (zona === "director" || (zona === "tunel" && !done))) {
+        controles = `<div style="max-height:40vh;overflow:auto;margin-top:6px">${done ? "" : focoHtml(s, false)}</div>${zona === "director" ? `<button type="button" id="fab-oficina-full">Abrir informe completo de oficina</button>` : ""}`;
+      } else if (zona === "motor" && d) {
+        controles = `<div style="max-height:34vh;overflow:auto;margin-top:6px">${mejorasHtml(s)}${devPlanoHtml(d, s.round, gpNombre)}</div>`;
       } else if (zona === "taller" && d) {
-        const parts = d.parts.slice().sort((a, b) => b.id - a.id).slice(0, 6);
-        controles = `<div style="max-height:30vh;overflow:auto;margin-top:6px">
-          ${devPlanoHtml(d, s.round, gpNombre)}
-          ${parts.length ? `<div class="dv-parts" style="margin-top:6px">${parts.map((p) => {
-            const arrived = p.ready <= s.round;
-            return `<div class="dv-part"><span class="grow"><b>${DEV_AREAS[p.area].name}</b> · ${DEV_SIZES[p.size].name.toLowerCase()}<br><small class="dim">${arrived ? "montada" : `llega al ${gpNombre(p.ready)}`}</small></span><b>${gainTxt(p.area, arrived ? p.real : p.expect)}</b></div>`;
-          }).join("")}</div>` : `<div class="small dim">Todavía no hay piezas encargadas esta temporada.</div>`}
-        </div>`;
-      } else if (zona === "director") {
-        controles = `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="red" id="fab-oficina-full">Abrir informe completo de oficina</button>
-        </div>`;
+        controles = `<div style="max-height:34vh;overflow:auto;margin-top:6px">${cuentasHtml(s)}</div>`;
       }
       cuerpo = `
         <div class="pdk-dlg-hd"><div>
@@ -157,10 +133,7 @@ export function abrirFabrica(
         renderPanel();
       };
     });
-    if (zona === "tunel") wireTunnel(s, () => { guardar(); renderPanel(); });
-    if (zona === "motor" && d) {
-      wireDevOrder(panel, s, team, () => { guardar(); useSeason(s); renderPanel(); });
-    }
+    wireFoco(panel, s, () => { guardar(); renderPanel(); });
     const full = panel.querySelector<HTMLButtonElement>("#fab-oficina-full");
     if (full) {
       full.onclick = () => { cerrar(); abrirSala("oficina", nav, s, { onChange: guardar }); };
