@@ -258,6 +258,23 @@ export function carGeometry(hi, piloto = true) {
   const geo = c.done();
   return piloto ? prepararCasco(geo, false) : geo;
 }
+/** Trozo del coche que se arranca en un golpe, sacado de su propia malla: el alerón delantero o el trasero. */
+export function piezaCoche(coche, cual) {
+  const { position: p, normal: n, color: c, aPart: a } = coche.attributes, idx = coche.index, total = idx ? idx.count : p.count;
+  const pos = [], nor = [], col = [], prt = [];
+  for (let i = 0; i < total; i += 3) {
+    const v = [0, 1, 2].map((k) => (idx ? idx.getX(i + k) : i + k));
+    // el corte del trasero es el mismo que hace el sombreador en el coche
+    if (!v.every((j) => (cual === "morro" ? a.getX(j) > 0.5 && a.getX(j) < 1.5 : p.getX(j) < -1.86 && p.getY(j) > 0.52))) continue;
+    for (const j of v) {
+      pos.push(p.getX(j), p.getY(j), p.getZ(j)); nor.push(n.getX(j), n.getY(j), n.getZ(j));
+      col.push(c.getX(j), c.getY(j), c.getZ(j)); prt.push(a.getX(j));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [nombre, d, t] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["aPart", prt, 1]]) g.setAttribute(nombre, new THREE.Float32BufferAttribute(d, t));
+  return g;
+}
 /**
  * Coche mínimo (unos 300 triángulos, ruedas incluidas) para la vista general, donde cada coche ocupa unos pocos
  * píxeles: casco, pontones, tapa del motor, casco del piloto, alerones, fondo y cuatro ruedas negras. La librea sale
@@ -913,10 +930,12 @@ CAR_MAT.onBeforeCompile = (sh) => {
       // alerón delantero (aPart = 1): con daño (aCarData.y), el lado derecho se descuelga; sin él (cambio de morro), no se dibuja
       if (aPart > 0.5 && aPart < 1.5 && aCarData.y != 0.0) {
         if (aCarData.y < 0.0) transformed = vec3(2.6, 0.2, 0.0);
-        else { float k = smoothstep(0.05, 0.95, transformed.z) * aCarData.y;
+        else { // hasta 1 cuelga el lado derecho; de 1 a 2, el izquierdo
+          float lado = aCarData.y > 1.0 ? -1.0 : 1.0;
+          float k = smoothstep(0.05, 0.95, transformed.z * lado) * (aCarData.y > 1.0 ? aCarData.y - 1.0 : aCarData.y);
           transformed.y = max(0.012, transformed.y - 0.3 * k - 0.05 * k * (transformed.x - 2.4));
           // El extremo suelto se retuerce y deja expuesta la fibra.
-          transformed.x -= (0.1 + 0.05 * smoothstep(0.55, 0.9, transformed.z)) * k;
+          transformed.x -= (0.1 + 0.05 * smoothstep(0.55, 0.9, transformed.z * lado)) * k;
           vColor.rgb = mix(vColor.rgb, vec3(0.042, 0.044, 0.048), k * 0.85); }
       }
       // alerón trasero móvil (aPart = 2): el plano superior se abre alrededor del borde de salida con DRS / MO (aCarData.z)
@@ -947,7 +966,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
       if (isHelmV > 0.5) vColor.rgb = aHelm;
       vFranja = aHelm2;
       vPaint = step(0.25, color.r + color.b) * (1.0 - isHelmV); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position;
-      vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV; vRotura = aPart > 0.5 && aPart < 1.5 ? max(0.0, aCarData.y) : 0.0;`);
+      vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV; vRotura = aPart > 0.5 && aPart < 1.5 ? (aCarData.y > 1.0 ? 1.0 - aCarData.y : max(0.0, aCarData.y)) : aCarData.z < -0.5 ? 9.0 : 0.0; // negativo, el izquierdo; 9, sin alerón trasero`);
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; uniform vec4 uAcabado; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 nL = normalize(vLN);
@@ -977,13 +996,15 @@ if (vHelm > 0.5) {
 }
 float vinilo = 0.0;
 if (vPaint > 0.5) diffuseColor.rgb = liveryAt(vLP, nL, vLiv, vinilo) * vShade;
-if (vRotura > 0.0 && vLP.z > 0.32) {
+if (vRotura > 5.0 && vLP.x < -1.86 && vLP.y > 0.52) discard;
+if (vRotura != 0.0 && vRotura < 5.0 && vLP.z * sign(vRotura) > 0.32) {
+  float rota = abs(vRotura), zr = abs(vLP.z);
   // La fractura avanza desde el extremo del ala. Marcas fijas en coordenadas locales.
-  float corte = 1.04 - 0.37 * smoothstep(0.48, 1.0, vRotura)
+  float corte = 1.04 - 0.37 * smoothstep(0.48, 1.0, rota)
     + 0.026 * sin(vLP.x * 91.0 + vLP.y * 55.0) + 0.013 * sin(vLP.x * 176.0);
-  if (vLP.z > corte) discard;
-  float roce = smoothstep(0.31, 0.76, vLP.z) * smoothstep(0.5, 0.94, sin(vLP.y * 310.0 + vLP.z * 82.0 + sin(vLP.x * 24.0)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.18, 0.16), max(roce * vRotura, smoothstep(corte - 0.016, corte, vLP.z)));
+  if (zr > corte) discard;
+  float roce = smoothstep(0.31, 0.76, zr) * smoothstep(0.5, 0.94, sin(vLP.y * 310.0 + vLP.z * 82.0 + sin(vLP.x * 24.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.18, 0.16), max(roce * rota, smoothstep(corte - 0.016, corte, zr)));
 }
 isCarb = (1.0 - vPaint) * (1.0 - step(0.5, vHelm)) * (1.0 - step(0.06, diffuseColor.r + diffuseColor.g + diffuseColor.b));
 float isHaloZone = step(0.76, vLP.y) * step(-0.45, vLP.x) * step(vLP.x, 1.32) * (1.0 - step(0.36, abs(vLP.z))) * (1.0 - step(0.5, vHelm));

@@ -31,7 +31,7 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { rainAt, cellCloud } from "../sim/weather";
-import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
+import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, piezaCoche, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
@@ -61,7 +61,7 @@ import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, esIncidenteVisual, puntoDeToque, ruedaPinchada, sacudidaToque } from "./map3d/danos";
 import { contenerEnMuro, limiteMuro, margenCocheMuro, objetivoPercance, perfilSalida, rumboSalida, suavizarLateral } from "./map3d/percances";
-import { HOLGURA_GOLPE, calculaAccidente, inerciaPercance } from "./map3d/accidente";
+import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, inerciaPercance, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
@@ -5709,6 +5709,12 @@ function* buildWorld() {
   // el coche mínimo (vista general) comparte con la ligera los datos de cada coche: se cambia una malla por otra
   for (const a of CAR_INST) CAR_MIN.setAttribute(a, CAR_LO.attributes[a]);
   const loose = inst(WHEEL_GEO.clone(), WHEEL_MAT, NC * 8, 10);
+  // alerones arrancados: su malla se saca de la del coche con el primer accidente
+  const alasSueltas = ["morro", "ala"].map((cual) => {
+    const g = new THREE.BufferGeometry(), m = inst(g, CAR_MAT, NC, 10);
+    m.castShadow = true; m.count = 0; m.visible = false; m.setColorAt(0, col.set(0xffffff));
+    return { cual, m, de: null, datos: CAR_INST.map((a) => [a, new THREE.InstancedBufferAttribute(new Float32Array(NC * CAR_LO.attributes[a].itemSize), CAR_LO.attributes[a].itemSize).setUsage(THREE.DynamicDrawUsage)]) };
+  });
   const brakeH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
   const brakeL = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4), 1).setUsage(THREE.DynamicDrawUsage);
   const wheelFxH = new THREE.InstancedBufferAttribute(new Float32Array(NC * 4 * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -5851,7 +5857,8 @@ function* buildWorld() {
     }
   });
   // tras un accidente: restos, comisarios y la grúa
-  const debris = inst(new THREE.BoxGeometry(0.5, 0.08, 0.3), new THREE.MeshStandardMaterial({ roughness: 0.6 }), NC * 12, 9);
+  const astilla = new THREE.Shape([[-0.26, -0.07], [-0.05, -0.15], [0.25, -0.05], [0.12, 0.03], [0.17, 0.13], [-0.12, 0.09]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const debris = inst(new THREE.ExtrudeGeometry(astilla, { depth: 0.022, bevelEnabled: false }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.6 }), NC * 12, 9);
   // pluma (amarilla) y cable (negro): cajas de 1 m estiradas entre dos puntos
   const beams = inst(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.2 }), NC * 2, 10);
   for (let i = 0; i < NC * 2; i++) beams.setColorAt(i, col.set(0xf2c00d));
@@ -5993,7 +6000,7 @@ function* buildWorld() {
     const largo = mod(tun.s1 - tun.s0, T.L);
     cubiertas.push({ centro: mod(tun.s0 + largo / 2, T.L), radio: largo / 2, margen: Math.min(9, Math.max(1, largo / 3)), sombra: 1 });
   }
-  const curWorld = { contactosBoxes, cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { alasSueltas, contactosBoxes, cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   // Los modelos pueden haber llegado entre dos tandas. Aplicarlos solo con el mundo listo.
@@ -6886,21 +6893,26 @@ function accidenteDe(c) {
   if (fx?.k !== "crash") return null;
   let a = accidentes.get(fx);
   if (a) return a;
-  const s0 = c.s, lado = ladoPercance(c, s0), i = Math.min(T.n - 1, Math.floor(mod(s0, T.L) / T.ds)), en = {};
+  const s0 = c.s, i = Math.min(T.n - 1, Math.floor(mod(s0, T.L) / T.ds)), en = {};
   // si el mapa se abre con el coche ya fuera, la velocidad normal de ese punto
   const ms = track.ms.find((m) => mod(s0, T.L) < m.s1) ?? track.ms[0];
   const u = clamp(arrAt(T.line, s0) * (sess.lineFactor ? sess.lineFactor(s0) : 1) + (c.latOff ?? 0), T.limiteIzq[i], T.limiteDer[i]);
   const l0 = lateralDe(T, s0, u, W_REAL), p0 = { x: 0, z: 0 };
   sitioCoche(T, s0, l0, p0);
-  const r = calculaAccidente({
+  const muros = murosCerca(s0), h = hash2(fx.t, c.id);
+  let lado = ladoPercance(c, s0);
+  const calcula = (lado) => calculaAccidente({
     ...p0, rumbo: localiza(p0.x, p0.z, s0, { l: l0 }).rumbo, v: vViva.get(c.id) || ms.vAvg / 3.6, lado,
-    h: hash2(fx.t, c.id), h2: hash2(c.id + 0.7, fx.t), muros: murosCerca(s0),
+    h, h2: hash2(c.id + 0.7, fx.t), muros,
     suelo: (x, z, empieza) => {
       if (empieza) { en.s = s0; en.l = l0; }
       localiza(x, z, en.s, en);
       return fxGround(en, W_REAL, en.l);
     },
   });
+  let r = calcula(lado);
+  // junto a la entrada de boxes no hay barrera y acabaría en la calle: si la hay al otro lado, se va por ahí
+  if (!r.golpes.length) { const otro = calcula(-lado); if (otro.golpes.length) { r = otro; lado = -lado; } }
   const n = r.estados.length, S = new Float32Array(n), L = new Float32Array(n), Y = new Float32Array(n), o = { s: s0, l: l0 };
   const golpes = [];
   r.estados.forEach((e, j) => {
@@ -6916,8 +6928,17 @@ function accidenteDe(c) {
       golpes.push({ t: g.t, fuerza: g.fuerza, ds: q.s - s0, l: q.l });
     }
   });
+  // las piezas arrancadas, con la cota del suelo por donde pasan
+  const dano = danoAccidente(r.golpes), piezas = piezasAccidente(r, dano, muros, h);
+  for (const z of piezas) {
+    const e0 = Math.min(n - 1, Math.round(z.t / r.paso)), q = { s: s0 + S[e0], l: L[e0] }, pt = {};
+    z.suelo = Float32Array.from(z.estados, (e) => {
+      localiza(e.x, e.z, q.s, q); sample(q.s, pt);
+      return pt.y + cotaPeralte(q.l, W_REAL * arrAt(T.wr, q.s), arrAt(T.bank, q.s));
+    });
+  }
   a = {
-    golpes, dura: r.dura, lado: Math.sign(L[n - 1] - lateralDe(T, s0 + S[n - 1], 0, W_REAL)) || lado,
+    golpes, dano, piezas, paso: r.paso, dura: r.dura, lado: Math.sign(L[n - 1] - lateralDe(T, s0 + S[n - 1], 0, W_REAL)) || lado,
     en(t) {
       const x = clamp(t / r.paso, 0, n - 1), j = Math.floor(x), k = Math.min(n - 1, j + 1), f = x - j, m = (v) => v[j] + (v[k] - v[j]) * f;
       const A = r.estados[j], B = r.estados[k];
@@ -8411,6 +8432,8 @@ function pintarToques(t, W, k) {
       const a = pose.get(r.id), b = pose.get(r.otro);
       if (!replay && a && b && edad <= 0.5) {
         r.punto = puntoDeToque(a, b, T.L, W / W_REAL, edad);
+        // el alerón se rompe por el lado del otro coche
+        a.ladoAla = b.l0 < a.l0 ? -1 : 1; b.ladoAla = -a.ladoAla;
       } else {
         const frames = replay ? replay.frames : rec;
         r.punto = resolverPuntoDesdeRec(frames, r.t, r.id, r.otro, T.L, W_REAL, (s) => arrAt(T.wr, s));
@@ -8581,6 +8604,39 @@ function crashScene(p, c, k, W) {
     beam(_bA, _bB, 0.5 * us, 0xf2c00d);
     beam(_bB, _ws.set(p.px, carTop, p.pz).clone(), 0.06 * us, 0x111111);
   }
+}
+/** Ruedas y alerones arrancados: vuelan, botan y ruedan. Los comisarios los recogen antes de que llegue la grúa. */
+const _pM = new THREE.Matrix4(), _pR = new THREE.Matrix4();
+function pintaPiezas(acc, tau, c, nL) {
+  acc.piezas.forEach((z, j) => {
+    const edad = tau - z.t, recoge = 1 - sstep(44 + j * 1.5, 45 + j * 1.5, tau);
+    if (edad < 0 || recoge <= 0) return;
+    const x = clamp(edad / acc.paso, 0, z.estados.length - 1), i = Math.floor(x), f = x - i;
+    const A = z.estados[i], B = z.estados[Math.min(z.estados.length - 1, i + 1)], m = (v) => A[v] + (B[v] - A[v]) * f;
+    const y = z.suelo[i] + (z.suelo[Math.min(z.suelo.length - 1, i + 1)] - z.suelo[i]) * f + m("y");
+    // el rumbo gira hacia la derecha, al revés que el eje vertical
+    _pM.makeRotationY(-m("rumbo")).setPosition(m("x"), y, m("z")).multiply(_pR.makeScale(recoge, recoge, recoge));
+    if (z.tipo === "rueda") {
+      const { loose } = world;
+      if (nL >= loose.instanceMatrix.count) return;
+      _pM.multiply(_pR.makeRotationX(m("cae") * Math.PI / 2 * (z.rueda & 1 ? 1 : -1))).multiply(_pR.makeRotationZ(-m("giro"))).multiply(_pR.makeScale(1, 1, WHEELS[z.rueda][3]));
+      loose.setMatrixAt(nL, _pM); loose.setColorAt(nL++, _c3.set(COMPOUND[c.tyres?.c] || "#888888"));
+      return;
+    }
+    const pz = world.alasSueltas[z.tipo === "morro" ? 0 : 1], n = pz.m.count, ci = world.carIdx.get(c.id);
+    if (n >= pz.m.instanceMatrix.count) return;
+    if (pz.de !== carLoCur) {
+      pz.de = carLoCur; pz.m.geometry.dispose(); pz.m.geometry = piezaCoche(carLoCur, pz.cual);
+      for (const [a, d] of pz.datos) pz.m.geometry.setAttribute(a, d);
+    }
+    _pM.multiply(_pR.makeRotationX(m("giro"))).multiply(z.tipo === "morro" ? _pR.makeTranslation(-2.45, -0.2, 0) : _pR.makeTranslation(2.25, -0.75, 0));
+    pz.m.setMatrixAt(n, _pM); pz.m.setColorAt(n, _c3.set(c.team.color));
+    const d = Object.fromEntries(pz.datos);
+    d.aCarData.setXYZW(n, world.livSrc[ci], 0, 0, 0);
+    copiaColor(d.aCol2, n, world.c2src, ci); copiaColor(d.aHelm, n, world.hlsA, ci); copiaColor(d.aHelm2, n, world.hlsB, ci);
+    pz.m.count = n + 1;
+  });
+  return nL;
 }
 /** Semáforo de salida: paneles azules en Pre-Start (2027+, Art. B5.7.2b), 5 rojas una a una y apagado. Rojas con bandera roja. */
 function updateStartLights() {
@@ -9033,6 +9089,7 @@ function draw3d(dt, now) {
     sombras.setMatrixAt(sombras.count, matriz);
     posesSombra.setXYZW(sombras.count++, tipo, altura, 0, 0);
   };
+  for (const a of world.alasSueltas) a.m.count = 0;
   let i = 0, nLo = 0, nSt = 0, nTo = 0, ns = 0, nS = 0, nC = 0, nGun = 0, nTr = 0, nGar = 0, nJ = 0, nL = 0, nG = 0, nB = 0, nF = 0;
   const { fists } = world, podium = sess.chequered ? sess.cars.filter((o) => o.loc === "fin" && isFinite(o.finishT)).sort((a, b) => a.finishT - b.finishT).slice(0, 3).map((o) => o.id) : [];
   cs.d = cs.m = cs.c = cs.b = 0;
@@ -9068,6 +9125,11 @@ function draw3d(dt, now) {
     const bx = rx, bz = rz;
     // Con la rueda deshinchada cae esa esquina del chasis. Los gatos lo nivelan y la rueda nueva sale sana.
     const pinchada = p.pinchada >= 0 && P && tp >= P.T.ruedas[p.pinchada][1] ? -1 : p.pinchada;
+    // coche accidentado: lo que se le ha roto hasta ahora
+    const acc = p.fxK === "crash" ? accidenteDe(c) : null, dano = acc?.dano ?? null;
+    const roto = (x) => (x && p.fxTau >= x.t ? x.grado : 0);
+    let sinDel = 0, sinLado = 0;
+    if (dano) for (let w = 0; w < 4; w++) if (roto(dano.ruedas[w]) === 2) { sinDel += w < 2 ? 1 : -1; sinLado += w & 1 ? -1 : 1; }
     const caida = pinchada >= 0 ? 1 - lift : 0;
     const cojeo = caida > 0 && vCar > 2 ? Math.sin(p.spin) * 0.014 * caida : 0;
     const cabeceo = (pinchada < 2 ? -1 : 1) * 0.013 * caida, balanceo = (pinchada & 1 ? -1 : 1) * 0.046 * caida + cojeo;
@@ -9086,8 +9148,8 @@ function draw3d(dt, now) {
     } else if (p.enBoxes && !replay && p.muelles) p.muelles.fill(0);
     const respuesta = reduced ? 0 : 1;
     const subida = (del + tras) * 0.16 * respuesta;
-    const th = clamp(p.acc / 55, -1, .4) * .012 + cabeceo + (del - tras) * 0.08 * respuesta + (p.impactPitch || 0);
-    const inclinacion = p.roll * .016 + balanceo - apoyo * 0.13 * respuesta;
+    const th = clamp(p.acc / 55, -1, .4) * .012 + cabeceo + (del - tras) * 0.08 * respuesta + (p.impactPitch || 0) - 0.02 * clamp(sinDel, -1, 1);
+    const inclinacion = p.roll * .016 + balanceo + 0.055 * clamp(sinLado, -1, 1) - apoyo * 0.13 * respuesta;
     const bAng = inclinacion - (p.bank || 0) * (1 - p.gar);
     const cb = Math.cos(bAng), sb = Math.sin(bAng);
     const f2x = fx + ux * th, f2y = fy + uy * th, f2z = fz + uz * th;
@@ -9136,8 +9198,11 @@ function draw3d(dt, now) {
       const buje = radio + 0.035 * caida + recorridoBuje(wd[0], wd[1], wd[2] ? p.apoyoDel : p.apoyoTras, subida, th, inclinacion);
       const giro = w === 0 ? p.spinD : w === 1 ? p.spinI : p.spin;
       const velocidadRueda = p.fxK === "lock" && p.fxTau < 0.7 && p.fxW === w ? -1 : spd01;
-      mL.makeRotationY(wd[2] ? steer : 0).multiply(mS.makeRotationZ(-giro)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], buje, wd[1]);
-      if (tp > 0 && P && !ruedaEn(P.T, w, tp, 1).puesta) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
+      const rueda = dano ? roto(dano.ruedas[w]) : 0, haciaFuera = Math.sign(wd[1]);
+      mL.makeRotationY((wd[2] ? steer : 0) + (rueda === 1 ? haciaFuera * (wd[2] ? 0.55 : -0.3) : 0));
+      if (rueda === 1) mL.multiply(mS.makeRotationX(haciaFuera * 0.3)); // suspensión rota: la rueda queda torcida
+      mL.multiply(mS.makeRotationZ(-giro)).scale(_ws.set(1, 1, wd[3])).setPosition(wd[0], buje, wd[1]);
+      if (rueda === 2 || (tp > 0 && P && !ruedaEn(P.T, w, tp, 1).puesta)) mW.makeScale(0, 0, 0); else mW.multiplyMatrices(m4, mL);
       if (hi >= 0) {
         wheelsHi.setMatrixAt(hi * 4 + w, mW); wheelsHi.setColorAt(hi * 4 + w, _col);
         world.brakeH.array[hi * 4 + w] = brkGlow;
@@ -9147,7 +9212,7 @@ function draw3d(dt, now) {
         world.brakeL.array[lo * 4 + w] = brkGlow;
         world.wheelFxL.setXYZW(lo * 4 + w, velocidadRueda, desgaste, aroEquipo(c.team), goma);
       }
-      if (fcDash && hi >= 0 && d2Cam < 24 ** 2 && !p.enBoxes && w !== pinchada) {
+      if (fcDash && hi >= 0 && d2Cam < 24 ** 2 && !p.enBoxes && w !== pinchada && rueda !== 2) {
         const lado = Math.sign(wd[1]);
         // Dos triángulos articulados en el coche seguido. Un tirante en los rivales.
         const brazos = c === fcDash && q > 0 ? 4 : 1;
@@ -9320,7 +9385,11 @@ function draw3d(dt, now) {
         emitSpark(_mw.x, _mw.y, _mw.z, fx * sp + (Math.random() - 0.5) * 6, 1 + Math.random() * 3, fz * sp + (Math.random() - 0.5) * 6, (0.05 + Math.random() * 0.05) * tam, 0.15 + Math.random() * 0.25);
       }
     }
-    if (p.fxK === "crash") crashScene(p, c, k, W);
+    if (p.fxK === "crash") {
+      // la escena usa la misma matriz de trabajo: sin guardarla, el dorsal salía volando con el último trozo
+      _pM.copy(m4); crashScene(p, c, k, W); m4.copy(_pM);
+    }
+    if (acc?.piezas.length && k < 1.15) nL = pintaPiezas(acc, p.fxTau, c, nL);
     if (p.cool >= 0 && p.cool < 45 && !p.gar && nF < 3 && podium.includes(c.id)) { fists.setMatrixAt(nF, m4); fists.setColorAt(nF++, _c3.set(c.team.color)); }
     // sombra de contacto pegada al suelo (sin cabeceo ni balanceo); si la grúa lo levanta, se encoge
     const shS = p.yUp ? Math.max(0.2, 1 - p.yUp / (5 * k)) : 1;
@@ -9334,7 +9403,11 @@ function draw3d(dt, now) {
     world.cell.array[i] = ci;
     // daños: el alerón tocado se ve descolgado; en un cambio de morro se quita mientras trabajan
     const nose = P && sinMorro(P.T, tp);
-    const dmgVal = nose ? -1 : clamp(wingDmg / 0.025, 0, 1) * (wingDmg > 0.004 ? 1 : 0);
+    if (!(wingDmg > 0.004)) p.ladoAla = undefined;
+    const danoAla = clamp(wingDmg / 0.025, 0, 1) * (wingDmg > 0.004 ? 1 : 0), morroRoto = dano ? roto(dano.morro) : 0;
+    const cuelga = morroRoto === 1 ? Math.max(danoAla, dano.morro.cuanto) : danoAla, ladoRoto = morroRoto === 1 ? dano.morro.lado : p.ladoAla ??= p.fxSide || 1;
+    const dmgVal = nose || morroRoto === 2 ? -1 : cuelga > 0 && ladoRoto < 0 ? 1 + cuelga : cuelga;
+    const alaMovil = dano && roto(dano.alaTrasera) ? -1 : 0; // -1: sin alerón trasero
     // alerón móvil: en 2026 (aero activa) abre en Modo X en rectas secas y cierra en Modo Z en curvas/lluvia; en 2011-2025, con DRS
     const drsT = onTrack && (sess.era.activeAero ? !!c.xMode : !!c.drs) ? 1 : 0;
     p.drs = p.drs === undefined || dt <= 0 ? drsT : p.drs + (drsT - p.drs) * (1 - Math.exp(-dt / 0.12));
@@ -9355,13 +9428,13 @@ function draw3d(dt, now) {
     const livVal = world.livSrc[ci] + p.humedad / 16;
     // Escribir sobre los atributos existentes evita arrays y vistas por coche y fotograma.
     if (lo >= 0) {
-      world.carData.setXYZW(lo, livVal, dmgVal, p.drs, tailVal);
+      world.carData.setXYZW(lo, livVal, dmgVal, alaMovil || p.drs, tailVal);
       copiaColor(world.col2, lo, world.c2src, ci);
       copiaColor(world.hlA, lo, world.hlsA, ci);
       copiaColor(world.hlB, lo, world.hlsB, ci);
     }
     if (hi >= 0) {
-      world.carDataH.setXYZW(hi, livVal, dmgVal, p.drs, tailVal);
+      world.carDataH.setXYZW(hi, livVal, dmgVal, alaMovil || p.drs, tailVal);
       copiaColor(world.col2H, hi, world.c2src, ci);
       copiaColor(world.hlAH, hi, world.hlsA, ci);
       copiaColor(world.hlBH, hi, world.hlsB, ci);
@@ -9459,6 +9532,10 @@ function draw3d(dt, now) {
   const tNow = list[0]?.tn ?? reloj.ahora(sess);
   const nChispas = pintarToques(tNow, W, k);
   pintarRestosPista(tNow, W, k);
+  for (const a of world.alasSueltas) {
+    a.m.visible = a.m.count > 0;
+    if (a.m.visible) { a.m.instanceMatrix.needsUpdate = a.m.instanceColor.needsUpdate = true; for (const [, d] of a.datos) d.needsUpdate = true; }
+  }
   crewS.count = nS; crewC.count = nC; crewGuns.count = nGun; if (pitTrolleys) pitTrolleys.count = nTr; if (garageRigs) garageRigs.count = nGar; if (garageScreens) garageScreens.count = nGar; jacks.count = nJ; loose.count = nL; gant.count = glit.count = nG; blank.count = nB; fists.count = nF; world.debris.count = cs.d; world.marsh.count = cs.m; world.crane.count = cs.c; world.beams.count = cs.b;
   completarContactosBoxes(sombras, crewS);
   for (const m of [crewS, crewC, crewGuns, pitTrolleys, garageRigs, garageScreens, jacks, loose, gant, glit, blank, fists, world.debris, world.marsh, world.crane, world.beams]) { if (m && m.count > 0) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
