@@ -77,6 +77,18 @@ float cloudS = climaPista.g;
     bet *= hdMedio;
     col *= 1.0 - 0.42 * bet; rough -= 0.22 * bet;
   #endif
+  // A ras de pista la huella de un píxel se alarga en profundidad. El filtrado
+  // anisótropo conserva grano transversal que se perdería al sumar ambos ejes.
+  vec2 dxPista = dFdx(vXZ), dyPista = dFdy(vXZ);
+  float anchoPixel = sqrt(min(dot(dxPista, dxPista), dot(dyPista, dyPista)));
+  float detallePista = uDetail * (1.0 - smoothstep(0.055, 0.24, anchoPixel))
+                               * (1.0 - smoothstep(0.32, 1.45, px));
+  // Escala intermedia entre el árido de 2,7 m por baldosa y las manchas de 23 m.
+  // El giro rompe la repetición. El canal alfa aporta la rugosidad del árido.
+  vec4 piedra = texture2D(uDet, ASF_R * vXZ / 10.7 + 0.19);
+  vec2 relieve = (piedra.gb - 0.5) * ASF_R;
+  float grano = (piedra.r - 0.48) * 1.12 + (piedra.a - 0.5) * 0.35
+              + (d1.r - 0.48) * 0.72 + (d2.r - 0.48) * 0.36;
   #if RMODE == 1
     // Juntas al cambiar de lote y reparaciones locales con bordes sellados.
     float patchCoord = vV / 115.0 + 0.35 * sin(vV * 0.009);
@@ -180,6 +192,12 @@ float cloudS = climaPista.g;
     float damp = smoothstep(0.03 + 0.5 * thr, 0.2 + 0.5 * thr, wet);
     float film = smoothstep(0.36 + 0.4 * thr, 0.66 + 0.4 * thr, wet);
     float pud = smoothstep(0.62, 0.9, wet * 1.1 + 0.25 * embalsado + (0.5 - low) * 0.7 + (0.5 - d2.r) * 0.35 + 0.22 * smoothstep(0.45, 0.8, a)) * film;
+    // La goma rellena los poros y la lámina de agua suaviza el contraste.
+    float textura = detallePista * (1.0 - 0.38 * clamp(carga * rub + brkMark, 0.0, 1.0));
+    float poros = textura * (1.0 - 0.72 * film) * (1.0 - pud);
+    col *= 1.0 + clamp(grano, -0.42, 0.46) * poros;
+    dn += relieve * (0.66 * textura);
+    rough = clamp(rough + (piedra.a - 0.5) * 0.34 * textura, 0.04, 1.0);
     col *= mix(vec3(1.0), vec3(0.4, 0.44, 0.5), max(damp * 0.85, film));
     rough = mix(rough, 0.6, damp); rough = mix(rough, 0.17, film); rough = mix(rough, 0.03, pud);
     dn *= (1.0 - 0.65 * film) * (1.0 - pud);
@@ -309,6 +327,11 @@ float cloudS = climaPista.g;
     float goma = 1. - smoothstep(.08, .32 + aaBorde, abs(transversal - .82));
     col *= 1. - goma * detFade * (.08 + .13 * d1r);
     rough -= .06 * goma * detFade;
+    // En el carril de boxes se conserva la textura bajo las rodadas y se pinta encima.
+    float texturaBox = detallePista * (1.0 - 0.3 * goma) * (1.0 - 0.7 * climaPista.r);
+    col *= 1.0 + clamp(grano, -0.42, 0.46) * texturaBox;
+    dn += relieve * (0.66 * texturaBox);
+    rough = clamp(rough + (piedra.a - 0.5) * 0.34 * texturaBox, 0.04, 1.0);
     float pEdge = mix(smoothstep(0.88, 0.92, a), 1. - smoothstep(.075, .075 + aaBorde, abs((1. - a) * .55 * vWidth - .18)), uDetail);
     float pintura = pEdge * (.48 + .5 * uDetail) * (.93 + .07 * d1r);
     col = mix(col, SR(vec3(.97,.98,.99)), pintura);
