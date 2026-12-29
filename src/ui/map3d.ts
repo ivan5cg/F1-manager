@@ -20,7 +20,7 @@ import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, parti
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { abrirHuecos, intervalos, relieveComun, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
+import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
 import { completar, porTandas, respirar } from "./map3d/tandas";
 import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
@@ -3793,10 +3793,14 @@ function* buildWorld() {
   }
   // pórtico de salida con el semáforo: el de Blender (bloque 4a) estirado al ancho de la pista sin tocar los pilares
   // ni las luces, o el de cajas si no ha llegado
-  { let half = SH * W_REAL + 1.2;
-    const kPor = KIT_TPL.get("pista/portico_salida");
-    const q=sample(6,mkS()),libre=d=>despejar(6,d,.75,0)!==null&&!huecoCalle?.cerca(q.x+d*q.rx,q.z+d*q.rz,.4);
-    for(let d=half;d<22;d+=.5)if(libre(d)&&libre(-d)){half=d;break}
+  porticoSalida: {
+    const minimo = SH * W_REAL + 1.2, q = sample(6, mkS());
+    // Reservar el carril completo (2,25 m por lado), más la base y el muestreo de la calle.
+    const apoyos = apoyosSalida(minimo, d => despejar(6, d, .75, 0) !== null &&
+      !huecoCalle?.cerca(q.x + d * q.rx, q.z + d * q.rz, 2.15));
+    if (!apoyos.length) { startL = null; break porticoSalida; }
+    const half = Math.abs(apoyos[0]);
+    const kPor = apoyos.length === 2 && KIT_TPL.get("pista/portico_salida");
     let pg;
     if (kPor) {
       const d = kPor.datos || {}, h0 = d.h0 ?? 12, zc = d.zc ?? 2.5, ze = h0 - 0.6, k = (half - 0.6 - zc) / (ze - zc);
@@ -3806,7 +3810,7 @@ function* buildWorld() {
       });
     } else {
       const gg = collect();
-      for (const z of [half, -half]) gg.add(new THREE.BoxGeometry(0.3, 6.8, 0.3).translate(0, 3.4, z), [0.2, 0.22, 0.25]);
+      for (const z of apoyos) gg.add(new THREE.BoxGeometry(0.3, 6.8, 0.3).translate(0, 3.4, z), [0.2, 0.22, 0.25]);
       gg.add(new THREE.BoxGeometry(0.5, 0.7, half * 2).translate(0, 6.6, 0), [0.2, 0.22, 0.25]);
       for (let k = -2; k <= 2; k++) gg.add(new THREE.BoxGeometry(0.25, 1.0, 0.5).translate(-0.3, 5.9, k * 0.8), [0.05, 0.05, 0.06]);
       pg = gg.done();
@@ -4957,7 +4961,15 @@ function* buildWorld() {
           for (const x of [-0.72, 0.72]) B.quad(C(x, 9.5, Lq, 0, 0), C(x, 9.5, Rq, span, 0), C(x, 10.6, Rq, span, 1), C(x, 10.6, Lq, 0, 1), 0xffffff, 13, 0);
         });
       };
-      let r = (reconstruido ? ponerFijo : swapAdd)(pasarela, pilares, 0.2);
+      // También en tramos reconstruidos y con apoyos medidos: comprobar la geometría
+      // que se va a conservar, incluida la versión sencilla si no cabe la de Blender.
+      const colocar = () => {
+        const m = B.mark();
+        const tipo = (reconstruido ? ponerFijo : swapAdd)(pasarela, pilares, 0.2);
+        if (tipo && B.pisaCalle(m, 2.25)) { B.undo(m); return 0; }
+        return tipo;
+      };
+      let r = colocar();
       // En las vistas en las que la pista se ensancha, un pilar medido puede quedar demasiado cerca, o pisar otro tramo.
       // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado.
       if (!r && !auto) {
@@ -4967,7 +4979,11 @@ function* buildWorld() {
           lados = quien.map((sg) => [sg, sg > 0 ? rR : rL, true]);
           // el tablero va por encima de la pista: solo cuentan los pilares
           const m = B.mark();
-          if (tryAdd(pilares || apoyos, 0.2)) { B.undo(m); r = ponerFijo(pasarela, pilares); break intentos; }
+          if (tryAdd(pilares || apoyos, 0.2, undefined, 2.25)) {
+            B.undo(m);
+            r = ponerFijo(pasarela, pilares);
+            break intentos;
+          }
         }
       }
       if (r === 2 && !width) {

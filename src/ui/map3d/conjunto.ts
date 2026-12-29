@@ -89,6 +89,17 @@ export function sitioProtegido(tramos:{tramo:Tramo}[],q:{x:number;z:number;rx:nu
   return null;
 }
 
+// Preferir el pórtico simétrico. Si no cabe, conservar el primer apoyo libre en voladizo.
+export function apoyosSalida(minimo: number, libre: (lateral: number) => boolean): number[] {
+  let primero: number | undefined;
+  for (let d = minimo; d <= Math.max(22, minimo); d += 0.5) {
+    const der = libre(d), izq = libre(-d);
+    if (der && izq) return [d, -d];
+    if (der || izq) primero ??= der ? d : -d;
+  }
+  return primero === undefined ? [] : [primero];
+}
+
 // Hasta dónde llega un puente a la derecha y a la izquierda, y en qué lados apoya. Con la defensa lejos
 // (o sin sitio: Infinity) el puente vuela desde el otro lado y acaba en el borde, sin cruzar la escapatoria.
 export function repartirPuente(der:number,izq:number,borde:number,lejos=22):[number,number,boolean,boolean]{
