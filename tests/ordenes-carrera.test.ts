@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
 import type { Car, Session } from "../src/sim/session";
+import { paradaSegunPista, tandasPendientes } from "../src/sim/pitwall";
 
 /** Carrera en marcha con un coche llevado por el jugador, en verde. */
 function lista(vuelta = 8, id = "silverstone"): { s: Session; c: Car } {
@@ -87,4 +88,28 @@ test("anular la retirada a tiempo: sigue en carrera", () => {
   const lap = s.lapsDone(c);
   assert.ok(hasta(s, () => s.lapsDone(c) >= lap + 2));
   assert.equal(c.loc, "track");
+});
+
+test("con intermedios, el plan de seco deja de contar; al volver a slicks se rehace", () => {
+  const { s, c } = lista();
+  assert.ok(c.plan.stints.length > c.stops + 1, "tenía una parada en el plan");
+  assert.equal(paradaSegunPista(s, c), false);
+  assert.deepEqual(tandasPendientes(s, c), c.plan.stints.slice(c.stops));
+  const para = (comp: "I" | "S") => {
+    const n = c.stops;
+    c.pitRequest = s.bestSetFor(c, comp)!.id;
+    assert.ok(hasta(s, () => c.stops > n && c.loc === "track"), `para a ${comp}`);
+  };
+  para("I");
+  assert.equal(paradaSegunPista(s, c), true);
+  assert.deepEqual(tandasPendientes(s, c), [{ c: "I", endLap: s.laps }]);
+  // una parada programada por el jugador sí se enseña
+  const lap = s.programStop(c, s.lapsDone(c) + 5, s.bestSetFor(c, "S")!);
+  assert.deepEqual(tandasPendientes(s, c), [{ c: "I", endLap: lap }, { c: "S", endLap: s.laps }]);
+  c.pitAt = undefined;
+  para("S");
+  assert.equal(paradaSegunPista(s, c), false);
+  const t = tandasPendientes(s, c);
+  assert.equal(t[0].c, "S");
+  assert.equal(t[t.length - 1].endLap, s.laps);
 });

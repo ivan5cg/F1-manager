@@ -4,6 +4,7 @@
 // cada coche y la pérdida en boxes del circuito; no saben qué harán los rivales.
 import type { Session, Car } from "./session";
 import { Compound, DRY, WET, TyreSet, setWear } from "./tyres";
+import type { Stint } from "./strategy";
 import { stintProfile, availableSets, NOSE_TIME, pitLossUnder, WARM_UP } from "./strategy";
 
 /** Pérdida total de una parada ahora mismo (calle de boxes + parada), según la bandera. */
@@ -157,6 +158,21 @@ export interface UndercutCase {
   after: number;
   rivalTyre: Compound;
   myTyre: Compound;
+}
+
+/** ¿La próxima parada la marca la pista y no el plan? El plan solo cuenta con seco: con gomas de agua, o con la pista mojada, no vale. */
+export function paradaSegunPista(sess: Session, c: Car): boolean {
+  return !!c.tyres && (!DRY.includes(c.tyres.c) || sess.avgWater() > WET.si);
+}
+
+/**
+ * Las tandas que quedan, con la de ahora la primera. Con intermedios o de lluvia no se enseña el plan de seco: se
+ * sigue con ellos hasta que la pista pida otra cosa, salvo que tengas una parada programada.
+ */
+export function tandasPendientes(sess: Session, c: Car): Stint[] {
+  if (!c.tyres || DRY.includes(c.tyres.c)) return c.plan.stints.slice(c.stops);
+  const set = c.pitAt && c.e.sets.find((x) => x.id === c.pitAt!.setId);
+  return set ? [{ c: c.tyres.c, endLap: c.pitAt!.lap }, { c: set.c, endLap: sess.laps }] : [{ c: c.tyres.c, endLap: sess.laps }];
 }
 
 /**
