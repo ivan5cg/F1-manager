@@ -11,7 +11,7 @@ interface Pose {
   c: { id: number; loc: string; maneuver?: { a: number; touch?: object } }; s: number; w: number; vDib: number; lat: number;
   px: number; py: number; pz: number; l0: number; bank: number;
   rx: number; rz: number; sx: number; sz: number;
-  enBoxes: boolean; tocaCon?: number; mezcla?: number; fxK: string | null; yaw: number; b?: { arcen: number };
+  enBoxes: boolean; tocaCon?: number; libreIzq?: number; libreDer?: number; mezcla?: number; fxK: string | null; yaw: number; b?: { arcen: number };
   metro: number; filaT?: number; filaS?: number; filaV?: number; objetivo?: number;
 }
 interface Sitio {
@@ -138,6 +138,13 @@ export class Paralelos {
         a.d = acotar(a.d, -dif - paso, -dif + paso);
       }
       a.d = acotar(a.d, a.min, a.max);
+      if (p.libreIzq !== undefined && (p.libreIzq > -Infinity || p.libreDer! < Infinity)) {
+        // junto a un coche parado, no meterse en él por hacer sitio a otro (y llegar ahí sin saltos)
+        const tope = dt >= 0 && dt < 0.5 ? dt * 5 * escala : Infinity;
+        const min = Math.max(a.min, p.libreIzq - p.l0), max = Math.max(min, Math.min(a.max, p.libreDer! - p.l0));
+        a.d = previo + acotar(acotar(a.d, min, max) - previo, -tope, tope);
+        a.min = Math.min(min, a.d); a.max = Math.max(max, a.d);
+      }
       pista.push(a);
     }
 

@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
+  AIRE_PASO,
   MARGEN_GIRO,
+  duraPerdida,
+  esquiva,
+  marchaPercance,
+  trompo,
   contenerEnMuro,
   limiteMuro,
   margenCocheMuro,
@@ -180,4 +185,50 @@ test("salidas de pista en Melbourne real quedan siempre dentro de las defensas m
     }
   }
   assert.ok(comprobados > 100, `muy pocas defensas comprobadas en Melbourne: ${comprobados}`);
+});
+
+test("trompos y salidas frenan y vuelven a acelerar sin ir hacia atrás, y acaban donde los tiene la simulación", () => {
+  for (const tipo of ["spin", "off"] as const) for (const v of [20, 45, 70]) for (const perdida of [1.8, 3.6, 6]) {
+    const D = duraPerdida(perdida);
+    let antes = 0;
+    for (let t = 1 / 60; t < D; t += 1 / 60) {
+      const m = marchaPercance(tipo, v, t, D), avance = (m.adelanto - antes) * 60 + 0.4 * v;
+      assert.ok(avance > -0.01 && avance < v * 1.01, `${tipo} ${v} ${perdida}: ${avance.toFixed(1)} m/s en ${t.toFixed(2)}`);
+      assert.ok(Math.abs(avance - m.ritmo * v) < 0.12 * v);
+      antes = m.adelanto;
+    }
+    assert.ok(Math.abs(antes) < 1.5, `acaba a ${antes} m`);
+    assert.deepEqual(marchaPercance(tipo, v, D, D), { ritmo: 1, adelanto: 0 });
+  }
+});
+
+test("cada trompo gira a su manera, sin saltos, y termina mirando hacia delante", () => {
+  const vistos = new Set<string>();
+  for (let h = 0.02; h < 1; h += 0.07) for (const lado of [1, -1]) for (const v of [40, 75]) {
+    let g = trompo(0, 8, h, v, lado);
+    assert.ok(g.giro === 0 && g.fuera === 0);
+    for (let t = 0; t <= 8; t += 1 / 60) {
+      const n = trompo(t, 8, h, v, lado);
+      assert.ok(Math.abs(n.giro - g.giro) < 0.16 && Math.abs(n.fuera - g.fuera) < 0.02);
+      g = n;
+    }
+    assert.ok(Math.abs(Math.sin(g.giro)) < 1e-6 && Math.cos(g.giro) > 0.99);
+    vistos.add(`${Math.round(g.giro)} ${trompo(3.4, 8, h, v, lado).giro.toFixed(1)}`);
+  }
+  assert.ok(vistos.size >= 5);
+});
+
+test("al rodear a un coche parado se deja aire y se vuelve a la línea sin saltos", () => {
+  const o = { id: 1, s: 0, medio: 2, min: 1, max: 6, paso: -1 };
+  let antes = 2;
+  for (let ds = 90; ds > -60; ds -= 0.5) {
+    const l = esquiva(2, ds, o, -6, 6);
+    if (Math.abs(ds) < 5) assert.equal(l, 1 - AIRE_PASO);
+    assert.ok(Math.abs(l - antes) < 0.1);
+    antes = l;
+  }
+  assert.equal(antes, 2);
+  // el que ya va por el lado bueno no se mueve, y nadie pasa del límite
+  assert.equal(esquiva(-3, 0, o, -6, 6), -3);
+  assert.equal(esquiva(2, 0, { ...o, min: -5.5 }, -6, 6), -6);
 });

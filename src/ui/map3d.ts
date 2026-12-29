@@ -60,8 +60,8 @@ import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, cre
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
 import { chispasFondo, esIncidenteVisual, DURA_TOQUE, papelToque, puntoDeToque, reaccionToque, ruedaPinchada } from "./map3d/danos";
-import { contenerEnMuro, limiteMuro, margenCocheMuro, objetivoPercance, perfilSalida, rumboSalida, suavizarLateral } from "./map3d/percances";
-import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, inerciaPercance, piezasAccidente } from "./map3d/accidente";
+import { contenerEnMuro, duraPerdida, esquiva, marchaPercance, trompo, limiteMuro, margenCocheMuro, objetivoPercance, perfilSalida, rumboSalida, suavizarLateral } from "./map3d/percances";
+import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
@@ -6837,12 +6837,14 @@ function carK(W) { return escalaMonoplaza(W, W_REAL, T.Wov); }
 
 const PIT_A = 0.4, PIT_B = 0.6, WRECK_T = 150;
 const fxDur = (fx) => (fx.k === "crash" ? WRECK_T : fx.k === "lock" ? 0.9 : clamp(2.5 + (fx.loss ?? 3) / 0.6, 3, 11));
+/** Giro del trompo de un coche, siempre el mismo para el mismo percance (y en la repetición). */
+const giroTrompo = (p) => trompo(p.fxTau, p.fxPierde ?? Math.max(1, p.fxDur - 2.5), p.fxH ?? 0.5, p.fxV0 ?? 50, p.fxSide || 1);
 /** Cuánto se ha ido hacia fuera (0..1) y hacia qué ángulo gira el coche en cada percance. */
 function fxShape(p) {
-  const t = p.fxTau, D = p.fxDur, back = 1 - sstep(D - 2.4, D, t);
+  const t = p.fxTau, D = p.fxDur;
   switch (p.fxK) {
     case "off": return [perfilSalida(t, D), 0];
-    case "spin": { const e = 1 - (1 - Math.min(1, t / 2.0)) ** 2.2; return [sstep(0.1, 1.5, t) * back * 0.85, -p.fxSide * Math.PI * 2 * e]; }
+    case "spin": { const g = giroTrompo(p); return [g.fuera, g.giro]; }
     case "lock": return [0.12 * Math.sin(Math.PI * Math.min(1, t / D)), 0.04 * Math.sin(t * 9)];
   }
   return [0, 0];
@@ -7206,11 +7208,15 @@ function recordFromSim() {
     // el estrellado va por su trayectoria: la simulación lo deja donde perdió el control
     const acc = fxOn && fx.k === "crash" ? accidenteDe(c) : null, ea = acc?.en(tau);
     const fxSide = acc?.lado ?? p?.fxSide ?? ladoPercance(c, c.s);
-    const s = ea ? c.s + ea.ds : c.s;
+    // en un percance, un toque o al rodear a otro, lo dibujado no coincide con la simulación: se graba lo que se ve
+    const visto = !ea && enPista && p && !p.enBoxes && t - p.tn >= 0 && t - p.tn < 0.5 && Number.isFinite(p.l0) && Math.abs(p.s - p.sSim) < 90
+      && (p.fxK === "spin" || p.fxK === "off" || p.fxResto || Math.abs(p.jS || 0) > 0.1 || Math.abs(p.esq || 0) > 0.1);
+    const s = ea ? c.s + ea.ds : visto ? c.s + p.s - p.sSim : c.s;
+    const giro = visto && p.fxK === "spin" && p.fxRef === fx ? giroTrompo({ ...p, fxTau: tau }).giro : p?.yaw || 0;
     cars.set(c.id, [
       s,
-      ea ? ea.l / (W_REAL * arrAt(T.wr, s)) : lNorm,
-      ea ? ea.yaw : p?.yaw || 0,
+      ea ? ea.l / (W_REAL * arrAt(T.wr, s)) : visto ? p.l0 / (p.wL0 * arrAt(T.wr, p.s)) : lNorm,
+      ea ? ea.yaw : giro,
       fxOn ? (FX_CODE[fx.k] || 0) : 0,
       fxOn ? tau : 0,
       p?.gnd || 0,
@@ -7221,7 +7227,7 @@ function recordFromSim() {
       null,
       ruedaPinchada(c),
       c.floor || 0,
-      ea ? ea.v : c.v || 0,
+      ea ? ea.v : visto && p.fxK !== null ? p.vDib : c.v || 0,
       p?.sGolpe ?? c.s,
       p?.acc ?? 0,
       p?.roll ?? 0,
@@ -7475,7 +7481,7 @@ function updatePoses(dtReal) {
     if (!p) { p = mkS(); p.c = c; p.lat = 0; p.acc = 0; p.roll = 0; p.vAnt = c.v; pose.set(c.id, p); }
     const sAnterior = p.s, vAnterior = p.vDib;
     const p0 = prevS.get(c.id), jump = p0 === undefined || Math.abs(c.s - p0) > 40;
-    p.s = jump ? c.s : p0 + (c.s - p0) * alpha;
+    p.s = jump ? c.s : p0 + (c.s - p0) * alpha; p.sSim = p.s;
     // lo que se aparta de la trazada: de la simulación (Car.latOff), interpolado como la distancia
     const l0 = prevL.get(c.id), lNow = c.latOff ?? 0;
     p.lat = jump || l0 === undefined ? lNow : l0 + (lNow - l0) * alpha;
@@ -7512,6 +7518,8 @@ function updatePoses(dtReal) {
         if (fx.k === "crash") p.sGolpe = !jump && dtLat >= 0 && dtLat < 0.5 && tau <= dtLat + 0.001
           ? sAnterior + vAnterior * Math.max(0, dtLat - tau) : c.s;
         p.fxSide = fx.k === "off" && (c.offWide?.side === 1 || c.offWide?.side === -1) ? c.offWide.side : ladoPercance(c, c.s);
+        p.fxPierde = duraPerdida(fx.loss ?? 3);
+        if (fx.k !== "crash" && !p.fxResto) { p.fxSW = p.w; p.fxSDib = sAnterior ?? p.s; } // desde donde se le veía
         p.fxV0 = vViva.get(c.id) ?? c.v; p.fxL0 = undefined;
         // si se van largos dos juntos, el de dentro se queda más corto y no acaban uno encima del otro
         const par = fx.k === "off" && sess.cars.find((x) => x !== c && x.fx?.k === "off" && x.fx.t === fx.t), pq = par && pose.get(par.id);
@@ -7535,11 +7543,10 @@ function updatePoses(dtReal) {
     if (!p.enBoxes && p.fxK !== "crash") p.s = metroDibujado(p, p.s);
     if (!p.enBoxes && (p.fxK === "spin" || p.fxK === "off")) {
       // La simulación puede echarlo atrás unos metros cuando le pasan: aquí sigue rodando y lo recupera poco a poco.
-      const dtS = p.w - (p.fxSW ?? -9), s = p.s + inerciaPercance(p.fxV0, p.fxTau), seguido = dtS >= 0 && dtS < 0.5;
-      if (!seguido) p.fxDeuda = 0;
-      else if (dtS > 0) p.fxDeuda = Math.max(p.fxDeuda * Math.exp(-dtS / 0.7), Math.min(12, p.fxSDib + 0.15 * c.v * dtS - s));
-      p.s = s + p.fxDeuda; p.fxSDib = p.s; p.fxSW = p.w;
-    }
+      const marcha = marchaPercance(p.fxK, Math.min(p.fxV0, 70), p.fxTau, p.fxPierde);
+      p.vDib = c.v * marcha.ritmo; p.s = sigueRodando(p, p.s + marcha.adelanto, p.vDib, c.v);
+    } else if (p.fxResto && !p.enBoxes && !p.fxK) p.s = sigueRodando(p, p.s, c.v, c.v);
+    else p.fxResto = 0;
     const v0 = prevV.get(c.id), dW = sess.wall - (p.wDib ?? 0);
     // en boxes, la aceleración de lo que se ve; en la pista, la de la simulación
     const acc = p.b ? (dW > 0 && dW < 1 ? (p.vDib - p.vAnt) / dW : p.accB || 0) : v0 === undefined || c.loc !== "track" ? 0 : (c.v - v0) / sess.dt;
@@ -7632,6 +7639,22 @@ function juntaToques(list, W) {
     p.s += p.jS;
   }
 }
+/**
+ * Metro dibujado de un coche que ha tenido un percance. La simulación lo echa atrás varios metros cada vez que le pasa
+ * otro; aquí sigue rodando a `v`, nunca hacia atrás, y va recuperando la diferencia (`fxResto`) poco a poco.
+ */
+function sigueRodando(p, meta, v, vPunta) {
+  const dt = p.w - (p.fxSW ?? -9);
+  p.fxResto ??= 0;
+  if (!(dt >= 0 && dt < 0.5)) p.fxResto = 0;
+  else if (dt > 0) {
+    const falta = meta - p.fxSDib;
+    p.fxResto = Math.abs(falta) > 90 ? 0 : p.fxSDib + clamp(v + (falta - v * dt) / 0.7, 0.03 * vPunta, Math.max(1.12 * vPunta, v + 6)) * dt - meta;
+  }
+  if (Math.abs(p.fxResto) < 0.05) p.fxResto = 0;
+  p.s = meta + p.fxResto; p.fxSDib = p.s; p.fxSW = p.w;
+  return p.s;
+}
 /** Punto del recorrido de boxes: en sus extremos se funde con la trazada del coche. */
 const _xA = {}, _xB = {}, _xC = {}, _bT = mkS(), _sit = { x: 0, z: 0 }, _sitA = { x: 0, z: 0 }, _sitB = { x: 0, z: 0 };
 function baseBoxes(p, d, W, far, o) {
@@ -7715,7 +7738,54 @@ function apoyoEje(p, x, via) {
   return apoyoPiano(lateral, borde, via, ancho, arrAt(ladoP ? T.kHP : T.kHO, s), (ladoP ? T.kStyleP : T.kStyleO)[i]);
 }
 
+/** Los que están parados o cruzados y hay que rodear: accidentados (hasta que la grúa los levanta) y trompos. */
+function obstaculos(list, W) {
+  const r = [], e = W_REAL / W;
+  for (const p of list) {
+    const crash = p.fxK === "crash";
+    if (p.rp || !Number.isFinite(p.l0) || p.wL0 !== W || !(crash ? p.fxTau < 72 : p.fxK === "spin" && p.fxTau < (p.fxPierde ?? 0) * 0.9)) continue;
+    const l = p.l0 * e, yaw = p.yaw || 0, co = Math.abs(Math.cos(yaw)), se = Math.abs(Math.sin(yaw)), ancho = 0.95 * co + 2.7 * se;
+    const o = { id: p.c.id, s: p.s, medio: 2.7 * co + 0.95 * se, min: l - ancho, max: l + ancho, paso: 1 };
+    if (!crash) {
+      // acabará por fuera (fxSide), así que se le pasa por dentro, salvo que ahora mismo no quepa nadie
+      const der = lateralDe(T, p.s, 1, W_REAL) - o.max, izq = o.min - lateralDe(T, p.s, -1, W_REAL), [dentro, fuera] = p.fxSide > 0 ? [izq, der] : [der, izq];
+      o.paso = (dentro < 1.6 && fuera > dentro + 1 ? 1 : -1) * (p.fxSide || 1);
+    } else {
+      // el lado con más sitio donde se queda parado, para no cambiar de idea mientras resbala
+      const a = accidenteDe(p.c), fin = a.en(a.dura), s = p.sGolpe + fin.ds;
+      o.paso = lateralDe(T, s, 1, W_REAL) - fin.l > fin.l - lateralDe(T, s, -1, W_REAL) ? 1 : -1;
+      // y, si se puede, sitio para los comisarios
+      if (p.fxTau > 6 && p.fxTau < 60) { if (o.paso > 0) o.max += 1.1; else o.min -= 1.1; }
+    }
+    r.push(o);
+  }
+  return r;
+}
+/** Se aparta deprisa y vuelve a su línea con calma (m/s de lado). */
+const acercaDesvio = (a, meta, dt) => a + clamp(meta - a, ...(Math.abs(meta) > Math.abs(a) ? [-8 * dt, 8 * dt] : [-3.5 * dt, 3.5 * dt]));
+/** Por qué lado pasa este coche. Lo decide al verlo y ya no cambia: el que va casi a su altura sigue por el suyo. */
+function ladoPaso(p, o, ds, l) {
+  const v = p.pasos ??= {};
+  if (v[o.id] !== undefined) return v[o.id];
+  if (Math.abs(ds) < o.medio + 9) return (v[o.id] = l > (o.min + o.max) / 2 ? 1 : -1);
+  return (v[o.id] = o.paso);
+}
+/** Metros que se aparta un coche en `s` para no llevarse por delante a ninguno. */
+function desvio(p, s, l, obs, W) {
+  let r = l;
+  const antes = Math.max(50, 1.8 * (p.c.v || 0)); // a más velocidad, antes se aparta
+  for (const o of obs) {
+    if (o.id === p.c.id) continue;
+    const ds = mod(o.s - s + T.L / 2, T.L) - T.L / 2;
+    if (Math.abs(ds) > antes + 10) continue;
+    // hasta el borde del asfalto y un poco más, sin llegar al muro
+    const der = Math.min(lateralDe(T, s, 1, W_REAL) + 0.6, barreraEn(s, 1, W_REAL) - 1.15), izq = Math.max(lateralDe(T, s, -1, W_REAL) - 0.6, barreraEn(s, -1, W_REAL) + 1.15);
+    r = esquiva(r, ds, { ...o, paso: ladoPaso(p, o, ds, l) }, izq, der, antes);
+  }
+  return r - l;
+}
 function placeCars(list, W, kScale = carK(W)) {
+  const obs = replay ? [] : obstaculos(list, W);
   const far = clamp((W - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
   for (const p of list) {
     if (p.enBoxes && !p.rp) { ponEnBoxes(p, W, far); continue; }
@@ -7724,6 +7794,21 @@ function placeCars(list, W, kScale = carK(W)) {
     sample(p.s, p);
     let l0 = lateralDe(T, p.s, latAt(p, p.s, W, far), W);
     if (!p.rp && !p.fxK) l0 += (p.jL ?? 0) * W / W_REAL;
+    // rodear al que está parado o cruzado
+    let apartado = 0;
+    if (!obs.length) p.pasos = undefined;
+    if (!replay && (!p.fxK || p.fxK === "lock") && p.c.loc === "track" && !p.enBoxes) {
+      const quiere = obs.length ? desvio(p, p.s, l0 * W_REAL / W, obs, W) : 0, dt = p.w - (p.esqT ?? -9);
+      p.esq = dt >= 0 && dt < 0.5 ? acercaDesvio(p.esq || 0, quiere, dt) : quiere;
+      p.esqT = p.w; apartado = p.esq; l0 += apartado * W / W_REAL;
+      // y que al hacer sitio a los de al lado no lo empujen contra él
+      p.libreIzq = -Infinity; p.libreDer = Infinity;
+      for (const o of obs) {
+        const ds = Math.abs(mod(o.s - p.s + T.L / 2, T.L) - T.L / 2);
+        if (o.id === p.c.id || ds > o.medio + 25) continue;
+        if (ladoPaso(p, o, ds, l0 * W_REAL / W) > 0) p.libreIzq = Math.max(p.libreIzq, Math.min(l0, (o.max + 1.1) * W / W_REAL)); else p.libreDer = Math.min(p.libreDer, Math.max(l0, (o.min - 1.1) * W / W_REAL));
+      }
+    } else { p.esq = 0; p.libreIzq = -Infinity; p.libreDer = Infinity; }
     const lBase = l0;
     p.yaw = 0; p.gnd = 0;
     p.yUp = 0;
@@ -7757,7 +7842,13 @@ function placeCars(list, W, kScale = carK(W)) {
         l0 = contenerEnMuro(l0, limDer, limIzq, margenCocheMuro(p.yaw, kScale));
         p.fxLatCur = l0;
       } else {
-        l0 = lObj; p.yaw = yw; p.gnd = fxGround(p, W, l0);
+        l0 = lObj;
+        if (p.fxK === "spin" && !p.rp) { // la barrera cambia de sitio de un metro a otro: que el coche no salte con ella
+          const dt = p.simDt ?? 0, u = W / W_REAL;
+          if (Number.isFinite(p.fxLatCur) && dt < 0.5) l0 = p.fxLatCur + clamp(l0 - p.fxLatCur, -13 * u * dt, 13 * u * dt);
+          p.fxLatCur = l0;
+        }
+        p.yaw = yw; p.gnd = fxGround(p, W, l0);
       }
     }
     if (p.fxK === "crash") {
@@ -7790,7 +7881,11 @@ function placeCars(list, W, kScale = carK(W)) {
     sitioCoche(T, p.s, l0, _sit);
     p.px = _sit.x; p.py = p.y + bankY; p.pz = _sit.z;
     sample(p.s + 2.5, _a); sample(p.s - 2.5, _b);
-    const la = lateralDe(T, p.s + 2.5, latAt(p, p.s + 2.5, W, far), W), lb = lateralDe(T, p.s - 2.5, latAt(p, p.s - 2.5, W, far), W);
+    let la = lateralDe(T, p.s + 2.5, latAt(p, p.s + 2.5, W, far), W), lb = lateralDe(T, p.s - 2.5, latAt(p, p.s - 2.5, W, far), W);
+    if (apartado) { // el morro mira hacia donde se aparta
+      const u = W / W_REAL, d = desvio(p, p.s + 2.5, la / u, obs, W) - desvio(p, p.s - 2.5, lb / u, obs, W);
+      la += clamp(d, -1, 1) * u / 2; lb -= clamp(d, -1, 1) * u / 2;
+    }
     const dyBank = cotaPeralte(la * W_REAL / W, W_REAL * arrAt(T.wr, p.s + 2.5), arrAt(T.bank, p.s + 2.5))
       - cotaPeralte(lb * W_REAL / W, W_REAL * arrAt(T.wr, p.s - 2.5), arrAt(T.bank, p.s - 2.5));
     sitioCoche(T, p.s + 2.5, la, _sitA); sitioCoche(T, p.s - 2.5, lb, _sitB);
@@ -8499,11 +8594,11 @@ const WHEELS = [[1.8, 0.83, 1, 0.92], [1.8, -0.83, 1, 0.92], [-1.7, 0.82, 0, 1.1
 const mG = new THREE.Matrix4(), _e = new THREE.Vector3();
 /** Humo de goma, polvo de la grava o de la hierba y la nube de un accidente, según el percance. */
 function emitFx(p, c, m, k, fx, fz) {
-  const dt = p.simDt, t = p.fxTau, R = Math.random, vCar = replay ? (p.vDib ?? 0) : (c.v ?? 0), vf = vCar * 0.12;
+  const dt = p.simDt, t = p.fxTau, R = Math.random, vCar = p.fxK === "lock" && !replay ? (c.v ?? 0) : (p.vDib ?? 0), vf = vCar * 0.12;
   const at = (lx, ly, lz) => _e.set(lx, ly, lz).applyMatrix4(m);
   const burst = (rate, fn) => { const x = rate * dt, nn = Math.min(14, Math.floor(x) + (R() < x % 1 ? 1 : 0)); for (let j = 0; j < nn; j++) fn(); };
   if (p.fxK === "lock" && t < 0.7) { const wd = WHEELS[p.fxW]; burst(80, () => { const q = at(wd[0], 0.1, wd[1]); emit(q.x, q.y, q.z, fx * vf + R() - 0.5, 0.4 + R() * 0.6, fz * vf + R() - 0.5, 0.35 * k, 2.2 * k, 1.3, 0.85, 0.86, 0.88, 0.5, 0.5); }); }
-  if (p.fxK === "spin" && t < 2.1) for (const w of [2, 3]) { const wd = WHEELS[w]; burst(55, () => { const q = at(wd[0], 0.1, wd[1]); emit(q.x, q.y, q.z, R() - 0.5, 0.5 + R() * 0.8, R() - 0.5, 0.6 * k, 4 * k, 2.4, 0.85, 0.86, 0.88, 0.55, 0.45); }); }
+  if (p.fxK === "spin" && giroTrompo(p).patina) for (const w of [2, 3]) { const wd = WHEELS[w]; burst(55, () => { const q = at(wd[0], 0.1, wd[1]); emit(q.x, q.y, q.z, R() - 0.5, 0.5 + R() * 0.8, R() - 0.5, 0.6 * k, 4 * k, 2.4, 0.85, 0.86, 0.88, 0.55, 0.45); }); }
   if ((p.fxK === "off" || p.fxK === "spin") && p.gnd > 0 && vCar > 4) {
     const g = p.gnd, cl = g >= 1 ? [0.62, 0.5, 0.32] : [0.32, 0.3, 0.2];
     for (const w of [2, 3]) { const wd = WHEELS[w]; burst(50 * g, () => { const q = at(wd[0], 0.05, wd[1]); emit(q.x, q.y, q.z, (R() - 0.5) * 2.5, 1 + R() * 1.5, (R() - 0.5) * 2.5, 0.7 * k, 4.5 * k, 2.6, cl[0], cl[1], cl[2], 0.6 * g, 0.1); }); }
@@ -8844,7 +8939,7 @@ function trackMarks(p, c, m, k) {
   if (p.gnd >= 1) p.gravT = t;
   const kinds = [-1, -1, -1, -1];
   if (p.fxK === "lock" && p.fxTau < 0.7) kinds[p.fxW] = 0;
-  if (p.fxK === "spin" && p.fxTau < 2.0) kinds[2] = kinds[3] = 0;
+  if (p.fxK === "spin" && giroTrompo(p).patina) kinds[2] = kinds[3] = 0;
   const Pbox = p.pf >= 0 ? paradaDe(p) : null;
   if (Pbox && ((Pbox.t > -0.65 && Pbox.t < -0.04) || (Pbox.t >= Pbox.T.dura && Pbox.t < Pbox.T.dura + 0.55))) kinds[2] = kinds[3] = 0;
   if (p.gnd > 0 && p.gnd < 1) kinds[2] = kinds[3] = 2;
@@ -8852,7 +8947,7 @@ function trackMarks(p, c, m, k) {
   if (p.fxK === "crash" && p.gnd < 0.5) kinds[0] = kinds[1] = kinds[2] = kinds[3] = 0;
   p.mk = p.mk || [null, null, null, null];
   for (let w = 0; w < 4; w++) {
-    if (kinds[w] < 0 || (p.fxK === "crash" ? p.vDib : c.v) < 2) { p.mk[w] = null; continue; }
+    if (kinds[w] < 0 || (p.fxK === "crash" || p.fxK === "spin" ? p.vDib : c.v) < 2) { p.mk[w] = null; continue; }
     const wd = WHEELS[w];
     _mw.set(wd[0], 0, wd[1]).applyMatrix4(m);
     const dx = _mw.x - p.px, dz = _mw.z - p.pz, h = Math.hypot(p.tx, p.tz) || 1;

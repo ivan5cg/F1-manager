@@ -244,11 +244,3 @@ export function piezasAccidente(tray: Trayectoria, dano: Dano, muros: ArrayLike<
   if (dano.alaTrasera) lanza("ala", 0, dano.alaTrasera.t);
   return piezas;
 }
-
-/**
- * Metros que se adelanta el dibujo en un trompo o una salida. La simulación le quita de golpe el 60 % de la velocidad;
- * así la pierde en cosa de un segundo y vuelve a su sitio.
- */
-export function inerciaPercance(v: number, t: number): number {
-  return t <= 0 ? 0 : 0.6 * Math.min(v, 60) * t * Math.exp(-t / 0.45);
-}
