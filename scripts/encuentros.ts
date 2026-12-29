@@ -11,7 +11,8 @@ import type { SeasonState } from "../src/sim/season";
 import type { SeatAt } from "../src/sim/hitos";
 import { carRank, expectedPos, moraleAfterRace, rivalsAfterRace } from "../src/sim/morale";
 import { actualizarCronica, hechosDelFinde, lineaHilo, type ContextoCronica } from "../src/sim/cronica";
-import { aplicarEncuentro, asegurarEstadoPaddock, encuentrosDe, evaluarPromesasTrasCarrera, momentoDe } from "../src/sim/encuentros";
+import { saltarRuedaSiNoToca } from "../src/sim/ruedaPrensa";
+import { aplicarEncuentro, asegurarEstadoPaddock, cerrarRuedaPrensa, charlasDelMomento, evaluarPromesasTrasCarrera, momentoDe } from "../src/sim/encuentros";
 import { resolverDialogo } from "../src/paddock/dialogos";
 import { driverFlag } from "../src/ui/visual";
 
@@ -41,7 +42,7 @@ for (let r = 0; r < n; r++) {
   const usados = new Set<string>(pdk.dialogosUsados);
   const paddock = () => {
     const m = momentoDe(wk.st, pdk);
-    const lista = encuentrosDe(s, m, wk.st.seed, teams, wk.st, { def: d });
+    const lista = charlasDelMomento(s, m, wk.st.seed, teams, wk.st, { def: d });
     console.log(`  · ${m}`);
     for (const e of lista) {
       if (e.resuelto !== undefined) continue;
@@ -56,7 +57,8 @@ for (let r = 0; r < n; r++) {
     }
     pdk.dialogosUsados = [...usados];
   };
-  paddock(); // jueves
+  saltarRuedaSiNoToca(Object.assign(s, { weekend: wk.st }), pdk);
+  if (!pdk.ruedaCerrada) { paddock(); cerrarRuedaPrensa(s, [], wk.st.seed); } // jueves, si te convocan
   paddock(); // antes de los libres (ya sin la rueda de prensa)
   let race: any = null;
   for (let k = wk.nextKind(); k; k = wk.nextKind()) {
@@ -70,7 +72,7 @@ for (let r = 0; r < n; r++) {
   s.rounds.push({ round: r + 1, circuitId: id, q: wk.st.results.Q, race: race.results() } as any);
   const mine = race.cars.filter((c: any) => c.player).map((c: any) => ({ id: c.id, nombre: c.d.nombre }));
   moraleAfterRace(s, race.results(), mine, race.orders, esperado);
-  evaluarPromesasTrasCarrera(s, race.results(), mine);
+  evaluarPromesasTrasCarrera(s, race.results(), mine, race.orders);
   rivalsAfterRace(s, Object.entries(race.duels as Record<string, { touch: number; passes: number }>).map(([k, v]) => { const [a, b] = k.split("-").map(Number); return { a: race.carById(a).d.nombre, b: race.carById(b).d.nombre, ...v }; }));
   s.round = r + 1;
   const sig = cal[(r + 1) % cal.length];

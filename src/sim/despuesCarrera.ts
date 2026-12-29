@@ -18,11 +18,12 @@ import type { ResultRow, Session, TeamDef } from "./session";
 import type { WeekendState } from "./weekend";
 import type { Hecho } from "./cronica";
 import type { DisparadorPlanB, ReglaEquipo } from "./reunion";
-import { anclasDelMomento, causaAbandono, elegirAncla, type Ancla } from "./anclas";
-import { moralOf } from "./morale";
+import { anclasDelMomento, causaAbandono, type Ancla } from "./anclas";
+import { carRank, expectedPos, moralOf } from "./morale";
+import { familiaDe } from "./decisiones";
 import { caracterOf, hash } from "./caracter";
 import { driverStandings } from "./season";
-import { PERIODISTAS, acotarEfecto, semillaDe, type EfectoEncuentro, type Encuentro, type OpcionEncuentro } from "./encuentros";
+import { CARRERAS_SIN_REPETIR, PERIODISTAS, acotarEfecto, opcionesDecision, semillaDe, yaVisto, type Encuentro } from "./encuentros";
 
 export interface PilotoTrasCarrera {
   carId: number;
@@ -122,7 +123,10 @@ export interface MedioZona {
 
 export interface ZonaMixta { medios: MedioZona[]; encuentros: Encuentro[] }
 
-/** Las 2-3 preguntas de la zona mixta. */
+/** Lo que pesa una segunda pregunta para que la haya: un toque entre los tuyos, un abandono, una victoria. */
+const PESO_SEGUNDA = 0.8;
+
+/** Las preguntas de la zona mixta: la de lo más gordo que ha pasado y, si hay otra cosa de peso, una segunda. */
 export function zonaMixta(s: SeasonState, tc: TrasCarrera, semilla: number, equipos?: TeamDef[]): ZonaMixta {
   const teams = equipos?.length ? equipos : (s.grid ?? []);
   const mio = teams.find((t) => t.id === s.playerTeam) ?? teams[0];
@@ -133,104 +137,81 @@ export function zonaMixta(s: SeasonState, tc: TrasCarrera, semilla: number, equi
   const per = [...PERIODISTAS].sort((a, b) => hash(`${a}|${tc.ronda}|${semilla}`) - hash(`${b}|${tc.ronda}|${semilla}`));
   const medios: MedioZona[] = [];
   const encuentros: Encuentro[] = [];
-  const tomadas = new Set<string>();
-  const baseDe = (id: string) => id.replace(/:(per|rival|jefe|batido)$/, "");
 
-  const cands = anclasDelMomento({ s, st: finde(tc), momento: "despues_carrera", mio, teams }, rng).filter((a) => a.rol === "periodista");
-  const elegir = (filtro: (a: Ancla) => boolean): Ancla | undefined => {
-    const a = elegirAncla(cands, "periodista", "zona_mixta", "despues_carrera", {}, tomadas, rng, (x) => !tomadas.has(baseDe(x.id)) && filtro(x));
-    if (a) { tomadas.add(a.id); tomadas.add(baseDe(a.id)); }
-    return a;
-  };
-  const resultado = (n: string) => tc.pilotos.find((p) => p.nombre === n);
-  const bien = (n: string) => { const p = resultado(n); return !!p && p.status === "fin" && p.pos <= 6; };
-
-  /** Una pregunta de la zona mixta, con el tono según el resultado: tras una mala carrera, dar titular es prometer puntos. */
-  const pregunta = (medio: MedioZona["id"], nombreMedio: string, tema: string, sobre: string, ancla?: Ancla, opciones?: OpcionEncuentro[], rival?: string) => {
-    const id = `zona_${medio}`;
-    const malo = ancla ? ancla.polaridad === "malo" : !bien(sobre);
-    const ops: OpcionEncuentro[] = opciones ?? [
-      { id: "titular", claveTexto: "per_titular", tono: "agresivo", efecto: acotarEfecto({ repPrensa: malo ? 3 : 4, moral: { [sobre]: malo ? 3 : 1 }, titular: malo ? `${mio.nombre} promete reaccionar: «La próxima, puntos»` : `${mio.nombre} sube la apuesta en la zona mixta`, promesa: { tipo: "puntos", origen: "prensa" } }) },
-      { id: "templado", claveTexto: "per_templado", tono: "diplomatico", efecto: acotarEfecto({ repPrensa: 2, moral: { [sobre]: 1 } }) },
-      { id: "sin_comentarios", claveTexto: "per_sin_comentarios", tono: "evasivo", efecto: acotarEfecto({ repPrensa: malo ? -4 : -2 }) },
-    ];
-    const quien = per[medios.length % per.length];
-    const e: Encuentro = {
-      id, tipo: "zona_mixta", prioridad: 1, obligatorio: true, icono: "🎤", rolNpc: "periodista", quien, tema, variante: rng.int(0, 999),
-      momento: "despues_carrera", ronda: tc.ronda, ancla,
-      contexto: {
-        pilotoPropio: sobre, companero: nombres.find((n) => n !== sobre),
-        pilotoRival: rival ?? (ancla?.otro && !nombres.includes(ancla.otro) ? ancla.otro : undefined),
-        pieza: ancla?.datos.area !== undefined ? String(ancla.datos.area) : undefined,
-        circuitoId: tc.circuitId,
-      },
-      opciones: ops,
-      alIgnorar: acotarEfecto({ repPrensa: -3 }),
-    };
-    const hecho = resueltoAhora(s, id);
-    if (hecho !== undefined) e.resuelto = hecho;
-    medios.push({ id: medio, nombre: nombreMedio, encuentroId: id });
-    encuentros.push(e);
-  };
-
-  // 1 · la tele de casa del piloto del que más se habla: su carrera
-  const deCarrera = (a: Ancla) => a.fuente === "hecho" && !!a.piloto && nombres.includes(a.piloto);
-  const a1 = elegir(deCarrera);
-  if (a1) pregunta("tele", `La tele de casa de ${apellido(a1.piloto)}`, a1.tema, a1.piloto!, a1);
-
-  // 2 · la prensa escrita: la promesa que no se cumplió, el otro piloto o lo del equipo (toque, hilo)
+  // --- de qué se puede hablar: la promesa rota, la carrera de cada piloto y los hilos de la temporada
+  const cands = anclasDelMomento({ s, st: finde(tc), momento: "despues_carrera", mio, teams }, rng)
+    .filter((a) => a.rol === "periodista" && (a.fuente !== "hilo" || !hiloReciente(s, a.id)));
   const rota = s.paddock?.ultimaPromesaRota;
   if (rota && rota.ronda === tc.ronda) {
     const prometido = rota.tipo === "podio" ? "un podio" : rota.tipo === "puntos" ? "puntos" : rota.tipo === "prioridad" ? `prioridad para ${apellido(rota.piloto)}` : "mejoras";
     const sobre = rota.piloto && nombres.includes(rota.piloto) ? rota.piloto : pA;
-    const a: Ancla = { id: `promesa_rota:${tc.ronda}:per`, fuente: "estado", rol: "periodista", tema: "ctx_per_promesa_rota", polaridad: "malo", piloto: sobre, datos: { prometido }, peso: 1, resumen: `No cumpliste ${prometido}.` };
-    pregunta("escrita", "Prensa escrita", a.tema, sobre, a);
-  } else {
-    const a2 = elegir((a) => (deCarrera(a) && a.piloto !== a1?.piloto) || a.tema === "ctx_per_toque_companero");
-    if (a2) pregunta("escrita", "Prensa escrita", a2.tema, a2.piloto && nombres.includes(a2.piloto) ? a2.piloto : pA, a2);
+    cands.push({ id: `promesa_rota:${tc.ronda}:per`, fuente: "estado", rol: "periodista", tema: "ctx_per_promesa_rota", polaridad: "malo", piloto: sobre, datos: { prometido }, peso: 0.92, resumen: `No cumpliste ${prometido}.` });
   }
+  const interes = (a: Ancla) => a.peso - yaVisto(s, a, tc.ronda);
+  cands.sort((a, b) => interes(b) - interes(a) || a.id.localeCompare(b.id));
 
-  // 3 · la web: un hilo de la temporada o lo que se pregunta siempre (racha, favoritismo, piques, el segundo piloto)
-  const a3 = elegir((a) => a.fuente === "hilo");
-  if (a3) pregunta("web", "Web especializada", a3.tema, a3.piloto && nombres.includes(a3.piloto) ? a3.piloto : pA, a3);
+  const promesaEquipo = expectedPos(carRank(teams, mio.id)) <= 4 ? "podio" as const : "puntos" as const;
+  const pregunta = (medio: MedioZona["id"], a: Pick<Ancla, "tema" | "polaridad" | "datos"> & Partial<Ancla>) => {
+    const sobre = a.piloto && nombres.includes(a.piloto) ? a.piloto : pA;
+    const companero = nombres.find((n) => n !== sobre);
+    const rival = a.otro && !nombres.includes(a.otro) ? a.otro : undefined;
+    const id = `zona_${medio}`;
+    const e: Encuentro = {
+      id, tipo: "zona_mixta", prioridad: 1, obligatorio: true, icono: "🎤", rolNpc: "periodista", quien: per[medios.length % per.length], tema: a.tema, variante: rng.int(0, 999),
+      momento: "despues_carrera", ronda: tc.ronda, ...(a.id ? { ancla: a as Ancla } : {}),
+      contexto: { pilotoPropio: sobre, companero, pilotoRival: rival, pieza: a.datos.area !== undefined ? String(a.datos.area) : undefined, circuitoId: tc.circuitId },
+      opciones: opcionesDecision(s, a, { equipo: mio.nombre, piloto: sobre, companero, rival, teams, promesaEquipo }),
+      alIgnorar: acotarEfecto({ repPrensa: -3 }),
+    };
+    const hecho = resueltoAhora(s, id);
+    if (hecho !== undefined) e.resuelto = hecho;
+    medios.push({ id: medio, nombre: medio === "tele" ? `La tele de casa de ${apellido(sobre)}` : medio === "escrita" ? "Prensa escrita" : "Web especializada", encuentroId: id });
+    encuentros.push(e);
+  };
+  const medioDe = (a: Ancla): MedioZona["id"] => (a.fuente === "hecho" ? "tele" : a.fuente === "estado" ? "escrita" : "web");
+
+  const [a1] = cands;
+  if (a1) pregunta(medioDe(a1), a1);
   else {
-    const q = preguntaDeTemporada(s, tc, nombres, teams);
-    if (q) pregunta("web", "Web especializada", q.tema, q.sobre, undefined, q.opciones, q.rival);
+    // (sin nada que destacar: la pregunta de la temporada, o el balance)
+    const q = preguntaDeTemporada(s, nombres, teams);
+    pregunta("web", { tema: q.tema, polaridad: "neutro", datos: {}, piloto: q.sobre, otro: q.rival });
   }
-  // (al menos dos medios: si la carrera no dio para más, la pregunta de siempre)
-  if (medios.length < 2) {
-    const q = preguntaDeTemporada(s, tc, nombres, teams, true);
-    if (q && !medios.some((m) => m.id === "web")) pregunta("web", "Web especializada", q.tema, q.sobre, undefined, q.opciones, q.rival);
-  }
+  // la segunda, solo si pesa y es otra historia: otro piloto (o del equipo entero) y otra decisión
+  const a2 = a1 && cands.find((a) => a !== a1 && interes(a) >= PESO_SEGUNDA && familiaDe(a) !== familiaDe(a1) && (medioDe(a) !== medioDe(a1) || a.piloto !== a1.piloto));
+  if (a2) pregunta(medioDe(a2) === medioDe(a1) ? "escrita" : medioDe(a2), a2);
   return { medios, encuentros };
 }
 
+/** ¿Se habló de este hilo hace menos de CARRERAS_SIN_REPETIR carreras? */
+const hiloReciente = (s: SeasonState, id: string) => {
+  const r = s.paddock?.anclasPrevias?.[id];
+  return r !== undefined && (s.round ?? 0) - r < CARRERAS_SIN_REPETIR;
+};
+
 /**
- * Las preguntas que antes se hacían en la sala de prensa 2D antes de la carrera (vestuario.ts): dos carreras sin
- * puntos, favoritismo, un pique, el segundo piloto que no arranca. Si no toca ninguna y `siempre`, el balance.
+ * Lo que se pregunta cuando la carrera no ha dado para más: dos carreras sin puntos, favoritismo, un pique, el segundo
+ * piloto que no arranca o el balance.
  */
-function preguntaDeTemporada(s: SeasonState, tc: TrasCarrera, nombres: string[], teams: TeamDef[], siempre = false): { tema: string; sobre: string; rival?: string; opciones: OpcionEncuentro[] } | undefined {
-  if (nombres.length < 2) return undefined;
+function preguntaDeTemporada(s: SeasonState, nombres: string[], teams: TeamDef[]): { tema: string; sobre: string; rival?: string } {
+  if (nombres.length < 2) return { tema: "zm_balance", sobre: nombres[0] };
   const ids = new Map(teams.flatMap((t) => t.pilotos.map((p) => p.nombre)).map((n, i) => [n, i] as [string, number]));
   const ds = driverStandings(s, ids.size);
   const pts = (n: string) => ds.find((x) => x.id === ids.get(n))?.points ?? 0;
   const [A, B] = [...nombres].sort((x, y) => pts(y) - pts(x));
-  const op = (clave: "per_titular" | "per_templado" | "per_sin_comentarios", e: EfectoEncuentro): OpcionEncuentro => ({
-    id: clave.slice(4), claveTexto: clave, tono: clave === "per_titular" ? "agresivo" : clave === "per_templado" ? "diplomatico" : "evasivo", efecto: acotarEfecto(e),
-  });
+  const reciente = (tema: string) => (s.paddock?.temasRecientes?.[tema] ?? -9) >= (s.round ?? 0) - 3;
   const last2 = s.rounds.slice(-2);
   const seco = last2.length === 2 && last2.every((r) => !(r.race ?? []).slice(0, 10).some((row) => nombres.some((n) => ids.get(n) === row.id)));
-  if (seco) return { tema: "zm_racha", sobre: A, opciones: [op("per_titular", { moral: { [A]: 4, [B]: 1 }, repPrensa: 3 }), op("per_templado", { moral: { [A]: 3, [B]: 3 } }), op("per_sin_comentarios", { moral: { [A]: 2, [B]: 2 }, repPrensa: -2 })] };
+  if (seco && !reciente("zm_racha")) return { tema: "zm_racha", sobre: A };
   const ma = moralOf(s, A), mb = moralOf(s, B);
-  if (s.rounds.length >= 2 && (Math.abs(ma - mb) > 12 || pts(A) - pts(B) >= 20)) return { tema: "zm_favorito", sobre: A, opciones: [op("per_titular", { moral: { [A]: 6, [B]: -8 }, repPrensa: 4 }), op("per_templado", { moral: { [A]: -1, [B]: 4 } }), op("per_sin_comentarios", { moral: { [A]: 2, [B]: -2 } })] };
+  if (s.rounds.length >= 2 && (Math.abs(ma - mb) > 12 || pts(A) - pts(B) >= 20) && !reciente("zm_favorito")) return { tema: "zm_favorito", sobre: A };
   const rv = (s.rivals ?? []).find((r) => r.k >= 0.3 && (nombres.includes(r.a) !== nombres.includes(r.b)));
-  if (rv) {
-    const yo = nombres.includes(rv.a) ? rv.a : rv.b, el = yo === rv.a ? rv.b : rv.a;
-    return { tema: "zm_rival", sobre: yo, rival: el, opciones: [op("per_titular", { moral: { [yo]: 3 }, rival: { a: yo, b: el, k: 0.2 }, repPrensa: 3 }), op("per_templado", { moral: { [yo]: -3 }, rival: { a: yo, b: el, k: -0.25 } }), op("per_sin_comentarios", {})] };
+  if (rv && !reciente("zm_rival")) {
+    const yo = nombres.includes(rv.a) ? rv.a : rv.b;
+    return { tema: "zm_rival", sobre: yo, rival: yo === rv.a ? rv.b : rv.a };
   }
-  if (s.rounds.length >= 3 && mb < 50) return { tema: "zm_segundo", sobre: B, opciones: [op("per_titular", { moral: { [B]: -3, [A]: 3 }, repPrensa: 3 }), op("per_templado", { moral: { [B]: 5 } }), op("per_sin_comentarios", {})] };
-  if (!siempre || !tc.pilotos.length) return undefined;
-  return { tema: "zm_balance", sobre: A, opciones: [op("per_titular", { moral: { [A]: 2, [B]: 2 }, repPrensa: 4 }), op("per_templado", { repPrensa: 2 }), op("per_sin_comentarios", { repPrensa: -2 })] };
+  if (s.rounds.length >= 3 && mb < 50 && !reciente("zm_segundo")) return { tema: "zm_segundo", sobre: B };
+  return { tema: "zm_balance", sobre: A };
 }
 
 // ------------------------------------------------------------------------------------------------ debrief
@@ -242,8 +223,8 @@ export interface LineaDebrief {
 
 export interface Debrief {
   apertura: LineaDebrief[];
-  /** Por piloto: lo que dice él, lo que matiza su ingeniero y tu respuesta (un encuentro con sus opciones). */
-  pilotos: { carId: number; lineas: LineaDebrief[]; encuentro: Encuentro }[];
+  /** Por piloto: lo que dice él y lo que matiza su ingeniero; y, al que más tiene que hablar, tu respuesta. */
+  pilotos: { carId: number; lineas: LineaDebrief[]; encuentro?: Encuentro }[];
   cierre: LineaDebrief[];
 }
 
@@ -252,7 +233,7 @@ const REGLA: Record<ReglaEquipo, string> = { libres: "libres para pelear", sin_r
 const elegirDe = <T>(xs: T[], v: number) => xs[((v % xs.length) + xs.length) % xs.length];
 
 /** El debrief en el hospitality: el plan contra lo que pasó, la opinión de cada piloto y de su ingeniero. */
-export function debrief(s: SeasonState, tc: TrasCarrera, semilla: number): Debrief {
+export function debrief(s: SeasonState, tc: TrasCarrera, semilla: number, equipos?: TeamDef[]): Debrief {
   const rng = new Rng(semillaDe(semilla, tc.ronda, "despues_carrera", "debrief"));
   const v = () => rng.int(0, 999);
   // --- el estratega: el plan contra lo que pasó
@@ -284,8 +265,14 @@ export function debrief(s: SeasonState, tc: TrasCarrera, semilla: number): Debri
   }
 
   // --- cada piloto y su ingeniero
+  const teams = equipos?.length ? equipos : (s.grid ?? []);
+  const mio = teams.find((t) => t.id === s.playerTeam);
+  /** Cuánto tiene que hablar cada uno: el toque, la prioridad que no le gustó, el abandono, el plan B que no se usó... */
+  const urgencia = (p: PilotoTrasCarrera) =>
+    (tc.reglaRota ? 4 : 0) + (tc.prioridad !== undefined && tc.prioridad !== p.nombre ? 3 : 0) + (p.status !== "fin" ? 2.5 : 0)
+    + (p.planB === "ofrecido" || p.planB === "descartado" ? 1.5 : 0) + Math.abs((p.salida ?? p.pos) - p.pos) / 10 + (p.pos <= 3 ? 1 : 0) - moralOf(s, p.nombre) / 100;
+  const habla = [...tc.pilotos].sort((x, y) => urgencia(y) - urgencia(x) || x.carId - y.carId)[0];
   const pilotos = tc.pilotos.map((p) => {
-    const a = apellido(p.nombre);
     const otro = tc.pilotos.find((x) => x !== p);
     const car = caracterOf(p.nombre);
     const bien = p.status === "fin" && (p.pos <= 3 || (p.salida !== undefined && p.salida - p.pos >= 3));
@@ -313,20 +300,19 @@ export function debrief(s: SeasonState, tc: TrasCarrera, semilla: number): Debri
             ? "La degradación fue la prevista. Buen trabajo de todos."
             : "Perdimos tiempo en las tandas largas; el reglaje no era el de los libres.";
     const lineas: LineaDebrief[] = [{ quien: `p${p.carId}`, texto: frases.join(" ") }, { quien: `i${p.carId}`, texto: ing }];
-    const moral = moralOf(s, p.nombre);
-    // (tu respuesta: reconocerle, exigirle o cerrar el tema; con su voz de siempre al replicar)
+    if (p !== habla) return { carId: p.carId, lineas };
+    // (tu respuesta, según de qué haya que hablar)
+    const tema = toco ? "ctx_toque_companero" : sinPrioridad ? "ctx_batido_companero" : fuera ? "ctx_abandono" : bien ? "ctx_podio" : "ctx_perdida";
     const hilo = toco ? (s.cronica?.hilos ?? []).find((h) => h.tipo === "pique_companeros" && h.hasta === undefined && h.pilotos.includes(p.nombre)) : undefined;
     const encuentro: Encuentro = {
       id: `debrief_${p.carId}`,
       tipo: "debrief", prioridad: 1, obligatorio: true, icono: "📋", rolNpc: "piloto", quien: p.nombre, caracter: car,
       tema: bien ? "mi_piloto_euforia" : "mi_piloto_balance", variante: v(), momento: "despues_carrera", ronda: tc.ronda,
       ...(hilo ? { ancla: { id: `debrief:${hilo.id}`, fuente: "hilo" as const, rol: "mi_piloto" as const, tema: "ctx_pique_companeros", polaridad: "malo" as const, piloto: p.nombre, otro: otro?.nombre, hiloId: hilo.id, datos: {}, peso: 1, resumen: hilo.ultimo } } : {}),
-      contexto: { pilotoPropio: p.nombre, companero: otro?.nombre, moral, circuitoId: tc.circuitId },
-      opciones: [
-        { id: "apoyar", claveTexto: "piloto_apoyar", tono: "cercano", efecto: acotarEfecto({ moral: { [p.nombre]: bien ? 3 : 4, ...(bien && otro ? { [otro.nombre]: -1 } : {}) }, ...(bien ? {} : { repPrensa: -1 }) }) },
-        { id: "exigir", claveTexto: "piloto_exigir", tono: "agresivo", efecto: acotarEfecto({ moral: { [p.nombre]: moral >= 55 || bien ? 2 : -3 }, repPrensa: 2 }) },
-        { id: "calmar", claveTexto: "piloto_calmar", tono: "diplomatico", efecto: acotarEfecto({ moral: { [p.nombre]: 1 }, ...(otro ? { rival: { a: p.nombre, b: otro.nombre, k: -0.15 } } : {}) }) },
-      ],
+      contexto: { pilotoPropio: p.nombre, companero: otro?.nombre, moral: moralOf(s, p.nombre), circuitoId: tc.circuitId },
+      opciones: opcionesDecision(s, { tema, polaridad: bien ? "bueno" : "malo", datos: { causa: causaAbandono(p.causa) } }, {
+        equipo: mio?.nombre ?? "El equipo", piloto: p.nombre, companero: otro?.nombre, teams, promesaEquipo: mio && expectedPos(carRank(teams, mio.id)) <= 4 ? "podio" : "puntos",
+      }),
       alIgnorar: acotarEfecto({ moral: { [p.nombre]: -2 } }),
     };
     const hecho = resueltoAhora(s, encuentro.id);

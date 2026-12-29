@@ -40,10 +40,10 @@ describe("Fase 5 · Zona mixta y debrief", () => {
     assert.equal(tocaTrasCarrera(gp), false);
   });
 
-  it("zona mixta: 2-3 medios distintos que preguntan por lo que ha pasado, con sus datos y sin huecos", () => {
+  it("zona mixta: una pregunta, o dos si hay otra historia de peso, con sus datos y sin huecos", () => {
     const s = temporada();
     const z = zonaMixta(s, s.trasCarrera!, 7, EQUIPOS);
-    assert.ok(z.medios.length >= 2 && z.medios.length <= 3, `${z.medios.length} medios`);
+    assert.ok(z.medios.length >= 1 && z.medios.length <= 2, `${z.medios.length} medios`);
     assert.equal(new Set(z.medios.map((m) => m.id)).size, z.medios.length);
     assert.ok(z.encuentros.every((e) => e.tipo === "zona_mixta" && e.ronda === 2 && e.obligatorio));
     const usados = new Set<string>();
@@ -52,19 +52,20 @@ describe("Fase 5 · Zona mixta y debrief", () => {
     assert.equal(new Set(lineas).size, lineas.length, "Se repite una pregunta");
     // la tele pregunta por el abandono o por la remontada, con sus datos
     assert.ok(lineas.some((l) => /23|daños del toque|8\.º|3\.º|5 puestos/.test(l)), `Sin datos de la carrera: ${lineas.join(" | ")}`);
-    assert.ok(z.medios[0].nombre.includes(apellido(z.encuentros[0].contexto.pilotoPropio!)), "La tele es la de casa de su piloto");
+    for (const [i, m] of z.medios.entries()) if (m.id === "tele") assert.ok(m.nombre.includes(apellido(z.encuentros[i].contexto.pilotoPropio!)), "La tele es la de casa de su piloto");
     for (const e of z.encuentros) e.opciones.forEach((_o, i) => assert.ok(replicaDe(e, i), `Sin réplica: ${e.tema}`));
     assert.deepStrictEqual(zonaMixta(temporada(), temporada().trasCarrera!, 7, EQUIPOS), z, "Misma semilla, misma zona mixta");
   });
 
-  it("dar titular tras una mala carrera es prometer puntos; lo que dices se recuerda en el gran premio siguiente", () => {
+  it("dar la cara tras una mala carrera es prometer que habrá reacción; lo que dices se recuerda en el gran premio siguiente", () => {
     const s = temporada();
-    const z = zonaMixta(s, s.trasCarrera!, 7, EQUIPOS);
-    const mala = z.encuentros.find((e) => e.ancla?.polaridad === "malo")!;
-    assert.ok(mala, "Hay una pregunta sobre lo malo (el abandono o el toque)");
-    const i = mala.opciones.findIndex((o) => o.claveTexto === "per_titular");
+    // (sin el toque entre compañeros, lo gordo es el abandono)
+    s.trasCarrera!.hechos = s.trasCarrera!.hechos.filter((h) => h.tipo === "abandono");
+    const mala = zonaMixta(s, s.trasCarrera!, 7, EQUIPOS).encuentros[0];
+    const i = mala.opciones.findIndex((o) => o.claveTexto === "prn_culpa_yo");
+    assert.ok(i >= 0, `Se pregunta por la culpa: ${mala.tema}`);
     aplicarEncuentro(s, mala, i, 7);
-    assert.ok(s.paddock!.promesas!.some((p) => p.tipo === "puntos" && p.estado === "pendiente" && p.ronda === 3), "Promesa de puntos para la próxima");
+    assert.ok(s.paddock!.promesas!.some((p) => !p.piloto && p.estado === "pendiente" && p.ronda === 3), "Promesa para la próxima");
     const rec = s.paddock!.recuerdos!.find((r) => r.quien === mala.quien);
     assert.ok(rec && rec.ronda === 2, "El recuerdo es de la ronda que se corrió");
     // y en el gran premio siguiente (ya corre la ronda 3) se puede recordar: es de una ronda anterior
@@ -82,18 +83,21 @@ describe("Fase 5 · Zona mixta y debrief", () => {
     for (const p of d.pilotos) {
       assert.deepEqual(p.lineas.map((l) => l.quien), [`p${p.carId}`, `i${p.carId}`]);
       assert.ok(p.lineas.every((l) => l.texto.length > 10 && !/undefined/.test(l.texto)));
-      assert.equal(p.encuentro.tipo, "debrief");
-      const dl = resolverDialogo(p.encuentro, new Set());
-      assert.ok(dl.opciones.length === 3 && dl.opciones.every((o) => o.texto !== "Responder"));
-      p.encuentro.opciones.forEach((_o, i) => assert.ok(replicaDe(p.encuentro, i)));
     }
+    // solo te toca contestar a uno: aquí se tocaron, así que va de poner orden entre los dos
+    const conversan = d.pilotos.filter((p) => p.encuentro);
+    assert.equal(conversan.length, 1);
+    const e = conversan[0].encuentro!;
+    assert.equal(e.tipo, "debrief");
+    assert.deepEqual(e.opciones.map((o) => o.claveTexto), ["dec_comp_razon", "dec_comp_asumir", "dec_comp_regla"]);
+    assert.ok(resolverDialogo(e, new Set()).opciones.every((o) => o.texto !== "Responder" && !o.texto.includes("{")));
+    e.opciones.forEach((_o, i) => assert.ok(replicaDe(e, i)));
     const hamilton = d.pilotos.find((p) => p.lineas[0].texto.includes("daños del toque"));
     assert.ok(hamilton, "El que abandonó lo dice con su causa");
-    // contestar mueve la moral
-    const m0 = s.moral?.[B] ?? 60;
-    const encB = d.pilotos.find((p) => p.encuentro.quien === B)!.encuentro;
-    aplicarEncuentro(s, encB, 0, 3);
-    assert.ok((s.moral?.[B] ?? 60) > m0);
+    // darle la razón a uno se lo quita al otro
+    const el = e.quien, otro = el === A ? B : A;
+    aplicarEncuentro(s, e, 0, 3);
+    assert.ok((s.moral?.[el] ?? 60) > 60 && (s.moral?.[otro] ?? 60) < 60);
   });
 
   it("con una carrera de verdad: lo que se guarda al acabar sirve para la zona mixta y el debrief", () => {
@@ -117,7 +121,7 @@ describe("Fase 5 · Zona mixta y debrief", () => {
     const s = { v: 1, playerTeam: EQUIPO, seed: 5, round: 1, weekend: null, rounds: [], grid: EQUIPOS, trasCarrera: tc } as SeasonState;
     asegurarEstadoPaddock(s);
     const z = zonaMixta(s, tc, 5, EQUIPOS);
-    assert.ok(z.encuentros.length >= 2, `Muy poca zona mixta: ${z.encuentros.length}`);
+    assert.ok(z.encuentros.length >= 1, `Muy poca zona mixta: ${z.encuentros.length}`);
     for (const e of z.encuentros) {
       const l = resolverDialogo(e, new Set()).linea;
       assert.ok(!l.includes("{") && !/undefined|NaN/.test(l), l);

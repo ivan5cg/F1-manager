@@ -206,8 +206,8 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
     - **Tiempo**: probabilidad de lluvia en cada tramo de la carrera, vista desde hora y media antes, y el radar de esa hora.
   - **Órdenes** (en la reunión o en el muro): se cumplen solas, sin preguntar. Parar si sale el coche de seguridad, o el virtual, y queda una parada; cubrir al de detrás si para para hacerte el undercut; y entrar en la vuelta del plan.
   - **Cómo propone el estratega** (`src/sim/planificador.ts`, solo para ti; los rivales deciden como siempre): corre cada plan vuelta a vuelta contra la parrilla que espera, con el ritmo de la clasificación y los libres, los trenes de coches, lo difícil que es adelantar y el piloto gestionando las gomas cuando la tanda es larga. No propone tandas de menos del 15 % de la carrera. Medido en los 26 circuitos sin neutralizaciones, su primera propuesta acaba igual que la de la cuenta anterior, con menos salidas con blandos.
-    **Rueda de prensa del jueves** (en temporada, al llegar al circuito; en 3D en la sala de prensa de la FIA, o en fichas en 2D): te sientas con dos jefes rivales que elige la crónica (con el que estás a malas, el que denunciaste, el del piloto con el que hay pique, el líder o tu rival directo en el mundial). Te preguntan a ti y a ellos; cada uno contesta con su carácter (con un dardo, con elogios o sin mojarse) y la pregunta cruzada te pide contestarle. Replicar a un dardo puede romper la relación y abrir un pique entre jefes, que sigue en el paddock y en las siguientes ruedas de prensa. Si te vas sin contestar, la prensa lo apunta (`src/sim/ruedaPrensa.ts`).
-    **Después de la carrera** (en temporada), antes de volver al calendario: la **zona mixta**, con 2-3 medios detrás de la valla que preguntan por lo que ha pasado (el abandono, la remontada, el toque entre compañeros, la promesa que no se cumplió). Tras una mala carrera, dar titular es prometer puntos para la siguiente. Si la carrera se corrió, después viene el **debrief** en el hospitality: el estratega repasa el plan contra lo que pasó (el plan B, las paradas, la regla de equipo) y cada piloto y su ingeniero dan su opinión; tú les contestas (`src/sim/despuesCarrera.ts`). Las preguntas de la antigua prensa de antes de la carrera son ahora las de la zona mixta.
+    **Rueda de prensa del jueves** (en temporada, al llegar al circuito, cuando la FIA te convoca; en 3D en la sala de prensa de la FIA, o en fichas en 2D): te sientas con dos jefes rivales que elige la crónica (con el que estás a malas, el que denunciaste, el del piloto con el que hay pique, el líder o tu rival directo en el mundial). Te preguntan a ti y a ellos; cada uno contesta con su carácter (con un dardo, con elogios o sin mojarse) y la pregunta cruzada te pide contestarle. Replicar a un dardo puede romper la relación y abrir un pique entre jefes, que sigue en el paddock y en las siguientes ruedas de prensa. Si te vas sin contestar, la prensa lo apunta (`src/sim/ruedaPrensa.ts`).
+    **Después de la carrera** (en temporada), antes de volver al calendario: la **zona mixta**, con uno o dos medios detrás de la valla que preguntan por lo que ha pasado (el abandono, la remontada, el toque entre compañeros, la promesa que no se cumplió). Tras una mala carrera, dar la cara es prometer que se reaccionará en la siguiente. Si la carrera se corrió, después viene el **debrief** en el hospitality: el estratega repasa el plan contra lo que pasó (el plan B, las paradas, la regla de equipo) y cada piloto y su ingeniero dan su opinión; tú contestas al que más tiene que hablar (`src/sim/despuesCarrera.ts`). Las preguntas de la antigua prensa de antes de la carrera son ahora las de la zona mixta.
     Fuera de las paradas fijas, las charlas del paddock también salen de esa crónica (`src/sim/anclas.ts`): el director técnico te cuenta la tanda larga (décimas por vuelta frente a la media), la pieza que llega o no rinde y lo que pide el circuito; tu piloto, quién le estorbó, las décimas con su compañero, su abandono o su remontada, el contrato que vence o su gran premio de casa; un piloto rival, el toque o el pique; un jefe rival, sus mejoras, tu pieza nueva, tu denuncia o el mundial; y la prensa, el hilo abierto. Si no hay de qué hablar, no hay charla. Lo que respondes aviva o calma el hilo y te lo recuerdan en carreras siguientes («En Monza me dijiste...»); el mismo hilo no vuelve con la misma persona hasta pasadas tres carreras.
     La reunión usa la crónica del fin de semana y de la temporada (`src/sim/cronica.ts`): lo que midió cada piloto en su tanda larga frente a la media y lo que pide el circuito (adelantar, desgaste), y avisa si hay tensión entre tus pilotos (`npx tsx scripts/cronica.ts [equipo] [carreras] [semilla]` vuelca la crónica de unas carreras simuladas).
     En carrera, cuando salta el plan B, el estratega lo propone por radio (y para la sesión, como sus consejos) y el muro enseña «Plan B» o «Seguir el A»; con el equipo al mando (simulando) se cambia solo.
@@ -454,23 +454,30 @@ entre ellos, ninguno levante: más toques.
 
 **El vestuario: moral, rivalidades y rueda de prensa** (`src/sim/morale.ts`, `src/ui/vestuario.ts`). Solo en la
 temporada (el gran premio suelto y los escenarios, como siempre).
-- **Moral** de cada uno de tus pilotos (0 a 100, 60 lo normal), que dura toda la temporada y se ve en la pantalla de
-  temporada, en el fin de semana y con una cara en su ficha durante la sesión. Tras cada carrera sube con los buenos
-  resultados (más si superan lo que se espera del coche según su puesto en la parrilla: ganar con uno de los dos
-  mejores, podio con el 3.º o el 4.º, puntos con el resto), con ganar al compañero y cuando el equipo le da paso; baja
-  sin puntos, con un abandono, por detrás del compañero y, sobre todo, cuando le haces **dejar pasar a su compañero**
-  (−7). Con el tiempo vuelve poco a poco a lo normal; en invierno, a medias.
-- Lo que cambia: un poco de **ritmo** (unas 5 centésimas por vuelta en los extremos); si **obedece** (por debajo de
-  45, un piloto de carácter fuerte puede negarse a dejar pasar a su compañero o **retrasar una vuelta la parada** que le
-  pides, si cree que las gomas aguantan; con 25 de moral, un volcánico se niega una de cada tres veces y uno tranquilo,
-  una de cada treinta) y si **quiere renovar** (por debajo de 30, puede que no: hay que buscarle sustituto). Lo dice él
-  por radio, con su voz, y Lobato también.
+- **Moral** de cada uno de tus pilotos (0 a 100, 60 lo normal), que dura toda la temporada y se ve en el hospitality, en
+  el fin de semana y con una cara en su ficha durante la sesión. Tras cada carrera sube con los buenos resultados (más si
+  superan lo que se espera del coche según su puesto en la parrilla), con ganar al compañero y cuando el equipo le da
+  paso; baja sin puntos, con un abandono, por detrás del compañero y, sobre todo, cuando le haces **dejar pasar a su
+  compañero**. Con el tiempo vuelve poco a poco a lo normal; en invierno, a medias.
+- Lo que cambia (los rivales y el gran premio suelto, sin moral, corren como siempre): el **ritmo** (hundido pierde
+  unas 2,5 décimas por vuelta; motivado gana algo más de una), los **errores** (hasta ×2,5 hundido y ×0,6 motivado),
+  si **obedece** (por debajo de 50 puede negarse a dejar pasar a su compañero o **retrasar una vuelta la parada**; con 25,
+  un volcánico se niega casi una de cada dos veces y uno tranquilo, una de cada 25), si **pide irse** (por debajo de 28) y
+  si **quiere renovar** (por debajo de 40, puede que no; y si no está a gusto, pide una prima que sale del desarrollo).
+- **Lo que contestas** (`src/sim/decisiones.ts`, textos en `src/paddock/dialogosDecisiones.ts`): cada tema tiene sus
+  propias decisiones (ante un toque entre compañeros, dar la razón a uno, asumirlo tú o poner una regla), todas con algo
+  que perder, y lo que le sienta bien a un piloto **depende de su carácter**: a un volcánico, que lo defiendas en público; a
+  un cerebral, la verdad.
+- **Pocas charlas y con motivo** (`charlasDelMomento`): como mucho una por momento y tres por gran premio en el paddock; a
+  la rueda de prensa del jueves se va cuando hay lío o de vez en cuando, nunca dos seguidas; en la zona mixta, una
+  pregunta o dos; en el debrief solo contestas al piloto que más tiene que hablar. En total, unas 5 o 6.
+- **Tu palabra**: una promesa por piloto y una del equipo como mucho, a la vista en el hospitality. La prioridad es para
+  uno solo y se cumple si acaba delante o si ordenas que le dejen pasar; se rompe si le mandas apartarse.
+- **Imagen del equipo** (0 a 100): sale de lo que dices a la prensa y de las promesas. Los **patrocinadores** pagan o
+  recortan tras cada carrera según ella, unos 4 M por temporada en los extremos (`src/sim/patrocinio.ts`).
 - **Rivalidades** que duran de carrera en carrera: nacen de un toque o de adelantarse una y otra vez, y se apagan poco
   a poco (como mucho 8 vivas). Entre rivales se defiende con todo y se tocan más; Lobato lo recuerda («¡Otra vez estos
   dos!») y tus pilotos también por radio. Se ven en la pantalla de temporada.
-- **Rueda de prensa** antes de cada carrera: una o dos preguntas según cómo va la temporada (dos carreras sin
-  puntos, favoritismo, una rivalidad, el piloto que no arranca o qué esperáis desde la parrilla). Cada respuesta toca
-  la moral de tus pilotos o la rivalidad.
 - `npx tsx scripts/moral.ts [circuito] [carreras] [equipo]` mide cuánto desobedece cada carácter según su moral, lo
   que cambia la vuelta y cuántas rivalidades nacen en una serie de carreras.
 

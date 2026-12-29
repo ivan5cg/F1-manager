@@ -16,6 +16,7 @@ import { carLevel, type DevArea } from "./development";
 import { setupSigma } from "./setup";
 import { anclasDelMomento, elegirAncla, type Ancla, type RolAncla } from "./anclas";
 import { ruedaDePrensa } from "./ruedaPrensa";
+import { decisionesDe, familiaDe, puedePrometer } from "./decisiones";
 
 const AREA_PIEZA: Record<DevArea, string> = {
   aero: "paquete aerodinámico",
@@ -69,7 +70,12 @@ export interface PromesaPaddock {
   piloto?: string;
   origen: "prensa" | "piloto";
   estado: "pendiente" | "cumplida" | "incumplida";
+  /** La has ratificado en público: si la incumples, cuesta la mitad más. */
+  doble?: boolean;
 }
+
+/** Lo que le has dicho a un piloto sobre su contrato: renovará, depende de los resultados o se va. */
+export type EstadoRenovacion = "si" | "espera" | "no";
 
 export interface DirectivaFia {
   equipoId: string;
@@ -109,6 +115,10 @@ export interface EfectoEncuentro {
   ajusteTecnico?: "arriesgar" | "validar" | "conservador";
   /** Promesa pública o privada que se evalúa al terminar la carrera. */
   promesa?: { tipo: PromesaPaddock["tipo"]; piloto?: string; origen: "prensa" | "piloto" };
+  /** Con la promesa de la que se habla: ratificarla (cuesta más fallar) o retirarla. */
+  promesaAccion?: "doblar" | "retirar";
+  /** Lo que le dices a un piloto sobre su contrato. */
+  renovacion?: { piloto: string; estado: EstadoRenovacion };
 }
 
 export interface OpcionEncuentro {
@@ -137,7 +147,7 @@ export interface ContextoEncuentro {
   alianzaActiva?: boolean;
   directivaActiva?: string;
   /** Fase 3: lo que le dijiste a esta persona (o sobre este hilo) en un gran premio anterior («en Monza me dijiste…»). */
-  recuerdo?: { ronda: number; circuitoId?: string; clave: string; tipo: TipoEncuentro; quien: string };
+  recuerdo?: { ronda: number; circuitoId?: string; clave: string; tipo: TipoEncuentro; quien: string; nombres?: Record<string, string> };
 }
 
 export interface Encuentro {
@@ -177,6 +187,8 @@ export interface RecuerdoPaddock {
   clave: string;
   tono: TonoOpcion;
   hiloId?: string;
+  /** Los apellidos de quienes se hablaba ({piloto}, {companero}, {rival}). */
+  nombres?: Record<string, string>;
   /** La ronda en la que ya te lo recordaron. */
   usadoEn?: number;
 }
@@ -236,12 +248,18 @@ export interface PaddockState {
   ajusteTecnico?: AjusteTecnicoPaddock;
   /** Promesas pendientes o resueltas en el paddock. */
   promesas?: PromesaPaddock[];
+  /** Lo hablado sobre el contrato de cada piloto (por nombre): cuenta al renovar en invierno (wantsRenew). */
+  renovaciones?: Record<string, EstadoRenovacion>;
+  /** La última ronda en la que se habló de cada tema, para no volver con lo mismo carrera tras carrera. */
+  temasRecientes?: Record<string, number>;
   /** Última promesa incumplida, para que pilotos o prensa te la recuerden. */
   ultimaPromesaRota?: { ronda: number; tipo: PromesaPaddock["tipo"]; piloto?: string };
   /** Fase 3: de qué se ha hablado ya en este gran premio (id del ancla → «momento|tipo de encuentro»). */
   anclasRonda?: Record<string, string>;
   /** Fase 4: la rueda de prensa del jueves ya se hizo o se dejó (no vuelve a abrirse en esta ronda). */
   ruedaCerrada?: boolean;
+  /** La última ronda en la que te sentaste en la rueda de prensa del jueves. */
+  ultimaRueda?: number;
   /** Fase 3: en qué ronda se habló por última vez de cada hilo o asunto que dura (para no repetirlo cada carrera). */
   anclasPrevias?: Record<string, number>;
   /** Fase 3: lo que has respondido en las charlas ancladas (las últimas 30), para recordártelo. */
@@ -258,6 +276,8 @@ export interface ResultadoEncuentro {
 
 /** Fase 3: temas que ya son un recuerdo en sí (el tanteo, tu denuncia, la promesa rota): no se les antepone otro. */
 const SIN_RECUERDO = new Set(["ctx_rival_rumor", "ctx_jefe_denuncia", "ctx_promesa_rota"]);
+
+const ESPRENSA = new Set<TipoEncuentro>(["prensa_jueves", "zona_mixta", "periodista"]);
 
 /** Fase 3: carreras que pasan antes de que la misma persona vuelva a sacarte el mismo hilo o asunto. */
 export const CARRERAS_SIN_REPETIR = 3;
@@ -289,7 +309,7 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
   } else if (s.paddock.rondaActual !== ronda) {
     s.paddock.rondaActual = ronda;
     // Enfriamiento suave de reputación de prensa hacia lo neutro entre carreras
-    s.paddock.repPrensa = Math.round(50 + (s.paddock.repPrensa - 50) * 0.9);
+    s.paddock.repPrensa = Math.round(50 + (s.paddock.repPrensa - 50) * 0.8);
     s.paddock.resueltos = {};
     s.paddock.prensaJuevesHecha = false;
     s.paddock.prensaJuevesFaltaAplicada = false;
@@ -374,6 +394,8 @@ export function acotarEfecto(e: EfectoEncuentro): EfectoEncuentro {
   }
   if (e.ajusteTecnico) out.ajusteTecnico = e.ajusteTecnico;
   if (e.promesa) out.promesa = { ...e.promesa };
+  if (e.promesaAccion) out.promesaAccion = e.promesaAccion;
+  if (e.renovacion) out.renovacion = { ...e.renovacion };
   return out;
 }
 
@@ -590,12 +612,21 @@ export function encuentrosDe(
     for (let i = recuerdos.length - 1; i >= 0; i--) {
       const r = recuerdos[i];
       if (r.usadoEn !== undefined || r.ronda >= rondaActual || rondaActual - r.ronda > 8) continue;
+      // (lo que dijiste en público lo recuerda cualquier periodista; lo hablado a solas, solo esa persona)
+      const publico = ESPRENSA.has(r.tipo);
+      if (publico !== (ancla?.rol === "periodista") || (!publico && r.quien !== quien)) continue;
       const mismoHilo = !!ancla?.hiloId && r.hiloId === ancla.hiloId;
       // (con la misma persona sin hilo de por medio, solo lo del gran premio anterior y una de cada dos veces)
       const mismaPersona = r.quien === quien && rondaActual - r.ronda === 1 && hash(`${quien}|${rondaActual}|${momento}`) % 2 === 0;
-      if (mismoHilo || mismaPersona) return { ronda: r.ronda, circuitoId: r.circuitoId, clave: r.clave, tipo: r.tipo, quien: r.quien };
+      if (mismoHilo || mismaPersona) return { ronda: r.ronda, circuitoId: r.circuitoId, clave: r.clave, tipo: r.tipo, quien: r.quien, ...(r.nombres ? { nombres: r.nombres } : {}) };
     }
     return undefined;
+  };
+
+  /** Lo que se puede contestar sobre un tema, según de qué va y el carácter del piloto (decisiones.ts). */
+  const decisiones = (ancla: Ancla, piloto: string, companero?: string): OpcionEncuentro[] => {
+    const rival = ancla.otro && !misPilotos.some((p) => p.nombre === ancla.otro) ? ancla.otro : undefined;
+    return opcionesDecision(s, ancla, { equipo: miEquipo.nombre, piloto, companero, rival, teams, promesaEquipo: posEsperada <= 4 ? "podio" : "puntos", sinLibres: momento === "antes_carrera" || momento === "despues_clasi" });
   };
 
   // ------------------------------------------------------------------
@@ -687,17 +718,6 @@ export function encuentrosDe(
               ? moral <= 50 ? "mi_piloto_molesto" : "mi_piloto_peticion"
               : moral <= 42 ? "mi_piloto_molesto" : moral >= 75 ? "mi_piloto_motivado" : "mi_piloto_peticion";
 
-      const promesaPiloto =
-        temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_promesa_rota"
-          ? ({ tipo: "mejora", piloto: elegido.nombre, origen: "piloto" } as const)
-          : temaPiloto === "mi_piloto_peticion"
-            ? ({ tipo: "prioridad", piloto: elegido.nombre, origen: "piloto" } as const)
-            : undefined;
-      const picaCompanero =
-        companero && (temaPiloto === "mi_piloto_molesto" || temaPiloto === "mi_piloto_peticion" || temaPiloto === "mi_piloto_promesa_rota")
-          ? { [companero.nombre]: -2 }
-          : {};
-
       add({
         id: `mi_piloto_${elegido.abrev}_${momento}`,
         tipo: "mi_piloto",
@@ -716,6 +736,7 @@ export function encuentrosDe(
         contexto: {
           pilotoPropio: elegido.nombre,
           companero: companero?.nombre,
+          pilotoRival: ancla.otro && !misPilotos.some((p) => p.nombre === ancla.otro) ? ancla.otro : undefined,
           moral,
           posicionReciente: posReciente,
           posicionClasi: posicionClasi(st, teams, elegido.nombre),
@@ -725,31 +746,7 @@ export function encuentrosDe(
           promesaRota: tienePromesaRota ? promesaRotaGlobal?.tipo ?? "mejora" : undefined,
           recuerdo: recuerdoPara(elegido.nombre, ancla),
         },
-        opciones: [
-          {
-            id: "apoyar",
-            claveTexto: "piloto_apoyar",
-            tono: "cercano",
-            efecto: acotarEfecto({
-              moral: { [elegido.nombre]: 5, ...picaCompanero },
-              ...(promesaPiloto ? { promesa: promesaPiloto } : {}),
-            }),
-          },
-          {
-            id: "exigir",
-            claveTexto: "piloto_exigir",
-            tono: "agresivo",
-            efecto: acotarEfecto({
-              moral: { [elegido.nombre]: moral >= 60 ? 3 : -4 },
-            }),
-          },
-          {
-            id: "calmar",
-            claveTexto: "piloto_calmar",
-            tono: "diplomatico",
-            efecto: acotarEfecto({ moral: { [elegido.nombre]: 2 } }),
-          },
-        ],
+        opciones: decisiones(ancla, elegido.nombre, companero?.nombre),
         alIgnorar: acotarEfecto({ moral: { [elegido.nombre]: -3 } }),
       });
     }
@@ -973,30 +970,7 @@ export function encuentrosDe(
           promesaRota: promesaRotaGlobal && !promesaRotaGlobal.piloto ? promesaRotaGlobal.tipo : undefined,
           recuerdo: recuerdoPara(quien, ancla),
         },
-        opciones: [
-          {
-            id: "titular",
-            claveTexto: "per_titular",
-            tono: "agresivo",
-            efecto: acotarEfecto({
-              repPrensa: 6,
-              moral: { [sobre]: 2 },
-              titular: `${miEquipo.nombre} sube la temperatura en el paddock de cara a pista`,
-            }),
-          },
-          {
-            id: "templado",
-            claveTexto: "per_templado",
-            tono: "diplomatico",
-            efecto: acotarEfecto({ repPrensa: 3 }),
-          },
-          {
-            id: "sin_comentarios",
-            claveTexto: "per_sin_comentarios",
-            tono: "evasivo",
-            efecto: acotarEfecto({ repPrensa: -3 }),
-          },
-        ],
+        opciones: decisiones(ancla, sobre, misPilotos.find((p) => p.nombre !== sobre)?.nombre),
         alIgnorar: acotarEfecto({ repPrensa: -2 }),
       });
     }
@@ -1060,6 +1034,83 @@ export function encuentrosDe(
   return lista;
 }
 
+const nombresDe = (c: ContextoEncuentro): Record<string, string> =>
+  Object.fromEntries(([["piloto", c.pilotoPropio], ["companero", c.companero], ["rival", c.pilotoRival]] as const).filter(([, n]) => n).map(([k, n]) => [k, n!.split(" ").slice(1).join(" ") || n!]));
+
+/** Las decisiones de un tema, ya acotadas. La usan el paddock, la rueda de prensa, la zona mixta y el debrief. */
+export function opcionesDecision(
+  s: SeasonState,
+  ancla: Pick<Ancla, "tema" | "polaridad" | "datos"> & { equipoId?: string },
+  o: { equipo: string; piloto: string; companero?: string; rival?: string; teams: TeamDef[]; promesaEquipo: "podio" | "puntos"; sinLibres?: boolean },
+): OpcionEncuentro[] {
+  const rivalEquipoId = ancla.tema === "ctx_per_pique_jefe" && ancla.datos.equipo !== undefined
+    ? String(ancla.datos.equipo)
+    : ancla.equipoId ?? (o.rival ? o.teams.find((t) => t.pilotos.some((p) => p.nombre === o.rival))?.id : undefined);
+  const conAjuste = s.paddock?.ajusteTecnico?.ronda === (s.round ?? 0);
+  return decisionesDe(familiaDe(ancla), { s, equipo: o.equipo, piloto: o.piloto, companero: o.companero, rival: o.rival, rivalEquipoId, promesaEquipo: o.promesaEquipo })
+    .map((op) => {
+      const efecto = acotarEfecto(op.efecto);
+      // (no se pisa lo que ya acordaste con el director técnico; y sin libres por delante no hay reglaje que afinar)
+      if (efecto.ajusteTecnico && (conAjuste || (efecto.ajusteTecnico === "validar" && o.sinLibres))) delete efecto.ajusteTecnico;
+      return { ...op, efecto };
+    });
+}
+
+// ------------------------------------------------------------------ cuántas charlas: pocas y con motivo
+/** Charlas del paddock (sin contar rueda, zona mixta ni debrief) que caben en un gran premio, como mucho. */
+export const CHARLAS_FINDE = 3;
+/** Por debajo de este interés, nadie te para. */
+export const INTERES_MINIMO = 0.4;
+const FIJAS = new Set<TipoEncuentro>(["prensa_jueves", "zona_mixta", "debrief"]);
+/** Las charlas del paddock ya tenidas (o perdidas) en esta ronda: «mi_piloto», «aviso_tecnico»... */
+const tiposHechos = (s: SeasonState): string[] =>
+  s.paddock?.rondaActual === (s.round ?? 0)
+    ? Object.keys(s.paddock.resueltos).map((k) => /^(aviso_tecnico|mi_piloto|piloto_rival|jefe_rival|periodista|vip)_/.exec(k)?.[1]).filter((x): x is string => !!x)
+    : [];
+const tipoCorto = (e: Encuentro) => (e.tipo === "invitado_vip" ? "vip" : e.tipo);
+
+/** Lo que interesa una charla: el peso de lo que ha pasado, menos si ese tema ya salió en las dos últimas carreras. */
+export function interesDe(s: SeasonState, e: Encuentro): number {
+  const ronda = s.round ?? 0;
+  // (el invitado del patrocinador no viene a todas las carreras)
+  if (e.tipo === "invitado_vip") return hash(`vip|${s.seed}|${ronda}`) % 4 === 0 ? 0.5 : 0;
+  return (e.ancla?.peso ?? 0) + (e.tipo === "mi_piloto" ? 0.15 : 0) - (e.ancla ? yaVisto(s, e.ancla, ronda) : 0);
+}
+
+/** Lo que pierde un tema por haber salido hace poco: el mismo, en las dos últimas carreras; uno con la misma decisión, en la última. */
+export function yaVisto(s: SeasonState, a: Pick<Ancla, "tema" | "polaridad" | "datos">, ronda: number): number {
+  const hace = (k: string) => { const r = s.paddock?.temasRecientes?.[k]; return r === undefined || r >= ronda ? 99 : ronda - r; };
+  return hace(a.tema) <= 2 ? 0.3 : hace(`familia:${familiaDe(a)}`) <= 1 ? 0.2 : 0;
+}
+
+/**
+ * Los encuentros que salen de verdad en el juego: las paradas obligatorias y, de los demás (encuentrosDe), solo el que
+ * más interesa en cada momento, sin repetir interlocutor y como mucho CHARLAS_FINDE en todo el gran premio.
+ */
+export function charlasDelMomento(
+  s: SeasonState,
+  momento: MomentoPaddock,
+  semilla: number,
+  equipos?: TeamDef[],
+  st?: WeekendState | null,
+  extra?: { def?: any },
+): Encuentro[] {
+  const todos = encuentrosDe(s, momento, semilla, equipos, st, extra);
+  const fijas = todos.filter((e) => FIJAS.has(e.tipo));
+  const libres = todos.filter((e) => !FIJAS.has(e.tipo));
+  // (si en este momento ya hubo charla, no sale otra: lo que contestaste puede haber cambiado los candidatos)
+  const previos = tiposHechos(s);
+  const yaHubo = previos.length > 0 && Object.keys(s.paddock!.resueltos).some((k) => k.endsWith(`_${momento}`));
+  if (yaHubo) return [...fijas, ...libres.filter((e) => e.resuelto !== undefined)];
+  if (previos.length >= CHARLAS_FINDE) return fijas;
+  const mejor = libres
+    .filter((e) => !previos.includes(tipoCorto(e)))
+    .map((e) => ({ e, x: interesDe(s, e) }))
+    .filter(({ x }) => x >= INTERES_MINIMO)
+    .sort((a, b) => b.x - a.x || a.e.prioridad - b.e.prioridad || a.e.id.localeCompare(b.e.id))[0];
+  return mejor ? [...fijas, mejor.e] : fijas;
+}
+
 /**
  * Aplica la opción elegida en un encuentro (o `-1` si se ignora) sobre `SeasonState`,
  * garantizando efectos acotados y determinismo.
@@ -1075,21 +1126,6 @@ export function aplicarEncuentro(
   const ignorado = opcionIdx < 0 || opcionIdx >= encuentro.opciones.length;
   const opcion = ignorado ? null : encuentro.opciones[opcionIdx];
   const efecto = acotarEfecto(ignorado ? encuentro.alIgnorar : opcion!.efecto);
-
-  // Amplificador político de la prensa: con buena relación en prensa tus palabras pesan más en el vestuario;
-  // con mala prensa, el ruido externo erosiona tu crédito.
-  if (!ignorado && (encuentro.tipo === "prensa_jueves" || encuentro.tipo === "periodista" || encuentro.tipo === "zona_mixta") && efecto.moral) {
-    const mult = pdk.repPrensa >= 70 ? 1 : pdk.repPrensa <= 30 ? -1 : 0;
-    if (mult !== 0) {
-      const ajustado: Record<string, number> = {};
-      for (const [n, d] of Object.entries(efecto.moral)) {
-        const paso = mult > 0 ? (d > 0 ? d + 1 : d - 1) : (d > 0 ? Math.max(0, d - 1) : d - 1);
-        const v = Math.round(clamp(paso, LIMITES_EFECTO.moralMin, LIMITES_EFECTO.moralMax) * 10) / 10;
-        if (v !== 0) ajustado[n] = v;
-      }
-      efecto.moral = Object.keys(ajustado).length ? ajustado : undefined;
-    }
-  }
 
   // Rendimientos decrecientes en moral alta (>= 80) para evitar que se clave en 100
   if (efecto.moral) {
@@ -1153,7 +1189,7 @@ export function aplicarEncuentro(
   }
 
   // Promesa pendiente que se evaluará tras la carrera
-  if (!ignorado && efecto.promesa) {
+  if (!ignorado && efecto.promesa && puedePrometer(s, efecto.promesa.tipo, efecto.promesa.piloto)) {
     const lista = (pdk.promesas ??= []);
     const idProm = `${encuentro.id}_r${ronda}`;
     if (!lista.some((p) => p.id === idProm)) {
@@ -1168,6 +1204,15 @@ export function aplicarEncuentro(
       if (lista.length > 16) lista.shift();
     }
   }
+
+  // La promesa de la que se habla: se ratifica o se retira (la del ancla; si no se sabe cuál, la última pendiente)
+  if (!ignorado && efecto.promesaAccion) {
+    const pend = (pdk.promesas ?? []).filter((p) => p.estado === "pendiente");
+    const p = pend.find((x) => encuentro.ancla?.hiloId === `promesa:${x.id}`) ?? pend[pend.length - 1];
+    if (p && efecto.promesaAccion === "doblar") p.doble = true;
+    else if (p) pdk.promesas = pdk.promesas!.filter((x) => x !== p);
+  }
+  if (!ignorado && efecto.renovacion) (pdk.renovaciones ??= {})[efecto.renovacion.piloto] = efecto.renovacion.estado;
 
   // Alianza política con un jefe rival (dura 4 rondas)
   if (opcion?.accionEspecial === "alianza" && encuentro.equipoId) {
@@ -1229,6 +1274,8 @@ export function aplicarEncuentro(
   if (encuentro.ancla && encuentro.momento) {
     (pdk.anclasRonda ??= {})[encuentro.ancla.id] = `${encuentro.momento}|${encuentro.tipo}`;
     (pdk.anclasPrevias ??= {})[encuentro.ancla.id] = ronda;
+    const vistos = (pdk.temasRecientes ??= {});
+    vistos[encuentro.ancla.tema] = vistos[`familia:${familiaDe(encuentro.ancla)}`] = encuentro.ronda ?? ronda;
   }
   const rec = encuentro.contexto.recuerdo;
   if (rec) {
@@ -1238,7 +1285,7 @@ export function aplicarEncuentro(
   if (!ignorado && opcion && encuentro.ancla && encuentro.tipo !== "invitado_vip") {
     const hiloId = encuentro.ancla.hiloId;
     const lista = (pdk.recuerdos ??= []);
-    lista.push({ ronda: encuentro.ronda ?? ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tipo: encuentro.tipo, clave: opcion.claveTexto, tono: opcion.tono, ...(hiloId ? { hiloId } : {}) });
+    lista.push({ ronda: encuentro.ronda ?? ronda, circuitoId: encuentro.contexto.circuitoId, quien: encuentro.quien, tipo: encuentro.tipo, clave: opcion.claveTexto, tono: opcion.tono, ...(hiloId ? { hiloId } : {}), nombres: nombresDe(encuentro.contexto) });
     if (lista.length > 30) lista.splice(0, lista.length - 30);
     const hilo = hiloId ? s.cronica?.hilos.find((h) => h.id === hiloId && h.hasta === undefined) : undefined;
     if (hilo) {
@@ -1251,7 +1298,7 @@ export function aplicarEncuentro(
   // Si ya se resolvieron las preguntas obligatorias del jueves, marcar completada
   if (encuentro.tipo === "prensa_jueves") {
     const hechas = Object.keys(pdk.resueltos).filter((k) => k.startsWith("prensa_jueves_") && pdk.resueltos[k] >= 0).length;
-    if (hechas >= 2) pdk.prensaJuevesHecha = true;
+    if (hechas >= 1) pdk.prensaJuevesHecha = true;
   }
 
   const partes: string[] = [];
@@ -1261,7 +1308,7 @@ export function aplicarEncuentro(
       partes.push(`${ap} ${d > 0 ? "+" : "−"}${Math.abs(d)} moral`);
     }
   }
-  if (efecto.repPrensa) partes.push(`Prensa ${efecto.repPrensa > 0 ? "+" : "−"}${Math.abs(efecto.repPrensa)}`);
+  if (efecto.repPrensa) partes.push(`Imagen ${efecto.repPrensa > 0 ? "+" : "−"}${Math.abs(efecto.repPrensa)}`);
   if (efecto.repRival) {
     partes.push(`${encuentro.equipoNombre ?? "Rival"} ${efecto.repRival.delta > 0 ? "+" : "−"}${Math.abs(efecto.repRival.delta)}`);
   }
@@ -1286,6 +1333,11 @@ export function aplicarEncuentro(
             ? "prioridad en pista"
             : "mejora inmediata";
     partes.push(`promesa: ${txtP}`);
+  }
+  if (!ignorado && efecto.promesaAccion) partes.push(efecto.promesaAccion === "doblar" ? "promesa ratificada: fallar costará más" : "promesa retirada");
+  if (!ignorado && efecto.renovacion) {
+    const ap = efecto.renovacion.piloto.split(" ").slice(1).join(" ") || efecto.renovacion.piloto;
+    partes.push(efecto.renovacion.estado === "si" ? `cuentas con ${ap} para el año que viene` : efecto.renovacion.estado === "no" ? `${ap} se irá al acabar su contrato` : `la renovación de ${ap}, pendiente`);
   }
   if (opcion?.accionEspecial === "alianza") partes.push("alianza activa (4 rondas)");
   if (denuncia) {
@@ -1375,6 +1427,7 @@ export function evaluarPromesasTrasCarrera(
   s: SeasonState,
   rows: ResultRow[],
   myCars: { id: number; nombre: string }[],
+  orders: { carId: number; kind: string; mate?: number; obeyed: boolean }[] = [],
 ): { cumplidas: string[]; incumplidas: string[]; moralDelta: Record<string, number> } {
   const pdk = s.paddock;
   if (!pdk?.promesas?.length) return { cumplidas: [], incumplidas: [], moralDelta: {} };
@@ -1408,10 +1461,15 @@ export function evaluarPromesasTrasCarrera(
     } else if (prom.tipo === "prioridad") {
       const mio = myCars.find((c) => c.nombre === prom.piloto);
       const otro = myCars.find((c) => c.nombre !== prom.piloto);
-      if (mio && finDe(mio.id)) {
+      // (si no corre o abandona, no es cosa tuya: la promesa se queda en nada)
+      if (!mio || !finDe(mio.id)) { pdk.promesas = pdk.promesas.filter((p) => p !== prom); continue; }
+      // lo que depende de ti: no mandarle apartarse; y si acabó detrás, haber pedido al otro que le dejara pasar
+      const leApartaste = orders.some((o) => o.kind === "dejarPasar" && o.carId === mio.id);
+      const pediste = orders.some((o) => o.kind === "dejarPasar" && o.mate === mio.id);
+      if (!leApartaste) {
         const pMio = posDe(mio.id);
         const pOtro = otro && finDe(otro.id) ? posDe(otro.id) : 99;
-        ok = pMio < pOtro;
+        ok = pMio < pOtro || pediste;
       }
     }
 
@@ -1427,15 +1485,16 @@ export function evaluarPromesasTrasCarrera(
 
     if (ok) {
       cumplidas.push(`Cumpliste ${descTipo}`);
-      if (prom.piloto) sumarMoral(prom.piloto, 3);
-      else for (const c of myCars) sumarMoral(c.nombre, 2);
-      if (prom.origen === "prensa") pdk.repPrensa = clamp(pdk.repPrensa + 2, 0, 100);
+      if (prom.piloto) sumarMoral(prom.piloto, 5);
+      else for (const c of myCars) sumarMoral(c.nombre, 3);
+      if (prom.origen === "prensa") pdk.repPrensa = clamp(pdk.repPrensa + 4, 0, 100);
     } else {
       incumplidas.push(`Incumpliste ${descTipo}`);
-      if (prom.piloto) sumarMoral(prom.piloto, -12);
-      else for (const c of myCars) sumarMoral(c.nombre, -8);
+      const x = prom.doble ? 1.5 : 1;
+      if (prom.piloto) sumarMoral(prom.piloto, -10 * x);
+      else for (const c of myCars) sumarMoral(c.nombre, -7 * x);
       if (prom.origen === "prensa") {
-        pdk.repPrensa = clamp(pdk.repPrensa - 9, 0, 100);
+        pdk.repPrensa = clamp(pdk.repPrensa - Math.round(9 * x), 0, 100);
         const tit = `Factura en el paddock: se quedó sin ${descTipo}`;
         if (!pdk.titulares.includes(tit)) pdk.titulares.push(tit);
       }
@@ -1459,6 +1518,7 @@ export function cerrarRuedaPrensa(s: SeasonState, encuentros: Encuentro[], semil
   for (const e of encuentros) if (e.tipo === "prensa_jueves" && e.resuelto === undefined && pdk.resueltos[e.id] === undefined) out.push(aplicarEncuentro(s, e, -1, semilla));
   if (!pdk.prensaJuevesHecha) pdk.prensaJuevesFaltaAplicada = true;
   pdk.ruedaCerrada = true;
+  pdk.ultimaRueda = s.round ?? 0;
   return out;
 }
 

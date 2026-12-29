@@ -158,7 +158,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
     dlg.hidden = false;
     dlg.onclick = null;
     dlg.innerHTML = `<div class="pdk-dlg reu-dlg">
-      ${cabecera(null, "Rueda de prensa terminada", `${ctx.gp} · prensa ${Math.round(pdk.repPrensa)}/100`)}
+      ${cabecera(null, "Rueda de prensa terminada", `${ctx.gp} · imagen ${Math.round(pdk.repPrensa)}/100`)}
       <div class="pdk-dlg-opts">
         ${titulares.length ? `<div class="reu-res"><b>Mañana en las portadas</b>${titulares.map((t) => `<div class="small">📰 ${esc(t)}</div>`).join("")}</div>` : ""}
         ${resultados.map((r) => `<div class="small dim">${esc(r.res.resumen)}</div>`).join("")}

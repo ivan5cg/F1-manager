@@ -6,7 +6,7 @@
 // Paradas obligatorias: se abren solas al pasar de los resultados a la temporada (main.ts, nav.season). La zona mixta
 // se hace siempre; el debrief, solo si la carrera se corrió (no si se simuló) y hubo reunión. Se pueden dejar: lo que
 // queda se pierde con su efecto de ignorarlo.
-import { CIRCUITS, TEAMS } from "./data";
+import { CIRCUITS, TEAMS, useSeason } from "./data";
 import { esc, setBack, confirmSheet, apellido, hayWebGL2 } from "./common";
 import { escenaShellHtml, actorCabeceraHtml, type ActorEscena } from "./escenaDialogo";
 import { saveSeason, loadPrefs } from "./store";
@@ -97,7 +97,8 @@ export function abrirTrasCarrera(s: SeasonState, onFin: () => void, opts: { modo
   const tc = s.trasCarrera;
   if (!tc) { onFin(); return; }
   const guardar = () => { if (!opts.prueba) saveSeason(s); };
-  const terminar = () => { s.trasCarrera = undefined; guardar(); onFin(); };
+  // (si en el debrief se pidió proteger el coche, la parrilla de la próxima ronda ya lo lleva)
+  const terminar = () => { s.trasCarrera = undefined; if (s.paddock?.ajusteTecnico) useSeason(s); guardar(); onFin(); };
   if (!tc.zonaHecha) abrirZonaMixta(s, tc, guardar, () => (tc.simulada || tc.sinReunion ? terminar() : abrirDebrief(s, tc, guardar, terminar, opts.modo)), opts.modo);
   else if (!tc.simulada && !tc.sinReunion && !tc.debriefHecho) abrirDebrief(s, tc, guardar, terminar, opts.modo);
   else terminar();
@@ -150,7 +151,7 @@ function abrirZonaMixta(s: SeasonState, tc: TrasCarrera, guardar: () => void, si
     if (!esc3d.vivo) return;
     cerrarZona();
     const titulares = [...new Set(resultados.map((r) => r.efectoAplicado.titular).filter((t): t is string => !!t))];
-    await esc3d.resumen("Zona mixta", `${gp} · prensa ${Math.round(pdk.repPrensa)}/100`,
+    await esc3d.resumen("Zona mixta", `${gp} · imagen ${Math.round(pdk.repPrensa)}/100`,
       `${titulares.length ? `<div class="reu-res"><b>Mañana en las portadas</b>${titulares.map((t) => `<div class="small">📰 ${esc(t)}</div>`).join("")}</div>` : ""}${resultados.map((r) => `<div class="small dim">${esc(r.resumen)}</div>`).join("")}`,
       tc.simulada || tc.sinReunion ? "Seguir ▶" : "Al debrief ▶");
     if (!esc3d.vivo) return;
@@ -191,7 +192,7 @@ function animosDebrief(s: SeasonState, tc: TrasCarrera): Record<string, TonoPart
 
 function abrirDebrief(s: SeasonState, tc: TrasCarrera, guardar: () => void, siguiente: () => void, modo?: "2d") {
   const pdk = asegurarEstadoPaddock(s);
-  const d = debrief(s, tc, s.seed + tc.ronda * 11);
+  const d = debrief(s, tc, s.seed + tc.ronda * 11, TEAMS);
   const team = TEAMS.find((t) => t.id === s.playerTeam)!;
   const jefe = jefeDelJugador(s);
   const gp = String(CIRCUITS[tc.circuitId]?.gp ?? "el gran premio").replace("Gran Premio de ", "GP de ");
@@ -205,23 +206,25 @@ function abrirDebrief(s: SeasonState, tc: TrasCarrera, guardar: () => void, sigu
   }
   const resultados: ResultadoEncuentro[] = [];
   const cerrarDebrief = () => {
-    for (const p of d.pilotos) if (p.encuentro.resuelto === undefined) resultados.push(aplicarEncuentro(s, p.encuentro, -1, s.seed));
+    for (const p of d.pilotos) if (p.encuentro && p.encuentro.resuelto === undefined) resultados.push(aplicarEncuentro(s, p.encuentro, -1, s.seed));
     tc.debriefHecho = true;
     pdk.dialogosUsados = [...usados];
     guardar();
   };
   const esc3d = escenario(`📋 Debrief · ${gp}`, actores, () => {
-    if (d.pilotos.some((p) => p.encuentro.resuelto === undefined) && !confirm("¿Dejar el debrief? Tus pilotos se quedan sin respuesta.")) return;
+    if (d.pilotos.some((p) => p.encuentro && p.encuentro.resuelto === undefined) && !confirm("¿Dejar el debrief? Tu piloto se queda sin respuesta.")) return;
     cerrarDebrief();
     esc3d.cerrar();
     siguiente();
   });
   const correr = async () => {
     for (const l of d.apertura) { if (!esc3d.vivo) return; await esc3d.decir(l.quien, l.texto); }
-    for (const p of d.pilotos) {
+    // (el que tiene algo que hablar contigo, el último)
+    for (const p of [...d.pilotos].sort((x, y) => Number(!!x.encuentro) - Number(!!y.encuentro))) {
       if (!esc3d.vivo) return;
-      if (p.encuentro.resuelto !== undefined) continue;
       const [suya, ing] = p.lineas;
+      if (!p.encuentro) { await esc3d.decir(suya.quien, suya.texto); continue; }
+      if (p.encuentro.resuelto !== undefined) continue;
       await esc3d.decir(ing.quien, ing.texto);
       const { i, texto } = await esc3d.preguntar(suya.quien, p.encuentro, usados, "¿Qué le dices?", suya.texto);
       const res = aplicarEncuentro(s, p.encuentro, i, s.seed);

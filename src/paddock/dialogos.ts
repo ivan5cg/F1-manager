@@ -4,6 +4,8 @@
 //
 // Cada encuentro se compone de tres piezas: la línea del NPC, tus respuestas (a veces escritas
 // a medida de esa línea) y la réplica del NPC una vez contestas.
+import { familiaDe } from "../sim/decisiones";
+import { DECISIONES, PREGUNTAS_PILOTO, REACCION_MAL } from "./dialogosDecisiones";
 import { hash } from "../sim/caracter";
 import type { Encuentro, OpcionEncuentro, ResultadoEncuentro } from "../sim/encuentros";
 import { claveJefe, TEMA_VOZ_JEFE, VOCES_JEFES } from "./dialogosJefes";
@@ -164,7 +166,9 @@ function pistaEfecto(op: OpcionEncuentro): string {
             : "promesa: mejora";
     parts.push(label);
   }
-  if (op.efecto.repPrensa) parts.push(op.efecto.repPrensa > 0 ? "prensa ↑" : "prensa ↓");
+  if (op.efecto.promesaAccion) parts.push(op.efecto.promesaAccion === "doblar" ? "fallar costará más" : "retiras la promesa");
+  if (op.efecto.renovacion) parts.push(op.efecto.renovacion.estado === "si" ? "renovación segura" : op.efecto.renovacion.estado === "no" ? "se irá" : "renovación en el aire");
+  if (op.efecto.repPrensa) parts.push(op.efecto.repPrensa > 0 ? "imagen ↑" : "imagen ↓");
   if (op.efecto.repRival) parts.push(op.efecto.repRival.delta > 0 ? "relación ↑" : "relación ↓");
   if (op.efecto.rival) parts.push(op.efecto.rival.k > 0 ? "rivalidad ↑" : "rivalidad ↓");
   if (op.accionEspecial === "tantear_fichaje") parts.push("mercado");
@@ -274,6 +278,11 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
 
   let linea = interpolar(texto, enc);
   const ancla = enc.ancla;
+  // Cuando algo ha ido mal o está en el aire, tu piloto no divaga: tras contarlo (la apertura), pregunta lo que toca
+  // decidir (y, si está molesto, antes se queja con su voz). Con buenas noticias, su voz de siempre.
+  const preguntas = enc.tipo === "mi_piloto" && ancla && ancla.polaridad !== "bueno" ? PREGUNTAS_PILOTO[familiaDe(ancla)] : undefined;
+  const queja = enc.tema === "mi_piloto_molesto" ? `${linea} ` : "";
+  if (preguntas) linea = queja + interpolar(preguntas[elegirLibre(preguntas.length, enc.variante, (i) => `op:preg:${familiaDe(ancla!)}:${i}`, usados).idx], enc);
   // Tu piloto remata hablando de lo que toca en ese punto del fin de semana (el id acaba en el momento). Si la charla
   // sale de un hecho o de un hilo (fase 3), ya lo cuenta su apertura: solo queda la coda de dónde sale en parrilla.
   if (enc.tipo === "mi_piloto" && ancla) {
@@ -317,14 +326,15 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
   const frasesRec = rec ? RECUERDOS[rec.clave] : undefined;
   if (rec && frasesRec?.length) {
     const donde = NOMBRE_CIRCUITO[rec.circuitoId ?? ""] ?? "la última carrera";
-    linea = `${interpolar(frasesRec[(enc.variante + rec.ronda) % frasesRec.length], enc, { donde })} ${linea}`;
+    // (con los nombres de los que se hablaba entonces)
+    linea = `${interpolar(frasesRec[(enc.variante + rec.ronda) % frasesRec.length], enc, { donde, ...rec.nombres })} ${linea}`;
   }
 
   const opciones: OpcionDialogo[] = enc.opciones.map((op) => {
     let tpl = propias?.[op.claveTexto];
     if (tpl === undefined) {
       const clave = OPCIONES[`${enc.tema}/${op.claveTexto}`] ? `${enc.tema}/${op.claveTexto}` : op.claveTexto;
-      const banco = OPCIONES[clave];
+      const banco = OPCIONES[clave] ?? DECISIONES[clave]?.t;
       if (banco?.length) {
         const base = enc.variante + hash(clave);
         tpl = banco[elegirLibre(banco.length, base, (i) => `op:${clave}:${i}`, usados).idx];
@@ -340,7 +350,7 @@ export function resolverDialogo(enc: Encuentro, usados?: Set<string>): DialogoRe
 
   const textoIgnorar =
     enc.tipo === "prensa_jueves" || enc.tipo === "zona_mixta"
-      ? "Salir sin contestar (baja la reputación con la prensa)"
+      ? "Salir sin contestar (baja la imagen del equipo)"
       : enc.tipo === "mi_piloto"
         ? "«Ahora no puedo, hablamos luego» (baja un poco su moral)"
         : enc.tipo === "invitado_vip"
@@ -364,15 +374,19 @@ export function replicaDe(enc: Encuentro, opcionIdx: number): string | undefined
     const banco = REPLICAS_IGNORAR[enc.tipo];
     return banco?.length ? banco[(enc.variante + hash(enc.id)) % banco.length] : undefined;
   }
+  // si a tu piloto le ha sentado mal, se le nota; si no, replica con su voz al gesto que has tenido
+  const mal = enc.rolNpc === "piloto" && enc.caracter && op.claveTexto.startsWith("dec_") && (op.efecto.moral?.[enc.quien] ?? 0) <= -2;
+  if (mal) { const b = REACCION_MAL[enc.caracter!]; return b[(enc.variante + hash(enc.id)) % b.length]; }
+  const clave = DECISIONES[op.claveTexto]?.voz ?? op.claveTexto;
   const deVoz = {
     ...VOCES[enc.quien]?.r,
     ...VOCES_GALA[enc.quien]?.r,
     ...VOCES_JEFES[claveJefe(enc.quien)]?.r,
     ...VOCES_PERIODISTAS[enc.quien]?.r,
   } as Record<string, string>;
-  const propia = deVoz[ALIAS_REPLICA_GALA[op.claveTexto] ?? ALIAS_REPLICA_PERIODISTA[op.claveTexto] ?? op.claveTexto] ?? (enc.caracter ? REPLICAS_CARACTER[op.claveTexto]?.[enc.caracter] : undefined);
+  const propia = deVoz[ALIAS_REPLICA_GALA[clave] ?? ALIAS_REPLICA_PERIODISTA[clave] ?? clave] ?? (enc.caracter ? REPLICAS_CARACTER[clave]?.[enc.caracter] : undefined);
   if (propia) return interpolar(propia, enc);
-  const banco = REPLICAS[`${enc.tema}/${op.claveTexto}`] ?? REPLICAS[op.claveTexto];
+  const banco = REPLICAS[`${enc.tema}/${clave}`] ?? REPLICAS[clave];
   return banco?.length ? interpolar(banco[(enc.variante + hash(enc.id)) % banco.length], enc) : undefined;
 }
 

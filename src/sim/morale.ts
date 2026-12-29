@@ -1,8 +1,10 @@
 // Moral de tus pilotos y rivalidades entre pilotos, de carrera en carrera (8.2 y 8.3). Se guardan en la temporada
 // por nombre (así siguen aunque cambie el asiento o el año) y llegan a cada sesión por WeekendState (moral y rivals).
 // - Moral (0 a 100, 60 lo normal): sube con buenos resultados, ganando al compañero y con órdenes a su favor; baja con
-//   órdenes en contra, malos resultados y abandonos. Con ella cambia un poco su ritmo (session.ts, MORAL_PACE), si
-//   obedece (disobeys) y si quiere renovar (wantsRenew). La rueda de prensa también la toca (applyPress).
+//   órdenes en contra, malos resultados y abandonos. Con ella cambian su ritmo (moralPaceK), cuánto falla
+//   (moralErrorK), si obedece (disobeys), si pide irse (MORAL_QUIERE_IRSE), si quiere renovar (wantsRenew) y lo que pide
+//   por ello (primaRenovacion). Lo que contestas en el paddock y a la prensa también la toca (applyPress), pero menos
+//   que las carreras (RACE_K).
 // - Rivalidades (0 a 1): nacen de los toques y de los adelantamientos de ida y vuelta, y se apagan poco a poco. Se
 //   defienden más y se tocan más entre ellos (session.ts, rivalOf); Lobato y la radio lo dicen.
 import type { SeasonState } from "./season";
@@ -12,6 +14,10 @@ import { clamp } from "./rng";
 import { hash } from "./caracter";
 
 export const MORAL0 = 60;
+/** Por debajo de esta moral un piloto habla de irse (un hilo de la crónica). */
+export const MORAL_QUIERE_IRSE = 28;
+/** Lo que pesa cada carrera en la moral: los resultados tienen que mandar más que las palabras. */
+const RACE_K = 1.5;
 export interface Rivalry { a: string; b: string; k: number }
 
 export const moralOf = (s: Pick<SeasonState, "moral">, nombre: string) => s.moral?.[nombre] ?? MORAL0;
@@ -59,7 +65,7 @@ export function moraleAfterRace(s: SeasonState, rows: ResultRow[], mine: { id: n
       if (o.mate === d.id && o.obeyed) { delta += 3; why.push("el equipo le dio paso"); }
       if (o.mate === d.id && !o.obeyed) { delta -= 3; why.push("su compañero no le dejó pasar"); }
     }
-    const after = clamp(before + (MORAL0 - before) * 0.15 + delta, 5, 100);
+    const after = clamp(before + (MORAL0 - before) * 0.15 + delta * RACE_K, 5, 100);
     moral[d.nombre] = Math.round(after * 10) / 10;
     out.push({ nombre: d.nombre, before, after: moral[d.nombre], why });
   }
@@ -107,12 +113,35 @@ export function moodForWeekend(s: SeasonState, cars: { id: number; nombre: strin
   return { moral, rivals };
 }
 
-/** ¿Quiere renovar contigo? Con la moral muy baja (menos de 30), puede que no: cuanto más baja, más difícil. */
+/**
+ * ¿Quiere renovar contigo? Con la moral baja (menos de 40), puede que no: cuanto más baja, más difícil. Cuenta lo que le
+ * dijiste: si le aseguraste que seguía, aguanta más; si quedasteis en separaros, se va.
+ */
 export function wantsRenew(s: SeasonState, nombre: string): boolean {
-  const m = moralOf(s, nombre);
-  if (m >= 30) return true;
-  return (hash(`${nombre}|${s.year ?? 2026}|${s.seed}`) % 1000) / 1000 >= (30 - m) / 30;
+  const m = moralOf(s, nombre), dicho = s.paddock?.renovaciones?.[nombre];
+  if (dicho === "no") return false;
+  const umbral = dicho === "si" ? 25 : 40;
+  if (m >= umbral) return true;
+  return (hash(`${nombre}|${s.year ?? 2026}|${s.seed}`) % 1000) / 1000 >= (umbral - m) / umbral;
 }
+
+/** Lo que pide de más por renovar (M) un piloto que no está a gusto: nada desde la moral normal; hundido, un tercio de su sueldo. */
+export const primaRenovacion = (moral: number, salario: number): number =>
+  Math.round(clamp((MORAL0 - moral) / MORAL0, 0, 1) * 0.35 * salario * 10) / 10;
+
+/**
+ * El ritmo según la moral (multiplica el agarre): hundido (15) pierde unas 2,5 décimas por vuelta; con la moral por las
+ * nubes gana algo más de una. Con menos (0,002) no se distinguía del azar en 120 resultados.
+ */
+export const moralPaceK = (moral: number | undefined): number =>
+  moral === undefined ? 1 : moral < MORAL0 ? 1 - 0.006 * clamp((MORAL0 - moral) / 45, 0, 1) : 1 + 0.003 * clamp((moral - MORAL0) / 35, 0, 1);
+
+/**
+ * Cuánto falla un piloto según su moral (multiplica sus errores en pista): 1 en lo normal, hasta 2,5 hundido y 0,6
+ * con la moral por las nubes. Sin moral (rivales, gran premio suelto), 1.
+ */
+export const moralErrorK = (moral: number | undefined): number =>
+  moral === undefined ? 1 : moral < MORAL0 ? 1 + 1.5 * clamp((MORAL0 - moral) / 45, 0, 1) : 1 - 0.4 * clamp((moral - MORAL0) / 35, 0, 1);
 
 /** Lo que cambia una respuesta en la rueda de prensa: moral de tus pilotos (por nombre) y rivalidad. */
 export interface PressEffect { moral?: Record<string, number>; rival?: { a: string; b: string; k: number } }

@@ -2,9 +2,9 @@
 //
 // En la sala de prensa de la FIA te sientas con dos jefes rivales. Los elige la crónica: el jefe con el que estás a
 // malas, el del equipo que denunciaste, el del piloto con el que tu piloto tiene un pique, el que trae mejoras, el
-// líder del mundial o tu rival directo en la tabla. El guion (4-6 preguntas):
-//   apertura de la moderadora → a ti (expectativas) → a un rival → a ti (un hilo o el GP anterior, si no el duelo entre
-//   tus pilotos) → al otro rival → a ti otra vez, cruzada («¿qué le contesta a X?») → (a veces) el duelo → cierre.
+// líder del mundial o tu rival directo en la tabla. No vas todos los jueves (convocadoRueda). El guion:
+//   apertura de la moderadora → a ti (un hilo o el GP anterior; si no, las expectativas) → a los dos rivales → a ti
+//   otra vez: qué le contestas al que te ha provocado o, si nadie provoca, el duelo entre tus pilotos → cierre.
 // Los rivales contestan con el carácter de su jefe (afilado, diplomático o esquivo) y según cómo estéis (con mala
 // relación, provoca). Tus preguntas son encuentros `prensa_jueves` normales (aplicarEncuentro): sus efectos, titulares,
 // promesas y la relación con el jefe rival. Replicar a un dardo puede romper la relación y abrir un pique entre jefes
@@ -17,17 +17,20 @@ import { hilosAbiertos } from "./cronica";
 import { anclasDelMomento, elegirAncla, type Ancla } from "./anclas";
 import { carRank, expectedPos, rivalryOf } from "./morale";
 import { hash } from "./caracter";
+import { familiaDe, puedePrometer } from "./decisiones";
 import {
   CARRERAS_SIN_REPETIR,
   PERIODISTAS,
   acotarEfecto,
   jefeDe,
+  opcionesDecision,
   posicionMundialEquipo,
   resultadoRecienteEquipo,
   semillaDe,
   ultimaPosicionEquipo,
   type Encuentro,
   type OpcionEncuentro,
+  type PaddockState,
   type PromesaPaddock,
 } from "./encuentros";
 
@@ -87,7 +90,31 @@ export function tocaRuedaPrensa(s: SeasonState | null | undefined): boolean {
   if (!s || !st || s.gp || st.preseason || st.next !== 0 || Object.keys(st.results ?? {}).length) return false;
   const pdk = s.paddock;
   if (pdk && pdk.rondaActual === (s.round ?? 0) && (pdk.prensaJuevesHecha || pdk.ruedaCerrada)) return false;
-  return true;
+  return convocadoRueda(s);
+}
+
+/**
+ * La FIA no convoca a los mismos jefes todos los jueves: vas a la primera carrera, cuando has dado que hablar (guerra
+ * con otro jefe, una denuncia, una promesa rota, un piloto que se quiere ir, un pique caliente) y, si no, a una de cada
+ * tres; nunca dos veces seguidas.
+ */
+export function convocadoRueda(s: SeasonState): boolean {
+  const ronda = s.round ?? 0;
+  if (ronda === 0) return true;
+  if (s.paddock?.ultimaRueda === ronda - 1) return false; // (nunca dos jueves seguidos)
+  const rec = (x?: number) => x !== undefined && ronda - x <= 1;
+  const reciente = (id: string) => (s.paddock?.anclasPrevias?.[id] ?? -9) > ronda - CARRERAS_SIN_REPETIR;
+  if (s.paddock?.denuncias?.some((d) => rec(d.ronda)) || rec(s.paddock?.ultimaPromesaRota?.ronda)) return true;
+  if (hilosAbiertos(s).some((h) => (h.tipo === "pique_jefe" || h.tipo === "quiere_irse" || (h.tipo.startsWith("pique_") && h.intensidad >= 0.5)) && !reciente(`hilo:${h.id}:per`))) return true;
+  return hash(`rueda|${s.seed}|${ronda}`) % 3 === 0;
+}
+
+/** Si esta vez no te toca ir, el jueves se da por cerrado (sin falta). */
+export function saltarRuedaSiNoToca(s: SeasonState, pdk: PaddockState): void {
+  if (s.weekend?.next === 0 && !s.gp && !pdk.prensaJuevesHecha && !pdk.ruedaCerrada && !convocadoRueda(s)) {
+    pdk.ruedaCerrada = true;
+    pdk.prensaJuevesFaltaAplicada = true;
+  }
 }
 
 /**
@@ -202,14 +229,14 @@ export function ruedaDePrensa(
     return e;
   };
   const expectativas = () => pregunta("prensa_jueves_1", "jueves_expectativas", [
-    { id: "ambicioso", claveTexto: "jueves_exp_ambicioso", tono: "agresivo", efecto: acotarEfecto({ moral: { [pA.nombre]: 3, ...(tieneMate ? { [pB.nombre]: 2 } : {}) }, repPrensa: 4, titular: `${mio.nombre} avisa el jueves: «Venimos a pelear arriba»`, promesa: { tipo: tipoPromesaPrensa, origen: "prensa" } }) },
+    { id: "ambicioso", claveTexto: "jueves_exp_ambicioso", tono: "agresivo", efecto: acotarEfecto({ moral: { [pA.nombre]: 3, ...(tieneMate ? { [pB.nombre]: 2 } : {}) }, repPrensa: 4, titular: `${mio.nombre} avisa el jueves: «Venimos a pelear arriba»`, ...(puedePrometer(s, tipoPromesaPrensa) ? { promesa: { tipo: tipoPromesaPrensa, origen: "prensa" } } : {}) }) },
     { id: "prudente", claveTexto: "jueves_exp_prudente", tono: "diplomatico", efecto: acotarEfecto({ moral: { [pA.nombre]: 1, ...(tieneMate ? { [pB.nombre]: 2 } : {}) }, repPrensa: 2 }) },
     { id: "esquivo", claveTexto: "jueves_exp_esquivo", tono: "evasivo", efecto: acotarEfecto({ repPrensa: -2 }) },
   ]);
   const duelo = (id: string) => pregunta(id, "jueves_duelo_interno", [
     { id: "igualdad", claveTexto: "jueves_duelo_igualdad", tono: "diplomatico", efecto: acotarEfecto({ moral: { [pA.nombre]: -1, [pB.nombre]: 4 }, repPrensa: 3 }) },
-    { id: "respaldo_a", claveTexto: "jueves_duelo_respaldo", tono: "estrategico", efecto: acotarEfecto({ moral: { [pA.nombre]: 5, [pB.nombre]: -5 }, repPrensa: 4, titular: `${mio.nombre} cierra filas en torno a ${apellido(pA.nombre)}`, promesa: { tipo: "prioridad", piloto: pA.nombre, origen: "prensa" } }) },
-    { id: "pista_decide", claveTexto: "jueves_duelo_pista", tono: "cercano", efecto: acotarEfecto({ moral: { [pA.nombre]: 2, [pB.nombre]: 1 }, repPrensa: 2 }) },
+    { id: "respaldo_a", claveTexto: "jueves_duelo_respaldo", tono: "estrategico", efecto: acotarEfecto({ moral: { [pA.nombre]: 5, [pB.nombre]: -5 }, repPrensa: 4, titular: `${mio.nombre} cierra filas en torno a ${apellido(pA.nombre)}`, ...(puedePrometer(s, "prioridad", pA.nombre) ? { promesa: { tipo: "prioridad", piloto: pA.nombre, origen: "prensa" } } : {}) }) },
+    { id: "pista_decide", claveTexto: "jueves_duelo_pista", tono: "cercano", efecto: acotarEfecto({ moral: { [pA.nombre]: 2, [pB.nombre]: 1 }, rival: { a: pA.nombre, b: pB.nombre, k: 0.12 } }) },
   ]);
   /** La pregunta de la crónica: un hilo abierto o lo del gran premio anterior (los mismos temas que la prensa del paddock, fase 3). */
   const deLaCronica = (): Encuentro | undefined => {
@@ -221,15 +248,13 @@ export function ruedaDePrensa(
       (x) => x.fuente !== "hilo" || previas[x.id] === undefined || previas[x.id] >= ronda || ronda - previas[x.id] >= CARRERAS_SIN_REPETIR);
     if (!a) return undefined;
     const sobre = a.piloto && mio.pilotos.some((p) => p.nombre === a.piloto) ? a.piloto : pA.nombre;
-    return pregunta("prensa_jueves_2", a.tema, [
-      { id: "titular", claveTexto: "per_titular", tono: "agresivo", efecto: acotarEfecto({ repPrensa: 5, moral: { [sobre]: 2 }, titular: `${mio.nombre} no se esconde en la rueda de prensa` }) },
-      { id: "templado", claveTexto: "per_templado", tono: "diplomatico", efecto: acotarEfecto({ repPrensa: 3 }) },
-      { id: "sin_comentarios", claveTexto: "per_sin_comentarios", tono: "evasivo", efecto: acotarEfecto({ repPrensa: -3 }) },
-    ], {
+    const companero = mio.pilotos.find((p) => p.nombre !== sobre)?.nombre;
+    const rival = a.otro && !mio.pilotos.some((p) => p.nombre === a.otro) ? a.otro : undefined;
+    return pregunta("prensa_jueves_2", a.tema, opcionesDecision(s, a, { equipo: mio.nombre, piloto: sobre, companero, rival, teams, promesaEquipo: tipoPromesaPrensa === "podio" ? "podio" : "puntos" }), {
       ancla: a,
       contexto: {
         ...contexto(sobre),
-        pilotoRival: a.otro && !mio.pilotos.some((p) => p.nombre === a.otro) ? a.otro : undefined,
+        pilotoRival: rival,
         pieza: a.datos.area !== undefined ? String(a.datos.area) : undefined,
       },
     });
@@ -253,16 +278,17 @@ export function ruedaDePrensa(
   const pasos: PasoRueda[] = [{ tipo: "moderador", momento: "apertura" }];
   const tuya = (e: Encuentro) => pasos.push({ tipo: "tuya", encuentroId: e.id });
   const rival = (p?: PonenteRueda) => { if (p) pasos.push({ tipo: "rival", equipoId: p.equipoId, periodista: periodista(), variante: rng.int(0, 999) }); };
-  tuya(expectativas());
-  rival(ponentes[0]);
+  // tus preguntas, dos: lo que ha dado que hablar (si no hay nada, las expectativas del gran premio) y la réplica al
+  // jefe que te ha provocado (si nadie provoca, el duelo entre tus pilotos)
   const cron = deLaCronica();
-  const hayDuelo = !cron && tieneMate;
-  if (cron) tuya(cron);
-  else if (hayDuelo) tuya(duelo("prensa_jueves_2"));
+  tuya(cron ?? expectativas());
+  rival(ponentes[0]);
   rival(ponentes[1]);
-  const blanco = ponentes.find((p) => p.tono === "provoca") ?? ponentes[0];
+  const blanco = ponentes.find((p) => p.tono === "provoca");
+  const deCompaneros = cron && familiaDe(cron.ancla!) === "p_companeros";
   if (blanco) tuya(cruzada(blanco));
-  if (!hayDuelo && tieneMate && rng.next() < 0.5) tuya(duelo("prensa_jueves_3"));
+  else if (tieneMate && !deCompaneros) tuya(duelo("prensa_jueves_3"));
+  else if (ponentes[0]) tuya(cruzada(ponentes[0]));
   pasos.push({ tipo: "moderador", momento: "cierre" });
   return { ponentes, pasos, encuentros };
 }

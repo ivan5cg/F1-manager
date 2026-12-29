@@ -6,6 +6,7 @@ import { nextKindOf, setupLockedOf } from "../../sim/weekendInfo";
 import { SESSION_NAMES, type SessionKind } from "../../sim/sessionMeta";
 import { devLeft } from "../../sim/development";
 import { moralOf, moralLabel } from "../../sim/morale";
+import { promesasPendientes } from "../../sim/decisiones";
 import { puPenalty } from "../../sim/powerunit";
 import { yearOf, necesitaReunion } from "../temporadaMeta";
 import { getActiveSlot, exportDue } from "../store";
@@ -157,6 +158,8 @@ export function resumenSalas(
     hosResumen = `${moods}${cups ? ` · ${cups} ${cups === 1 ? "podio" : "podios"}` : " · vestuario y fichajes"}`;
   }
   // antes de la carrera, la reunión de estrategia (PLAN-PADDOCK-GP.md, fase 1)
+  const palabra = s.gp ? 0 : promesasPendientes(s).length;
+  if (palabra) hosResumen += ` · 🤝 ${palabra} ${palabra === 1 ? "promesa" : "promesas"} en pie`;
   const hosUrgente = !pending && necesitaReunion(s);
   if (hosUrgente) {
     hosResumen = "Reunión de estrategia antes de la carrera";

@@ -6,6 +6,7 @@
 import { repartoBoxes, SALE_GARAJE, SALIDA_CADA } from "./cajones";
 import type { TestProgram } from "./development";
 import { Rng, clamp } from "./rng";
+import { moralErrorK, moralPaceK } from "./morale";
 import { caracterOf, type Caracter } from "./caracter";
 import { Track, Minisector, msTimeAtGrip, MIN_MASS, REF_CAR } from "./track";
 import { type Setup, type SessionSetup, WET_SHIFT, SETUP_Q, SETUP_GRIP } from "./setup";
@@ -399,8 +400,7 @@ const DEFEND_T = 0.48;
  */
 const RISK_ADV = 0.15, RISK_DEF = 0.12, RISK_RETRY = 4, RISK_BLAME = 0.12;
 export const RISK_NAMES = ["Limpio", "Duro"];
-// Moral (temporada, 0 a 100; 60 es lo normal): un poco de ritmo arriba o abajo, y con ella baja algunos no obedecen.
-const MORAL_PACE = 0.0012; // agarre por cada 40 puntos de moral sobre 60
+// Moral (temporada, 0 a 100; 60 es lo normal): el ritmo y los errores (moralPaceK y moralErrorK, morale.ts) y, con ella baja, algunos no obedecen.
 // cuánto le cuesta obedecer con la moral por los suelos, según su carácter
 const DISOBEY_K: Record<Caracter, number> = { volcanico: 1, quejica: 0.65, socarron: 0.45, cerebral: 0.25, novato: 0.15, autocritico: 0.1, calmado: 0.08 };
 // rivalidad de temporada (0 a 1): defienden más contra el rival y se tocan más
@@ -1320,7 +1320,7 @@ export class Session {
       this._carSqrtRough[id] = Math.sqrt(rough);
       const ersPot = c.team.potenciaErs ?? c.team.potencia;
       this._carErsEff[id] = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (energy - 1) * 0.18, 0.88, 1.06) : 1;
-      this._carMoralK[id] = c.moral === undefined ? 1 : 1 + MORAL_PACE * clamp((c.moral - 60) / 40, -1.5, 1);
+      this._carMoralK[id] = moralPaceK(c.moral);
       this._carBallast[id] = opt.heatHazard && this._isRace && opt.coolingVest?.[id] === false ? 0.5 : 0;
       this._carAireSucio[id] = c.team.aireSucio ?? 1;
       const pb0 = c.paceBand[0], pb1 = c.paceBand[1], pb2 = c.paceBand[2];
@@ -4112,6 +4112,7 @@ export class Session {
     p *= 1 + 5 * Math.min(1.2, water) * (1.3 - c.d.lluvia / 100) * (1 + 0.5 * this.greenness(c));
     // los novatos fallan algo más; con la confianza por los suelos, también
     p *= (1 + 0.15 * this.greenness(c)) * (1 - 0.35 * (c.conf ?? 0));
+    p *= moralErrorK(c.moral);
     const wind = windNow(this.weather).speed;
     if (wind > 25) p *= 1 + ((wind - 25) / 25) * m.aero;
     if (isRaceKind(this.kind)) {
@@ -4452,7 +4453,7 @@ export class Session {
     a.duelDe = c.id;
     this.stats.duelo++;
     // el que se tira con pocas ganas a veces se pasa de frenada
-    if (this.rng.chance(0.05 * (go ? 0.5 : 1) * (0.5 + c.d.agresividad / 100) * PUSH_ERR[c.push] / 1.7 * (hardC ? 1.5 : 1))) {
+    if (this.rng.chance(0.05 * (go ? 0.5 : 1) * (0.5 + c.d.agresividad / 100) * PUSH_ERR[c.push] / 1.7 * (hardC ? 1.5 : 1) * moralErrorK(c.moral))) {
       c.fx = { k: "lock", t: this.t };
       c.delay += this.rng.range(0.4, 1.1);
       c.tyres!.flatSpot = Math.min(1, c.tyres!.flatSpot + this.rng.range(0.2, 0.6));
@@ -5567,7 +5568,7 @@ export class Session {
   private duel(a: Car, b: Car) { return (this.duels[pairKey(a.id, b.id)] ??= { touch: 0, passes: 0 }); }
 
   /**
-   * ¿Se niega a una orden del muro? Solo con moral (temporada) y baja (menos de 45), y según su carácter: los
+   * ¿Se niega a una orden del muro? Solo con moral (temporada) y baja (menos de 50), y según su carácter: los
    * volcánicos mucho más que los tranquilos. Con su propio azar, para no mover el de la sesión.
    */
   private disobeys(c: Car, k = 1): boolean {
@@ -5575,8 +5576,8 @@ export class Session {
     const base = c.moral ?? (c.compromiso !== undefined ? 60 : undefined);
     if (base === undefined) return false;
     const m = base + COMPROMISO_MORAL * (c.compromiso ?? 0);
-    if (m >= 45) return false;
-    const p = 0.6 * k * clamp((45 - m) / 35, 0, 1) * DISOBEY_K[caracterOf(c.d.nombre)];
+    if (m >= 50) return false;
+    const p = 0.75 * k * clamp((50 - m) / 40, 0, 1) * DISOBEY_K[caracterOf(c.d.nombre)];
     const u = new Rng(this.moodS).next();
     this.moodS = ((this.moodS >>> 0 || 1) + 0x6d2b79f5) >>> 0;
     return u < p;

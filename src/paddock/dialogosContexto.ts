@@ -4,7 +4,7 @@
 //  - APERTURAS: la primera frase de tu piloto, de un piloto rival o de un jefe rival («Lance me cortó la vuelta buena
 //    ayer en la Q2»). Detrás va su línea de siempre, con su voz (dialogosPilotos.ts, dialogosJefes.ts).
 //  - LINEAS_CONTEXTO: la línea entera del ingeniero (tanda larga, pieza, circuito) y del periodista (hilo o hecho), con
-//    respuestas escritas a medida.
+//    respuestas a medida las del ingeniero; las de la prensa son las decisiones del tema (dialogosDecisiones.ts).
 //  - RECUERDOS: lo que te recuerdan de un gran premio anterior según lo que respondiste («En Monza me dijiste...»).
 //
 // Huecos de los datos (MARCADORES_ANCLA): {cuando} («hoy», «ayer», «el viernes», «en Monza») y {Cuando} con
@@ -15,7 +15,8 @@
 //
 // Reglas: nada de nombres de equipo fijos; las aperturas son una frase corta (detrás va la de la voz).
 import type { Caracter } from "../sim/caracter";
-import { per, tec, type Linea } from "./dialogosTextos";
+import { DECISIONES } from "./dialogosDecisiones";
+import { tec, type Linea } from "./dialogosTextos";
 
 export type BancoApertura = Partial<Record<Caracter, string[]>> & { _: string[] };
 
@@ -262,6 +263,11 @@ export const APERTURAS: Record<string, BancoApertura> = {
   },
 
   // --- piloto rival
+  ctx_quiere_irse: {
+    volcanico: ["Estoy harto. Así no sigo ni un año más.", "No aguanto más esto. Me quiero ir."],
+    quejica: ["Aquí nadie me escucha. Estoy pensando en irme.", "Nada de lo que pido llega. Me estoy planteando irme."],
+    _: ["No estoy a gusto aquí, y llevo tiempo así.", "Tengo que decirte algo: estoy pensando en irme."],
+  },
   ctx_rival_molestado: {
     _: [
       "Ya sé lo que dice {otro} de {sesion}: que le estorbé. Yo iba en mi vuelta de preparación, no tenía adónde ir.",
@@ -460,443 +466,133 @@ export const LINEAS_CONTEXTO: Record<string, Linea[]> = {
 
   // --- el periodista: hechos de la sesión
   ctx_per_eliminado: [
-    per(
-      "{piloto} se queda fuera en {parte} y saldrá {puesto}.º. ¿Qué ha fallado?",
-      "«En carrera remontamos. Que nadie cuente con nosotros fuera de los puntos.»",
-      "«Faltó una vuelta limpia. Lo analizamos y a pensar en la carrera.»",
-      "«Lo hablaremos dentro con los datos.»",
-    ),
-    per(
-      "Eliminado en {parte}: {piloto} saldrá desde el {puesto}.º. ¿Problema del coche o del piloto?",
-      "«Del coche no, y del piloto menos. En carrera se verá.»",
-      "«Un poco de todo. Somos un equipo y fallamos juntos.»",
-      "«Eso no lo voy a responder aquí.»",
-    ),
+    "{piloto} se queda fuera en {parte} y saldrá {puesto}.º. ¿Qué ha fallado?",
+    "Eliminado en {parte}: {piloto} saldrá desde el {puesto}.º. ¿Problema del coche o del piloto?",
   ],
   ctx_per_pole: [
-    per(
-      "Pole para {piloto} en {sesion}. ¿Esperabais este ritmo?",
-      "«Lo esperábamos. Y en carrera vamos a por la victoria.»",
-      "«Es un gran resultado, pero los puntos se dan en carrera.»",
-      "«Disfrutamos ahora y luego hablamos.»",
-    ),
-    per(
-      "{piloto} en pole: ¿es el coche o es el piloto?",
-      "«Las dos cosas: tenemos el mejor paquete de la parrilla.»",
-      "«Un buen trabajo de todos. No hay que hacer distinciones.»",
-      "«Pregúntaselo a él.»",
-    ),
+    "Pole para {piloto} en {sesion}. ¿Esperabais este ritmo?",
+    "{piloto} en pole: ¿es el coche o es el piloto?",
   ],
   ctx_per_victoria: [
-    per(
-      "¡Victoria de {piloto}! ¿Cómo se vive desde el muro?",
-      "«Es solo la primera de muchas. Que se preparen.»",
-      "«Una alegría enorme para todo el equipo.»",
-      "«Déjame disfrutarla un rato antes de hablar.»",
-    ),
-    per(
-      "{piloto} gana {cuando}. ¿Cambia esto vuestras aspiraciones para el campeonato?",
-      "«Totalmente. Vamos a por el título.»",
-      "«Carrera a carrera, como siempre.»",
-      "«Del campeonato hablaremos al final.»",
-    ),
+    "¡Victoria de {piloto}! ¿Cómo se vive desde el muro?",
+    "{piloto} gana {cuando}. ¿Cambia esto vuestras aspiraciones para el campeonato?",
   ],
   ctx_per_podio: [
-    per(
-      "Podio para {piloto}, {puesto}.º. ¿Sabe a poco o a mucho?",
-      "«A poco. Este equipo está para ganar.»",
-      "«A lo que es: un buen resultado.»",
-      "«Lo valoraremos mañana con calma.»",
-    ),
-    per(
-      "{piloto}, {puesto}.º {cuando}. ¿Os veis peleando por la victoria pronto?",
-      "«La próxima. Apúntalo.»",
-      "«Estamos cerca, pero aún falta un paso.»",
-      "«No hago predicciones.»",
-    ),
+    "Podio para {piloto}, {puesto}.º. ¿Sabe a poco o a mucho?",
+    "{piloto}, {puesto}.º {cuando}. ¿Os veis peleando por la victoria pronto?",
   ],
   ctx_per_abandono: [
-    per(
-      "{piloto} abandona en la vuelta {vuelta} por {causa}. ¿Qué ha pasado?",
-      "«Un golpe duro, pero volveremos más fuertes en la próxima.»",
-      "«Estamos analizando los datos; mañana sabremos más.»",
-      "«No hay nada que contar hasta que lo veamos dentro.»",
-    ),
-    per(
-      "{Cuando}, abandono de {piloto} en la vuelta {vuelta} por {causa}. ¿Cuánto os ha costado?",
-      "«Mucho, pero lo vamos a recuperar. Este equipo se levanta.»",
-      "«Hay que entenderlo antes de sacar conclusiones.»",
-      "«No voy a especular delante de los micrófonos.»",
-    ),
+    "{piloto} abandona en la vuelta {vuelta} por {causa}. ¿Qué ha pasado?",
+    "{Cuando}, abandono de {piloto} en la vuelta {vuelta} por {causa}. ¿Cuánto os ha costado?",
   ],
   ctx_per_perdida: [
-    per(
-      "De {parrilla}.º a {puesto}.º {cuando}. ¿Fue la estrategia o el ritmo de {piloto}?",
-      "«Ni una cosa ni otra: mala suerte. Volveremos a nuestro sitio.»",
-      "«Un poco de las dos. Lo revisaremos todo.»",
-      "«Pregúntame cuando tenga los datos.»",
-    ),
-    per(
-      "{piloto} salió {parrilla}.º y acabó perdiendo {puestos} puestos. ¿Qué falló?",
-      "«Hoy no salió, pero el coche tiene ritmo de sobra.»",
-      "«Las gomas no fueron como esperábamos; hay que estudiarlo.»",
-      "«Lo hablaremos en el debriefing.»",
-    ),
+    "De {parrilla}.º a {puesto}.º {cuando}. ¿Fue la estrategia o el ritmo de {piloto}?",
+    "{piloto} salió {parrilla}.º y acabó perdiendo {puestos} puestos. ¿Qué falló?",
   ],
   ctx_per_toque_companero: [
-    per(
-      "{piloto} y {companero} se tocan en la vuelta {vuelta}. ¿Habrá órdenes de equipo a partir de ahora?",
-      "«Pueden pelear, pero esto no se repetirá. Lo garantizo.»",
-      "«Lo hablaremos los tres juntos y seguiremos adelante.»",
-      "«Eso se queda en casa.»",
-    ),
-    per(
-      "Toque entre compañeros en la vuelta {vuelta}. ¿Quién tuvo la culpa?",
-      "«Los dos sabían lo que había en juego. Habrá consecuencias.»",
-      "«Un lance de carrera. Lo importante es aprender.»",
-      "«No señalo a ninguno de mis pilotos en público.»",
-    ),
+    "{piloto} y {companero} se tocan en la vuelta {vuelta}. ¿Habrá órdenes de equipo a partir de ahora?",
+    "Toque entre compañeros en la vuelta {vuelta}. ¿Quién tuvo la culpa?",
   ],
   ctx_per_parada_lenta: [
-    per(
-      "Vuelta {vuelta}, {segundos} con {piloto} parado en el box. ¿Cuánto os ha costado?",
-      "«Nada que no recuperemos. Mis mecánicos son los más rápidos del paddock.»",
-      "«Algunos puestos. Ya lo estamos revisando con el equipo de boxes.»",
-      "«Eso no lo voy a cuantificar.»",
-    ),
-    per(
-      "{segundos} en la parada de {piloto} en la vuelta {vuelta}. ¿Qué pasó en el box?",
-      "«Un mal día lo tiene cualquiera. Mis mecánicos son los mejores.»",
-      "«Una tuerca que se resistió; lo revisaremos.»",
-      "«Lo del box se habla en el box.»",
-    ),
+    "Vuelta {vuelta}, {segundos} con {piloto} parado en el box. ¿Cuánto os ha costado?",
+    "{segundos} en la parada de {piloto} en la vuelta {vuelta}. ¿Qué pasó en el box?",
   ],
   ctx_per_sancion: [
-    per(
-      "{Cuando}, {segundos} para {piloto} {causa}. ¿Vais a recurrir?",
-      "«Lo vamos a estudiar, y si hay que recurrir, recurriremos.»",
-      "«Aceptamos la decisión y aprendemos.»",
-      "«Eso lo decidiremos dentro.»",
-    ),
-    per(
-      "{segundos} de sanción a {piloto} {causa}. ¿Justa o injusta?",
-      "«Injusta. Y lo diremos donde haga falta.»",
-      "«Los comisarios han decidido y lo respetamos.»",
-      "«Sin comentarios sobre los comisarios.»",
-    ),
+    "{Cuando}, {segundos} para {piloto} {causa}. ¿Vais a recurrir?",
+    "{segundos} de sanción a {piloto} {causa}. ¿Justa o injusta?",
   ],
 
   // --- fase 5: la zona mixta, después de la carrera
   ctx_per_remontada: [
-    per(
-      "¡{puestos} puestos para adelante! De {parrilla}.º a {puesto}.º. ¿Qué ha cambiado hoy?",
-      "«Que por fin enseñamos lo que tenemos. Y esto es solo el principio.»",
-      "«Una buena estrategia y un piloto inspirado. El equipo ha estado fino.»",
-      "«Lo celebraremos dentro.»",
-    ),
-    per(
-      "{piloto} salió {parrilla}.º y acabó {puesto}.º. ¿Os sabe a victoria?",
-      "«A victoria no, pero a aviso para todos: aquí estamos.»",
-      "«Nos sabe a buen trabajo. Con eso nos quedamos.»",
-      "«Nos sabe a puntos.»",
-    ),
+    "¡{puestos} puestos para adelante! De {parrilla}.º a {puesto}.º. ¿Qué ha cambiado hoy?",
+    "{piloto} salió {parrilla}.º y acabó {puesto}.º. ¿Os sabe a victoria?",
   ],
   ctx_per_puntos: [
-    per(
-      "{piloto} acaba {puesto}.º. Puntos, pero ¿era esto lo que veníais a buscar?",
-      "«No. Veníamos a por más y la próxima lo vamos a conseguir.»",
-      "«Son puntos importantes. El campeonato se hace sumando.»",
-      "«Lo valoraremos con calma.»",
-    ),
-    per(
-      "{puesto}.º para {piloto}. ¿Satisfecho o con hambre?",
-      "«Con hambre. Mucha.»",
-      "«Satisfecho a medias: era lo que daba el coche hoy.»",
-      "«Ni lo uno ni lo otro. Mañana lo analizamos.»",
-    ),
+    "{piloto} acaba {puesto}.º. Puntos, pero ¿era esto lo que veníais a buscar?",
+    "{puesto}.º para {piloto}. ¿Satisfecho o con hambre?",
   ],
   ctx_per_fuera_puntos: [
-    per(
-      "{piloto} acaba {puesto}.º, fuera de los puntos. ¿Qué ha fallado hoy?",
-      "«Hoy no, pero la próxima vamos a estar donde nos corresponde.»",
-      "«Nos ha faltado ritmo. Hay que trabajar.»",
-      "«No es momento de analizar nada.»",
-    ),
-    per(
-      "Otra carrera sin puntos para {piloto}, {puesto}.º. ¿Hay motivos para preocuparse?",
-      "«Preocupados no; enfadados, sí. Y eso nos va a hacer mejores.»",
-      "«Sabemos dónde estamos perdiendo y lo vamos a corregir.»",
-      "«Eso lo hablaremos en casa.»",
-    ),
+    "{piloto} acaba {puesto}.º, fuera de los puntos. ¿Qué ha fallado hoy?",
+    "Otra carrera sin puntos para {piloto}, {puesto}.º. ¿Hay motivos para preocuparse?",
   ],
   ctx_per_promesa_rota: [
-    per(
-      "El jueves hablasteis de {prometido} y no ha llegado. ¿Se precipitó el equipo?",
-      "«No me arrepiento. Lo vamos a conseguir, aunque no haya sido hoy.»",
-      "«Quizá fue demasiado. Hay que ser más prudentes.»",
-      "«No voy a hablar de lo del jueves.»",
-    ),
-    per(
-      "Prometisteis {prometido}. ¿Qué les dice a los aficionados que se lo creyeron?",
-      "«Que sigan creyendo. La próxima es nuestra.»",
-      "«Que lo sentimos y que trabajamos para darles una alegría.»",
-      "«Nada que no sepan ya.»",
-    ),
+    "El jueves hablasteis de {prometido} y no ha llegado. ¿Se precipitó el equipo?",
+    "Prometisteis {prometido}. ¿Qué les dice a los aficionados que se lo creyeron?",
   ],
   // las preguntas de siempre de la antigua prensa 2D de antes de la carrera, ahora en la zona mixta
   zm_racha: [
-    per(
-      "Otra carrera sin puntos. ¿Peligra tu puesto?",
-      "«Asumo la responsabilidad. Lo arreglaremos.»",
-      "«Confío en este equipo y en mis pilotos.»",
-      "«Con este coche no se puede hacer más.»",
-    ),
-    per(
-      "Ya van varias carreras en blanco. ¿Te ha llamado la dirección?",
-      "«Me llamo yo solo: esto lo arreglo yo.»",
-      "«La dirección sabe que estamos trabajando bien.»",
-      "«Eso queda entre ellos y yo.»",
-    ),
+    "Otra carrera sin puntos. ¿Peligra tu puesto?",
+    "Ya van varias carreras en blanco. ¿Te ha llamado la dirección?",
   ],
   zm_favorito: [
-    per(
-      "¿Hay favoritismo hacia {piloto} en el equipo?",
-      "«{piloto} es nuestro primer piloto.»",
-      "«Los dos tienen las mismas opciones.»",
-      "«Eso lo decide la pista, no yo.»",
-    ),
-    per(
-      "Los números de {piloto} y {companero} están muy lejos. ¿Tenéis ya un número uno?",
-      "«Sí: {piloto}. Y {companero} lo sabe.»",
-      "«No. Los dos corren con las mismas armas.»",
-      "«La tabla habla sola.»",
-    ),
+    "¿Hay favoritismo hacia {piloto} en el equipo?",
+    "Los números de {piloto} y {companero} están muy lejos. ¿Tenéis ya un número uno?",
   ],
   zm_rival: [
-    per(
-      "{piloto} y {rival} no se pueden ni ver. ¿Pedirás calma?",
-      "«Que sigan así: es bueno para el espectáculo.»",
-      "«Hablaré con él para que no arriesgue.»",
-      "«Eso lo arreglan ellos en pista.»",
-    ),
-    per(
-      "Otra vez {piloto} con {rival} en pista. ¿Hasta dónde vas a dejar que llegue?",
-      "«Hasta donde haga falta. {piloto} no se va a apartar.»",
-      "«Le pediré cabeza. Los puntos son más importantes que los piques.»",
-      "«No voy a meterme.»",
-    ),
+    "{piloto} y {rival} no se pueden ni ver. ¿Pedirás calma?",
+    "Otra vez {piloto} con {rival} en pista. ¿Hasta dónde vas a dejar que llegue?",
   ],
   zm_segundo: [
-    per(
-      "{piloto} no termina de arrancar. ¿Os preocupa?",
-      "«Tiene que dar un paso adelante.»",
-      "«Tiene todo nuestro apoyo.»",
-      "«No voy a hablar de un piloto concreto.»",
-    ),
-    per(
-      "¿Le queda paciencia al equipo con {piloto}?",
-      "«La paciencia tiene un límite, y él lo sabe.»",
-      "«Toda la del mundo. Va a llegar.»",
-      "«Siguiente pregunta.»",
-    ),
+    "{piloto} no termina de arrancar. ¿Os preocupa?",
+    "¿Le queda paciencia al equipo con {piloto}?",
   ],
   zm_balance: [
-    per(
-      "Balance rápido del fin de semana en {circuito}, por favor.",
-      "«Venimos a por más y nos vamos con ganas de más.»",
-      "«Un fin de semana de trabajo; aprendemos y seguimos.»",
-      "«El balance, mañana.»",
-    ),
-    per(
-      "¿Qué se lleva el equipo de {circuito}?",
-      "«La rabia de saber que podemos más.»",
-      "«Datos y experiencia para las próximas.»",
-      "«Nada que contar todavía.»",
-    ),
+    "Balance rápido del fin de semana en {circuito}, por favor.",
+    "¿Qué se lleva el equipo de {circuito}?",
   ],
 
   // --- el periodista: hilos de la temporada
   ctx_per_contrato: [
-    per(
-      "{piloto} acaba contrato en {anio} y no dice nada. ¿Os está haciendo esperar?",
-      "«Nadie hace esperar a nadie. Firmará cuando toque, y aquí.»",
-      "«Estamos hablando con calma. No hay prisa.»",
-      "«No hay nada que contar.»",
-    ),
-    per(
-      "El contrato de {piloto} acaba en {anio}. ¿Renovación a la vista?",
-      "«{piloto} es parte del futuro de este equipo. No hay duda.»",
-      "«Hablaremos cuando sea el momento.»",
-      "«Los contratos son privados.»",
-    ),
-    per(
-      "Se dice que a {piloto}, que termina contrato en {anio}, le han llamado de otros equipos. ¿Te preocupa?",
-      "«Que llamen. {piloto} sabe dónde está su sitio.»",
-      "«Es normal que un buen piloto interese.»",
-      "«No comento rumores.»",
-    ),
+    "{piloto} acaba contrato en {anio} y no dice nada. ¿Os está haciendo esperar?",
+    "El contrato de {piloto} acaba en {anio}. ¿Renovación a la vista?",
+    "Se dice que a {piloto}, que termina contrato en {anio}, le han llamado de otros equipos. ¿Te preocupa?",
   ],
   ctx_per_promesa: [
-    per(
-      "Tú dijiste {prometido}. En el paddock hay quien ya lo da por imposible. ¿Qué les dices?",
-      "«Que se sienten a mirar. Lo vamos a cumplir.»",
-      "«Que trabajamos para cumplirlo, sin hacer ruido.»",
-      "«Nada. Hablaremos el domingo por la noche.»",
-    ),
-    per(
-      "Lo de {prometido} sigue en el aire. ¿Te arrepientes de haberlo dicho?",
-      "«Ni un poco. Lo volvería a decir mañana.»",
-      "«Lo dije convencido, y sigo convencido.»",
-      "«No miro atrás.»",
-    ),
-    per(
-      "Prometisteis {prometido}. ¿Lo vais a cumplir?",
-      "«Por supuesto. Lo dijimos y lo haremos.»",
-      "«Trabajamos para ello.»",
-      "«Ya veremos el domingo.»",
-    ),
+    "Tú dijiste {prometido}. En el paddock hay quien ya lo da por imposible. ¿Qué les dices?",
+    "Lo de {prometido} sigue en el aire. ¿Te arrepientes de haberlo dicho?",
+    "Prometisteis {prometido}. ¿Lo vais a cumplir?",
   ],
   ctx_per_pieza_no_rinde: [
-    per(
-      "{Lapieza} se queda en el {rinde} de lo esperado. ¿Ha fallado la fábrica?",
-      "«La fábrica no falla. En dos carreras lo veréis.»",
-      "«La correlación no es perfecta, y lo estamos corrigiendo.»",
-      "«Eso se habla en la fábrica, no aquí.»",
-    ),
-    per(
-      "Dicen en el paddock que {lapieza} que estrenasteis solo rinde el {rinde} de lo esperado. ¿Es así?",
-      "«Rinde lo que tiene que rendir, y pronto lo veréis.»",
-      "«Hay cosas que entender. Es normal con piezas nuevas.»",
-      "«No hablo de números internos.»",
-    ),
+    "{Lapieza} se queda en el {rinde} de lo esperado. ¿Ha fallado la fábrica?",
+    "Dicen en el paddock que {lapieza} que estrenasteis solo rinde el {rinde} de lo esperado. ¿Es así?",
   ],
   ctx_per_racha_buena: [
-    per(
-      "{n} carreras seguidas cumpliendo. ¿Cuál es el secreto?",
-      "«Trabajo. Y ganas de callar bocas.»",
-      "«Un buen equipo y paciencia.»",
-      "«Si te lo cuento, deja de ser secreto.»",
-    ),
-    per(
-      "Con {n} grandes premios seguidos por encima de lo esperado, ¿os podéis permitir soñar?",
-      "«Soñar es gratis, y nosotros soñamos en grande.»",
-      "«Con los pies en el suelo, pero sí.»",
-      "«Prefiero no decirlo en voz alta.»",
-    ),
-    per(
-      "{n} carreras seguidas por encima de lo esperado. ¿Dónde está el techo de este equipo?",
-      "«No hay techo. Vamos a por más.»",
-      "«Seguimos trabajando con los pies en el suelo.»",
-      "«Mejor no tentar a la suerte.»",
-    ),
+    "{n} carreras seguidas cumpliendo. ¿Cuál es el secreto?",
+    "Con {n} grandes premios seguidos por encima de lo esperado, ¿os podéis permitir soñar?",
+    "{n} carreras seguidas por encima de lo esperado. ¿Dónde está el techo de este equipo?",
   ],
   ctx_per_racha_mala: [
-    per(
-      "{n} carreras seguidas por debajo de lo esperado. ¿Está en peligro tu puesto?",
-      "«Mi puesto está donde está. Vamos a darle la vuelta a esto.»",
-      "«Es un mal momento y lo estamos analizando.»",
-      "«Esa pregunta no la voy a contestar.»",
-    ),
-    per(
-      "{n} grandes premios sin levantar cabeza. ¿Qué está fallando?",
-      "«Nada que no podamos arreglar. Volveremos.»",
-      "«Hay varias cosas y estamos con todas.»",
-      "«Lo sabemos nosotros, y basta.»",
-    ),
+    "{n} carreras seguidas por debajo de lo esperado. ¿Está en peligro tu puesto?",
+    "{n} grandes premios sin levantar cabeza. ¿Qué está fallando?",
   ],
   ctx_per_pique_companeros: [
-    per(
-      "Se dice que {piloto} y {companero} ya no se hablan. ¿Es verdad?",
-      "«Hablan en pista, que es donde tiene que hablar un piloto.»",
-      "«Se respetan. No tienen por qué ser amigos.»",
-      "«Lo que pase en el box se queda en el box.»",
-    ),
-    per(
-      "{piloto} y {companero}: ¿hay un número uno en este equipo?",
-      "«El que vaya más rápido. Así de simple.»",
-      "«Los dos tienen las mismas oportunidades.»",
-      "«Eso se queda dentro.»",
-    ),
-    per(
-      "La relación entre {piloto} y {companero} parece rota. ¿Cómo la gestionas?",
-      "«Que se piquen: así corren más rápido.»",
-      "«Hablo con ellos. Somos un equipo.»",
-      "«Lo de dentro se queda dentro.»",
-    ),
+    "Se dice que {piloto} y {companero} ya no se hablan. ¿Es verdad?",
+    "{piloto} y {companero}: ¿hay un número uno en este equipo?",
+    "La relación entre {piloto} y {companero} parece rota. ¿Cómo la gestionas?",
   ],
   ctx_per_pique_rival: [
-    per(
-      "Lo de {piloto} con {rival} empieza a ser un clásico. ¿Hablarás con su equipo?",
-      "«No hace falta. {piloto} sabe defenderse solo.»",
-      "«Si hace falta, lo hablaré con su jefe con calma.»",
-      "«No es asunto mío.»",
-    ),
-    per(
-      "¿Crees que la FIA debería vigilar los duelos entre {piloto} y {rival}?",
-      "«Que vigile a {rival}, que es el que se pasa.»",
-      "«La FIA ya hace su trabajo; confiamos en ella.»",
-      "«No opino sobre los comisarios.»",
-    ),
-    per(
-      "{piloto} y {rival} llevan varias carreras peleándose en pista. ¿Te preocupa?",
-      "«A {piloto} nadie le va a intimidar.»",
-      "«Respeto a {rival}; que lo arreglen corriendo.»",
-      "«Eso es cosa de ellos.»",
-    ),
+    "Lo de {piloto} con {rival} empieza a ser un clásico. ¿Hablarás con su equipo?",
+    "¿Crees que la FIA debería vigilar los duelos entre {piloto} y {rival}?",
+    "{piloto} y {rival} llevan varias carreras peleándose en pista. ¿Te preocupa?",
   ],
   ctx_per_gp_casa: [
-    per(
-      "{piloto} corre en casa en el {gp}. ¿Le vais a dar algo especial, un casco, una librea?",
-      "«Le vamos a dar un coche para ganar.»",
-      "«Algún detalle habrá, pero lo importante es la pista.»",
-      "«Sorpresa.»",
-    ),
-    per(
-      "Toda la grada del {gp} va a estar con {piloto}. ¿Puede pesarle?",
-      "«A los grandes les crece la presión. Le va a ir de lujo.»",
-      "«Lo hemos hablado: es un fin de semana más.»",
-      "«Pregúntale a él.»",
-    ),
-    per(
-      "El {gp} es la carrera de casa de {piloto}. ¿Hay presión extra?",
-      "«Presión no: ganas. Va a ser un gran fin de semana.»",
-      "«Es especial, pero lo trataremos como cualquier otro.»",
-      "«Hablemos de la carrera cuando se corra.»",
-    ),
+    "{piloto} corre en casa en el {gp}. ¿Le vais a dar algo especial, un casco, una librea?",
+    "Toda la grada del {gp} va a estar con {piloto}. ¿Puede pesarle?",
+    "El {gp} es la carrera de casa de {piloto}. ¿Hay presión extra?",
   ],
   ctx_per_pique_jefe: [
-    per(
-      "Tu relación con el jefe de {contra} está por los suelos. ¿Se puede reconducir?",
-      "«No la he roto yo. Si quieren hablar, que vengan con algo más que titulares.»",
-      "«Con calma todo se arregla. Somos profesionales.»",
-      "«Eso es entre él y yo.»",
-    ),
-    per(
-      "Entre vosotros y {contra} ya no se disimula. ¿Os vais a hacer daño en la comisión?",
-      "«Si nos buscan, nos encuentran. En la comisión y en pista.»",
-      "«La comisión no es sitio para guerras personales.»",
-      "«No voy a hablar de la comisión.»",
-    ),
+    "Tu relación con el jefe de {contra} está por los suelos. ¿Se puede reconducir?",
+    "Entre vosotros y {contra} ya no se disimula. ¿Os vais a hacer daño en la comisión?",
+  ],
+  ctx_per_quiere_irse: [
+    "En el paddock se dice que {piloto} se quiere ir. ¿Es verdad?",
+    "{piloto} pasa por aquí sin mirar a nadie de su garaje. ¿Lo estás perdiendo?",
+    "Hay equipos preguntando por {piloto}, y él no lo desmiente. ¿Qué está pasando?",
   ],
   ctx_per_primera_victoria: [
-    per(
-      "{podios} podios para {piloto} y la victoria se resiste. ¿Le falta algo?",
-      "«Nada. La primera va a llegar, y luego vendrán más.»",
-      "«Un poco de suerte, como a todos.»",
-      "«Mejor no hablar de ello y que pase.»",
-    ),
-    per(
-      "¿Es este el fin de semana de la primera victoria de {piloto}, después de {podios} podios?",
-      "«Apúntalo: este fin de semana.»",
-      "«Ojalá. Hay coche para intentarlo.»",
-      "«No adelanto resultados.»",
-    ),
-    per(
-      "{piloto} lleva {podios} podios sin ganar. ¿Cuándo llega la primera?",
-      "«Pronto. Muy pronto.»",
-      "«Cuando tenga que llegar. Estamos cerca.»",
-      "«No pongo fechas.»",
-    ),
+    "{podios} podios para {piloto} y la victoria se resiste. ¿Le falta algo?",
+    "¿Es este el fin de semana de la primera victoria de {piloto}, después de {podios} podios?",
+    "{piloto} lleva {podios} podios sin ganar. ¿Cuándo llega la primera?",
   ],
 };
 
@@ -921,6 +617,7 @@ export const RECUERDOS: Record<string, string[]> = {
   tec_arriesgar: ["En {donde} me pediste arriesgar.", "En {donde} quisiste ir al límite."],
   tec_validar: ["En {donde} preferiste validar antes de tocar nada.", "En {donde} me pediste datos antes de decidir."],
   tec_conservador: ["En {donde} elegiste ir sobre seguro.", "En {donde} preferiste no arriesgar."],
+  ...Object.fromEntries(Object.entries(DECISIONES).map(([k, x]) => [k, [x.rec]])),
   // fase 4: la pregunta cruzada de la rueda de prensa del jueves
   cruz_replicar: ["En {donde} contestaste a otro jefe delante de todos.", "En {donde} entraste al trapo en la rueda de prensa."],
   cruz_matizar: ["En {donde} pusiste paz en la rueda de prensa.", "En {donde} fuiste muy diplomático con los otros jefes."],

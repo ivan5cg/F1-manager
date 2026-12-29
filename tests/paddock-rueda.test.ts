@@ -26,7 +26,7 @@ function temporada(extra: Partial<SeasonState> = {}): SeasonState {
 }
 
 describe("Fase 4 · Rueda de prensa del jueves en panel", () => {
-  it("tú y dos jefes rivales distintos; de 4 a 6 preguntas, alguna cruzada; tus preguntas son las del jueves", () => {
+  it("tú y dos jefes rivales distintos; dos preguntas para ti; si alguien provoca, una es la cruzada; son las del jueves", () => {
     for (let sem = 1; sem <= 30; sem++) {
       const s = temporada();
       const r = ruedaDePrensa(s, sem, EQUIPOS, ST);
@@ -36,8 +36,8 @@ describe("Fase 4 · Rueda de prensa del jueves en panel", () => {
       const tuyas = r.pasos.filter((p) => p.tipo === "tuya").length;
       const rivales = r.pasos.filter((p) => p.tipo === "rival").length;
       assert.equal(rivales, 2);
-      assert.ok(tuyas + rivales >= 4 && tuyas + rivales <= 6, `${tuyas + rivales} preguntas`);
-      assert.ok(r.encuentros.some((e) => e.id === "prensa_jueves_cruzada"), "Sin pregunta cruzada");
+      assert.equal(tuyas, 2);
+      if (r.ponentes.some((p) => p.tono === "provoca")) assert.ok(r.encuentros.some((e) => e.id === "prensa_jueves_cruzada"), "Sin pregunta cruzada");
       assert.ok(r.encuentros.every((e) => e.tipo === "prensa_jueves" && e.obligatorio));
       // encuentrosDe da las mismas preguntas en el momento «jueves»
       const delPaddock = encuentrosDe(temporada(), "jueves", sem, EQUIPOS, ST).filter((e) => e.tipo === "prensa_jueves");
@@ -63,7 +63,7 @@ describe("Fase 4 · Rueda de prensa del jueves en panel", () => {
 
   it("con mala relación el rival provoca, la cruzada va por él y replicar abre un pique entre jefes", () => {
     const s = temporada();
-    asegurarEstadoPaddock(s).repRivales = { mclaren: 46 };
+    asegurarEstadoPaddock(s).repRivales = { mclaren: 39 };
     s.rivals = [{ a: FER.pilotos[1].nombre, b: MCL.pilotos[1].nombre, k: 0.5 }];
     const r = ruedaDePrensa(s, 2, EQUIPOS, ST);
     const cruz = r.encuentros.find((e) => e.id === "prensa_jueves_cruzada")!;
@@ -89,7 +89,7 @@ describe("Fase 4 · Rueda de prensa del jueves en panel", () => {
   });
 
   it("contestar todo cierra la rueda; salir sin contestar cuesta prensa una sola vez y no vuelve a abrirse", () => {
-    const s = temporada();
+    const s = temporada({ round: 0 }); // (al primer jueves se va siempre)
     assert.equal(tocaRuedaPrensa(s), true);
     assert.equal(momentoDe(ST, asegurarEstadoPaddock(s)), "jueves");
     const r = ruedaDePrensa(s, 6, EQUIPOS, ST);
@@ -102,7 +102,7 @@ describe("Fase 4 · Rueda de prensa del jueves en panel", () => {
     const sal = temporada();
     const rep0 = asegurarEstadoPaddock(sal).repPrensa;
     const res = cerrarRuedaPrensa(sal, ruedaDePrensa(sal, 6, EQUIPOS, ST).encuentros, 6);
-    assert.ok(res.length >= 3 && res.every((x) => x.ignorado));
+    assert.ok(res.length === 2 && res.every((x) => x.ignorado));
     assert.ok(sal.paddock!.repPrensa < rep0, "Irse sin contestar baja la prensa");
     assert.equal(tocaRuedaPrensa(sal), false, "No vuelve a abrirse");
     assert.equal(momentoDe(ST, sal.paddock), "antes_libres");

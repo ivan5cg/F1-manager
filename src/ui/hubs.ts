@@ -11,7 +11,7 @@ import { WeekendInfo, sprintLapsOf } from "../sim/weekendInfo";
 import {
   asegurarEstadoPaddock,
   momentoDe,
-  encuentrosDe,
+  charlasDelMomento,
   aplicarEncuentro,
   aplicarSetupTecnicoPaddock,
   asomarseGarajeRival,
@@ -28,10 +28,10 @@ import { helmetSvg, skyGradient, lightAt, reducedMotion, forecastIcon, teamCrest
 import { jefeDelJugador } from "../paddock/jefes";
 import { SESSION_NAMES, isRaceKind, type SessionKind, type ResultRow, type TeamDef } from "../sim/sessionMeta";
 import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, deleteSlot, checkImport, importInto, SLOTS, storageUse, installed, isSafariLike, exportDue, loadPrefs, savePrefs } from "./store";
-import { syncMood } from "./vestuario";
+import { promesasHtml, syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
 import { settlePkg } from "./tunel";
-import { tocaRuedaPrensa } from "../sim/ruedaPrensa";
+import { saltarRuedaSiNoToca, tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
   type SalaId,
@@ -376,7 +376,8 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   if (!s.gp && !st.moral) { syncMood(s); saveSeason(s); }
   // el jueves, antes de nada, la rueda de prensa con dos jefes rivales (PLAN-PADDOCK-GP.md, fase 4): parada obligatoria
   if (!pending) {
-    asegurarEstadoPaddock(s);
+    saltarRuedaSiNoToca(s, asegurarEstadoPaddock(s));
+    aplicarSetupTecnicoPaddock(s, st); // (lo que se acordó en el debrief de la carrera anterior)
     if (tocaRuedaPrensa(s)) {
       const modo = forzar2d || (loadPrefs().paddock ?? "3d") !== "3d" || !soportaWebGL2Rapido() ? "2d" as const : undefined;
       void import("./ruedaPrensa").then((m) => m.abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo }));
@@ -420,7 +421,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       : 0;
     const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
     const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
-    const encuentros = encuentrosDe(s, momento, st.seed, TEAMS, st, { def });
+    const encuentros = charlasDelMomento(s, momento, st.seed, TEAMS, st, { def });
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
     const jefeJugador = jefeDelJugador(s);
     // J1: si alguien sigue queriendo hablar contigo al lanzar la sesión, se pregunta y, si sigues, se pierde.
@@ -639,8 +640,8 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     }
     const p2dHost = document.getElementById("wk-pdk2d-host");
     if (p2dHost) {
-      const mom = momentoDe(st);
-      const encs = encuentrosDe(s, mom, st.seed, TEAMS, st, { def }).filter((e) => e.resuelto === undefined && !(s.gp && e.tipo === "jefe_rival"));
+      const mom = momentoDe(st, s.paddock);
+      const encs = charlasDelMomento(s, mom, st.seed, TEAMS, st, { def }).filter((e) => e.resuelto === undefined && !(s.gp && e.tipo === "jefe_rival"));
       p2dHost.innerHTML = `<div class="panel"><div class="hd"><span class="t">🏁 Paddock (2D)</span><span class="small dim">${encs.length ? `${encs.length} charla${encs.length > 1 ? "s" : ""}` : "al día"}</span></div><div class="bd">
         <div class="row" style="gap:6px;flex-wrap:wrap">
           <button type="button" class="small" data-p2d="ing">📐 Ingeniero</button>
@@ -649,6 +650,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
           ${team.pilotos[1] ? `<button type="button" class="small" data-p2d="p1">🧢 ${esc(team.pilotos[1].abrev)}</button>` : ""}
           ${!s.gp ? `<button type="button" class="small" data-p2d="tan">🤝 Tantear rival</button>` : ""}
         </div>
+        <div class="small">${s.gp ? "" : promesasHtml(s)}</div>
         <div id="p2d-msg" class="small dim" style="margin-top:6px"></div>
       </div></div>`;
       const say2d = (m: string) => { const el = document.getElementById("p2d-msg"); if (el) el.textContent = m; };

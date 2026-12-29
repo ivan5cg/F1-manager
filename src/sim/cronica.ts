@@ -18,7 +18,7 @@ import type { ResultRow, RaceEvent, Session, SessionKind } from "./session";
 import type { SeasonState } from "./season";
 import type { SeatAt } from "./hitos";
 import type { Compound } from "./tyres";
-import { rivalryOf } from "./morale";
+import { MORAL_QUIERE_IRSE, moralOf, rivalryOf } from "./morale";
 
 // ------------------------------------------------------------------------------------------------ tipos
 export type TipoHecho =
@@ -54,7 +54,7 @@ export interface Hecho {
 
 export type TipoHilo =
   | "pique_companeros" | "pique_rival" | "contrato" | "promesa" | "pieza_en_camino" | "pieza_no_rinde"
-  | "racha_buena" | "racha_mala" | "gp_casa" | "primera_victoria" | "pique_jefe";
+  | "racha_buena" | "racha_mala" | "gp_casa" | "primera_victoria" | "pique_jefe" | "quiere_irse";
 
 export interface Hilo {
   id: string;
@@ -268,6 +268,8 @@ export interface ContextoCronica {
   siguiente?: { id: string; bandera: string; gp: string } | null;
   /** Puesto que se espera de tu mejor coche según el nivel del coche (expectedPos en morale.ts). */
   esperado: number;
+  /** Hasta qué año tiene contrato un piloto (la temporada los guarda por abreviatura). */
+  contratoHasta?: (nombre: string) => number | undefined;
   /** Nivel del coche de cada equipo en una ronda (para ver quién trae mejoras). */
   niveles?: (round: number) => Record<string, { nombre: string; nivel: number }>;
 }
@@ -323,6 +325,7 @@ function cierreDe(h: Hilo): string {
     case "racha_mala": return `Se acabó la mala racha.`;
     case "pieza_en_camino": return `La pieza ya está en el coche.`;
     case "gp_casa": return `Pasó el gran premio de casa de ${a}.`;
+    case "quiere_irse": return `${a} ya no habla de irse.`;
     case "pique_jefe": return "Los jefes han hecho las paces.";
     default: return h.ultimo;
   }
@@ -358,11 +361,18 @@ export function hilosAhora(s: SeasonState, ctx: ContextoCronica): Hilo[] {
     out.push(nuevo({ id: `pique_rival:${yo}|${el}`, tipo: "pique_rival", pilotos: [yo, el], intensidad: Math.min(1, rv.k), datos: { k: Math.round(rv.k * 100) / 100 }, ultimo: `${apellido(yo)} y ${apellido(el)} llevan varias carreras peleándose en pista.` }));
   }
   // contratos que vencen este año (a partir de la tercera carrera se habla de ello)
-  if (s.contracts && rows.length >= 3) {
+  if ((s.contracts || ctx.contratoHasta) && rows.length >= 3) {
     for (const n of mis) {
-      if (s.contracts[n] !== year) continue;
+      // (ya hablado: con un sí o un no deja de ser tema)
+      if ((ctx.contratoHasta?.(n) ?? s.contracts?.[n]) !== year || ["si", "no"].includes(s.paddock?.renovaciones?.[n] ?? "")) continue;
       out.push(nuevo({ id: `contrato:${n}:${year}`, tipo: "contrato", pilotos: [n], intensidad: Math.min(1, 0.3 + rows.length * 0.05), datos: { hasta: year }, ultimo: `El contrato de ${apellido(n)} acaba en ${year} y nadie ha dicho nada de renovar.` }));
     }
+  }
+  // un piloto hundido pide irse (hasta que le prometes algo, lo aceptas o levanta cabeza)
+  for (const n of mis) {
+    const m = moralOf(s, n);
+    if (m >= MORAL_QUIERE_IRSE || s.paddock?.renovaciones?.[n] === "no") continue;
+    out.push(nuevo({ id: `quiere_irse:${n}`, tipo: "quiere_irse", pilotos: [n], intensidad: Math.min(1, 0.75 + (MORAL_QUIERE_IRSE - m) / 60), datos: {}, ultimo: `${apellido(n)} no está a gusto y piensa en irse.` }));
   }
   // fase 4: la relación con un jefe rival rota (por la rueda de prensa, una denuncia o un tanteo): pique entre jefes
   for (const [id, rep] of Object.entries(s.paddock?.repRivales ?? {})) {

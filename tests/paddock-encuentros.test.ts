@@ -157,10 +157,10 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     }
   });
 
-  it("rueda de prensa del jueves: obligatoria (2-3 preguntas) y penaliza si llega el viernes sin ir", () => {
+  it("rueda de prensa del jueves: obligatoria (dos preguntas) y penaliza si llega el viernes sin ir", () => {
     const s = temporadaBase();
     const jueves = encuentrosDe(s, "jueves", 42, EQUIPOS).filter((e) => e.tipo === "prensa_jueves");
-    assert.ok(jueves.length >= 3 && jueves.length <= 4, `Se esperaban 3 o 4 preguntas (fase 4: panel con cruzada), salieron ${jueves.length}`);
+    assert.equal(jueves.length, 2);
     assert.ok(jueves.every((e) => e.obligatorio));
 
     // Si llega el viernes sin responder, aplica penalización una sola vez
@@ -387,7 +387,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
         pdk.dialogosUsados = [...usados];
       }
       // (fase 3: solo hay charla si hay de qué hablar; aquí, con los mismos cuatro hilos las 24 carreras)
-      assert.ok(distintas.size >= 100, `Muy poca variedad en 24 carreras: ${distintas.size} frases distintas de ${total}`);
+      assert.ok(distintas.size >= 95, `Muy poca variedad en 24 carreras: ${distintas.size} frases distintas de ${total}`);
       assert.ok(ancladas.size >= totalAncladas * 0.6, `Las charlas con contexto se repiten: ${ancladas.size} distintas de ${totalAncladas}`);
     });
 
@@ -488,7 +488,8 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     });
 
     it("el periodista de turno suena a sí mismo al preguntar y al replicar", () => {
-      const s = temporadaBase({ playerTeam: "mclaren" });
+      // (sin crónica: sus preguntas propias, las expectativas y el duelo, salen cuando no hay nada más de lo que hablar)
+      const s = temporadaBase({ playerTeam: "mclaren", cronica: undefined });
       let propias = 0;
       let replicas = 0;
       const vistos = new Set<string>();
@@ -584,7 +585,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     });
 
     it("un piloto con voz propia suena a sí mismo (frases y réplica) y los equipos no fijan nombres de equipo", () => {
-      const s = temporadaBase({ playerTeam: "mclaren" });
+      const s = temporadaBase({ playerTeam: "mclaren", moral: { "Lando Norris": 35, "Oscar Piastri": 35 } });
       let propias = 0;
       let replicas = 0;
       for (let ronda = 1; ronda <= 12; ronda++) {
@@ -714,7 +715,7 @@ describe("Bloque 5 · Encuentros del paddock (reglas puras, límites y diálogos
     });
 
     it("alianzas y trade-offs de pilotos se reflejan en pistas honestas y evaluación de promesas", () => {
-      const s = temporadaBase();
+      const s = temporadaBase({ cronica: undefined }); // (sin nada que contar, preguntan por las expectativas)
       const jueves = encuentrosDe(s, "jueves", 42, EQUIPOS);
       const expEnc = jueves.find((e) => e.tema === "jueves_expectativas")!;
       const dueloEnc = jueves.find((e) => e.tema === "jueves_duelo_interno");

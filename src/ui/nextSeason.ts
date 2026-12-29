@@ -5,7 +5,7 @@ import { $, esc, setBack, sheet } from "./common";
 import type { SeasonState, SeatSwap } from "../sim/season";
 import { driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
 import { devLeft, atrAt, atrPercent, lastAeroPeriodRound, AERO_BANDS, splitAt, aeroPeriodOf, aduoMult, isWorks } from "../sim/development";
-import { MORAL0, moralOf, moralLabel, wantsRenew, expectedPos, carRank } from "../sim/morale";
+import { MORAL0, moralOf, moralLabel, wantsRenew, primaRenovacion, expectedPos, carRank } from "../sim/morale";
 import { recordExtras } from "../sim/hitos";
 import { seatAt, gpOf, galaOf } from "./ritual";
 import { offSeason, initialContracts, rating, ageOf, SeasonRecord, MAX_AGE, salaryFor, clauseFor, midSeason, SeatNow, WinterPlan, DEFAULT_WINTER, developPlayerWinter, normalizeGridScale, academyAffinity, driverWillingness, signingCost, projectionLabel } from "../sim/career";
@@ -167,6 +167,12 @@ const acadNameOf = (s: SeasonState, teamId: string | undefined): string => {
 /** La temporada siguiente, con tus decisiones sobre tus pilotos. */
 /** Cambios de personal entre temporadas en «crear equipo»: jefe de equipo, director técnico y motor. */
 export interface StaffChoice { jefe: string; tecnico: string; motor: string }
+/** Lo que pide de más un piloto tuyo al que se le acaba el contrato para renovar (M), según su moral. */
+function primaDe(s: SeasonState, d: DriverDef, contracts: Record<string, number>, sal: Record<string, number>): number {
+  const y = yearOf(s);
+  return (contracts[d.abrev] ?? y) <= y ? primaRenovacion(moralOf(s, d.nombre), sal[d.abrev] ?? salaryFor(d)) : 0;
+}
+
 /** Lo que cuesta del presupuesto de desarrollo: la cláusula del jefe y del técnico nuevos si vienen de otro equipo. */
 export function staffCost(s: SeasonState, st: StaffChoice): number {
   const e = s.equipo;
@@ -248,6 +254,13 @@ export function randomSprintsFor(cal: string[], year: number, seed: number): { f
   const sprintIds = cal.filter((id) => picked.has(id));
   const formatos: Record<string, "normal" | "sprint"> = Object.fromEntries(cal.map((id) => [id, picked.has(id) ? "sprint" : "normal"]));
   return { formatos, sprintIds };
+}
+
+/** Hasta qué año tiene contrato cada piloto (por abreviatura): los guardados o, el primer año, los de partida. */
+export function contratosDe(s: SeasonState): Record<string, number> {
+  if (s.contracts) return s.contracts;
+  const { ai, mine } = rosters(s);
+  return initialContracts([...ai, { ...ai[0], id: "_mios", pilotos: mine }], yearOf(s), s.seed);
 }
 
 export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?: string }[], opts: { staff?: StaffChoice; winter?: WinterPlan; academySponsors?: string[]; academyDrop?: string[] } = {}): SeasonState {
@@ -344,9 +357,13 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
   const standPrev = teamStandings(s, fin);
   const myRankPrev = Math.max(0, standPrev.findIndex((x) => x.team.id === s.playerTeam));
   const prizeM = Math.round(8 * (1 - myRankPrev / Math.max(1, standPrev.length - 1)));
-  const rpPrev = s.paddock?.repPrensa ?? 50;
-  const sponsorM = rpPrev >= 88 ? 3 : rpPrev >= 75 ? 2 : rpPrev >= 60 ? 1 : 0;
-  if (prizeM > 0 || sponsorM > 0) winterNews.push(`💰 Ingresos de cierre ${y - 1}: +${prizeM} M por constructores (${myRankPrev + 1}.º)${sponsorM ? ` y +${sponsorM} M de patrocinadores por imagen en prensa` : ""}.`);
+  if (prizeM > 0) winterNews.push(`💰 Ingresos de cierre ${y - 1}: +${prizeM} M por constructores (${myRankPrev + 1}.º).`);
+  // renovar a un piloto que no está a gusto sale más caro; dejar en la calle a uno al que le aseguraste seguir, se paga
+  const primas = mine.map((d, i) => ((choices[i]?.keep ?? true) ? primaDe(s, d, contracts, salaries) : 0));
+  const primaM = Math.round(primas.reduce((a, b) => a + b, 0) * 10) / 10;
+  mine.forEach((d, i) => { if (primas[i]) winterNews.push(`✍️ ${d.nombre} renueva, pero no estaba a gusto: pide ${primas[i].toFixed(1).replace(".", ",")} M de más.`); });
+  const plantados = mine.filter((d, i) => choices[i]?.keep === false && s.paddock?.renovaciones?.[d.nombre] === "si" && ageOf(d, y) <= MAX_AGE);
+  for (const d of plantados) winterNews.push(`💥 Le aseguraste a ${d.nombre} que seguiría y lo has dejado fuera: la imagen del equipo y el vestuario lo pagan.`);
 
   const next: SeasonState = {
     v: 1, playerTeam: s.playerTeam, seed, round: 0, weekend: null, rounds: [],
@@ -357,17 +374,20 @@ export function buildNextSeason(s: SeasonState, choices: { keep: boolean; sign?:
     history: [...(s.history ?? []), rec],
     // el reparto ATR del año que viene sale de la clasificación de constructores de este
     atrOrder: teamStandings(s, fin).map((x) => x.team.id),
-    // premios de constructores (+8..0 M) y patrocinadores por imagen de prensa (+1..+3 M), menos cláusulas y multas
-    devBonus: Math.round((prizeM + sponsorM - out.cost - rookieFine) * 10) / 10,
+    // premios de constructores (+8..0 M), menos cláusulas, primas de renovación y multas (los patrocinadores pagan tras cada carrera)
+    devBonus: Math.round((prizeM - out.cost - primaM - rookieFine) * 10) / 10,
     // la moral vuelve a medias hacia lo normal en invierno; las rivalidades se enfrían, pero no se olvidan
-    ...(s.moral ? { moral: Object.fromEntries(Object.entries(s.moral).map(([n, m]) => [n, Math.round((MORAL0 + (m - MORAL0) * 0.5) * 10) / 10])) } : {}),
+    ...(s.moral ? { moral: Object.fromEntries(Object.entries(s.moral).map(([n, m]) => [n, Math.round((MORAL0 + (m - MORAL0) * 0.5 - (plantados.length && mine.some((d) => d.nombre === n) ? 6 : 0)) * 10) / 10])) } : {}),
     ...(s.hitos ? { hitos: s.hitos } : {}),
     ...(s.records ? { records: s.records } : {}),
     ...(s.rivals ? { rivals: s.rivals.map((r) => ({ ...r, k: Math.round(r.k * 0.6 * 100) / 100 })).filter((r) => r.k >= 0.15) } : {}),
     ...(s.paddock ? { paddock: {
       ...s.paddock,
       rondaActual: 0,
-      repPrensa: Math.round(50 + (s.paddock.repPrensa - 50) * 0.5),
+      repPrensa: Math.max(0, Math.round(50 + (s.paddock.repPrensa - 50) * 0.5) - 10 * plantados.length),
+      renovaciones: {},
+      temasRecientes: {},
+      ultimaRueda: undefined,
       repRivales: Object.fromEntries(Object.entries(s.paddock.repRivales).map(([k2, v]) => [k2, Math.round(50 + (v - 50) * 0.5)])),
       resueltos: {},
       promesas: (s.paddock.promesas ?? []).filter((p) => p.estado === "pendiente").map((p) => ({ ...p, ronda: 0 })),
@@ -572,6 +592,8 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
       <div class="small"><span class="${ml.cls}">${ml.icon} ${ml.text}</span> <span class="dim">(moral ${Math.round(moralOf(s, d.nombre))})</span></div>
       <div class="small ${refuses[i] ? "redt" : ends ? "yellow" : "dim"}">${retires[i] ? `Se retira: en ${y + 1} tendría ${ageOf(d, y + 1)} años (como mucho se corre con ${MAX_AGE}).` : refuses[i] ? "Se le acaba el contrato y no quiere renovar: está harto del equipo." : ends ? `Se le acaba el contrato (renovar: pide ${salaryFor(d)} M/año).` : `Con contrato hasta ${until}: romperlo cuesta ${out} M.`}</div>
       <div class="seg" style="margin-top:4px">${refuses[i] ? "" : `<button data-keep="${i}" class="${c.keep ? "on" : ""}">${ends ? "Renovar" : "Seguir"}</button>`}<button data-swap="${i}" class="${c.keep ? "" : "on"}">Cambiar</button></div>
+      ${c.keep && primaDe(s, d, contracts, sal) ? `<div class="small yellow">No está a gusto: pide ${primaDe(s, d, contracts, sal)} M de más por renovar (del presupuesto de desarrollo de ${y + 1}).</div>` : ""}
+      ${!c.keep && s.paddock?.renovaciones?.[d.nombre] === "si" && !retires[i] ? `<div class="small redt">Le aseguraste que seguiría: dejarlo fuera baja la imagen del equipo y la moral.</div>` : ""}
       ${c.keep ? "" : `<select data-sign="${i}" style="width:100%">${options.filter((p) => !choices.some((o, j) => j !== i && !o.keep && o.sign === p.abrev)).map((p) => { const w = willOf(p); return `<option value="${p.abrev}"${c.sign === p.abrev ? " selected" : ""}${w.willing ? "" : " disabled"}>${optLabel(p)}</option>`; }).join("")}</select>
       <div class="small dim">Cuesta ${swapCost(s, d, c.sign, contracts, sal, ai, fullPool)} M del presupuesto de desarrollo de ${y + 1}.</div>`}
     </div>`;
@@ -652,7 +674,7 @@ export function offSeasonScreen(s: SeasonState, onDone: (next: SeasonState) => v
     </div></div>`;
   };
   const render = () => {
-    const clausesTotal = choices.reduce((acc, c, i) => acc + (c.keep ? 0 : swapCost(s, mine[i], c.sign, contracts, sal, ai, fullPool)), 0) + (staff ? staffCost(s, staff) : 0);
+    const clausesTotal = choices.reduce((acc, c, i) => acc + (c.keep ? primaDe(s, mine[i], contracts, sal) : swapCost(s, mine[i], c.sign, contracts, sal, ai, fullPool)), 0) + (staff ? staffCost(s, staff) : 0);
     const overDev = s.dev ? (s.dev.budget - clausesTotal) < 10 : clausesTotal > 35;
     const mkNow = marketOf(s);
     const customOverCap = (() => {
