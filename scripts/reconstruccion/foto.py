@@ -45,8 +45,12 @@ def bloque(f,z,x,y,a=1,b=1):
     if "rectifica" in f:return rectificar(f,z,x,y,a,b)
     k=2**max(0,z-f.get("zoomMax",z));z0=z-int(math.log2(k))
     if "{caja}" not in f["url"] and (a,b)!=(1,1):raise ValueError("Las teselas se piden de una en una")
-    url=f["url"].format(z=z0,x=x//k,y=y//k,caja=",".join("%.4f"%v for v in caja),ancho=256*a,alto=256*b)
+    # «margen»: píxeles de más por la izquierda que se piden y se recortan, para quitar la marca que algunos WMS
+    # escriben en el borde de cada imagen (Mugello). Solo vale con {caja}.
+    m=f.get("margen",0) if "{caja}" in f["url"] else 0;pide=(caja[0]-m*lado/256,*caja[1:])
+    url=f["url"].format(z=z0,x=x//k,y=y//k,caja=",".join("%.4f"%v for v in pide),ancho=256*a+m,alto=256*b)
     with urlopen(url,timeout=60) as r:im=Image.open(io.BytesIO(r.read())).convert("RGB")
+    if m:im=im.crop((m,0,*im.size))
     if im.size!=(256*a,256*b):raise ValueError(url)
     if k>1:
         n=256/k;u,v=(x%k)*n,(y%k)*n;im=im.resize((256,256),Image.Resampling.BICUBIC,(u,v,u+n,v+n))
