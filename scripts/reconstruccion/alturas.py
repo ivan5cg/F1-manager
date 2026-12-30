@@ -2,7 +2,7 @@
 
 Entrada (stdin): {"fuente": {...}, "puntos": [[lon, lat], ...]}. Salida: la lista de alturas en metros (null sin dato).
 La fuente es una de fuentes.json («suelo» o «alturas») con "crs" y una de estas claves:
-  "cog"       GeoTIFF remoto, del que solo se lee la ventana necesaria
+  "cog"       GeoTIFF remoto, del que solo se lee la ventana necesaria, o un .vrt del repositorio con sus teselas
   "ept"       nube de puntos en ese formato; solo se bajan los trozos por los que pasa la pista
   "url"       servicio que devuelve un GeoTIFF para el recuadro {0} a {3}
   "identify"  servicio de ArcGIS que da la altura de un punto (sin "crs")
@@ -13,6 +13,10 @@ from urllib.parse import urlencode
 from urllib.request import Request,urlopen
 import numpy as np
 from scipy import ndimage as nd
+
+def remoto(cog):
+    """Un .vrt local reparte la lectura entre sus teselas remotas."""
+    return cog if cog.endswith(".vrt") else "/vsicurl/"+cog
 
 def pedir(u):
     for k in range(4):
@@ -65,7 +69,7 @@ def alturas(f,puntos):
     x,y=map(np.array,Transformer.from_crs("EPSG:4326",f["crs"],always_xy=True).transform(*zip(*puntos)))
     if "ept" in f:return en_ept(f,x,y)
     if "cog" in f:
-        with rasterio.open("/vsicurl/"+f["cog"]) as d:return en_raster(d,x,y)
+        with rasterio.open(remoto(f["cog"])) as d:return en_raster(d,x,y)
     with rasterio.MemoryFile(pedir(f["url"].format(int(x.min())-20,int(x.max())+20,int(y.min())-20,int(y.max())+20))) as m,m.open() as d:return en_raster(d,x,y)
 
 if __name__=="__main__":

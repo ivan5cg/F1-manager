@@ -22,6 +22,7 @@ import numpy as np
 from scipy import ndimage as nd
 from scipy.optimize import least_squares
 from bordes import leer,raiz
+from alturas import remoto
 
 # Con celdas de 5 m el error p95 es de 0,5° (probado en Spa, bajando las de 0,5 m). Con 30 m no se distingue el peralte.
 FUENTES={k:v.get("alturas") or v.get("peraltes") or v["suelo"] for k,v in leer("scripts/reconstruccion/fuentes.json").items() if "alturas" in v or "peraltes" in v or "identify" in v.get("suelo",{})}
@@ -32,7 +33,7 @@ def recortar(cog,caja,ruta):
     from rasterio.windows import from_bounds
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN","EMPTY_DIR")
     x0,x1,y0,y1=caja
-    with rasterio.open("/vsicurl/"+cog) as d:
+    with rasterio.open(remoto(cog)) as d:
         w=from_bounds(x0,y0,x1,y1,d.transform).round_offsets().round_lengths();a=d.read(1,window=w)
         p=dict(driver="GTiff",width=a.shape[1],height=a.shape[0],count=1,dtype=a.dtype,crs=d.crs,transform=d.window_transform(w))
     with rasterio.open(ruta,"w",**p) as o:o.write(a,1)
