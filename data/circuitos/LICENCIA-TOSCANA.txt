@@ -1,0 +1,20 @@
+Datos de la Regione Toscana (GEOscopio)
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/deed.es
+
+Usados en Mugello (data/tramos/mugello-*.json, data/visuales/mugello.json,
+el campo «relieve» de data/circuitos/mugello.json, scripts/reconstruccion/capas/mugello-*.json,
+guias-bordes-mugello.json y colores-mugello.json, y docs/visuales/mugello/), con cambios:
+se han dibujado las superficies, los pianos, la pintura y las defensas sobre la foto,
+y medido las alturas del eje y los peraltes en el modelo del terreno.
+
+- Ortofoto 2024/2025, 0,2 m (vuelos de noviembre de 2024 a abril de 2025)
+  WMS https://www502.regione.toscana.it/ows_ofc/com.rt.wms.RTmap/wms?map=owsofc_rt
+  Capa rt_ofc.5k24.32bit
+- LIDAR, modelo del terreno de 1 m, vuelo «Mugello - Sieve» (julio de 2006 y febrero de 2007),
+  propiedad de la Regione Toscana. Hojas 21l10, 21l11, 21l18, 21l19, 21l26 y 21l27.
+  https://www502.regione.toscana.it/geoscopio/cartoteca.html
+
+Las fotos de origen y los modelos de alturas no se incluyen en el repositorio.
+Las imágenes de docs/visuales/mugello/ que ponen la foto junto al juego llevan recortes
+de la ortofoto: © Regione Toscana, CC BY 4.0.
