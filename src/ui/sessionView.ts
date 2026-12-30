@@ -3726,7 +3726,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     };
     const html = () => `<div class="row"><b class="up grow">Parrilla · ${SESSION_NAMES[kind]} · ${sess.laps} vueltas</b><button id="predata" title="Lo que saben tus ingenieros, tandas largas y juegos">Datos</button></div>
       ${wxHtml}
-      <div class="small dim" style="margin:6px 0 4px">${kind === "RACE" ? "En seco hay que usar dos compuestos distintos. " : "Sin parada obligatoria. "}Sin repostaje: el combustible que cargues es el que hay.</div>
+      <div class="small dim" style="margin:6px 0 4px">${kind === "RACE" && !sess.opt.sinRegla ? "En seco hay que usar dos compuestos distintos. " : "Sin parada obligatoria. "}Sin repostaje: el combustible que cargues es el que hay.</div>
       ${sess.flag === "sc" ? `<div class="small yellow" style="margin-top:4px">🟨 Salida detrás del coche de seguridad: hay demasiada agua (${water.toFixed(1)} mm).${sess.mandatoryWetStart ? " <b>Neumáticos de lluvia extrema (W) obligatorios.</b>" : ""} Sigue en pista hasta que se pueda correr.</div>` : ""}
       ${reu ? `<div class="panel" style="margin:6px 0"><div class="bd small"><div class="row"><b class="grow">📋 Plan acordado en la reunión</b><button type="button" class="small" id="pr-toggle-man">${showManual ? "Ocultar ajustes" : "Ajustar manualmente"}</button></div><div class="dim" style="margin-top:4px">${me.map((c) => `<div><b>${esc(c.d.abrev)}</b>: salida ${tyreHtml(c.tyres?.c ?? "M")}${reuOf(c)?.planB ? " · Plan B armado" : ""}</div>`).join("")}</div></div></div>` : ""}
       ${showManual ? `${me.length > 1 ? `<div class="pr-tabs">${me.map(tabHtml).join("")}</div>` : `<div class="pr-tabs one">${tabHtml(me[0], 0)}</div>`}${driverHtml(me[cur], cur)}` : ""}

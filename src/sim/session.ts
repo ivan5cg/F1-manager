@@ -539,6 +539,8 @@ export interface Car {
   retireReason?: string;
   tyres: TyreSet | null;
   usedCompounds: Set<Compound>;
+  /** Carrera muy corta: no hace falta usar dos compuestos. */
+  sinRegla?: boolean;
   stops: number;
   fuel: number;
   soc: number;
@@ -831,6 +833,10 @@ export interface SessionOptions {
   pitLaneStart?: Record<number, { why: string }>;
   /** Campeonato a medida: puntos que reparte esta carrera (sin ellos, los del reglamento). */
   puntos?: number[];
+  /** Campeonato a medida: kilos de más por coche, averías y errores multiplicados, y carrera sin la regla de los dos compuestos. */
+  lastre?: Record<number, number>;
+  caos?: { averias: number; errores: number };
+  sinRegla?: boolean;
 }
 
 /** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
@@ -1245,6 +1251,7 @@ export class Session {
       };
       const su = opt.setup?.cars[e.id];
       if (su) car.setup = { a: su.a, r: su.r };
+      if (opt.sinRegla) car.sinRegla = true;
       const mo = opt.moral?.[e.id];
       if (mo !== undefined) car.moral = clamp(mo, 0, 100);
       const ru = e.player ? opt.reunion?.cars[e.id] : undefined;
@@ -1325,6 +1332,7 @@ export class Session {
       this._carErsEff[id] = this.era.ers >= 0.8 ? clamp(1 + (ersPot - 0.3) * 0.035 - (energy - 1) * 0.18, 0.88, 1.06) : 1;
       this._carMoralK[id] = moralPaceK(c.moral);
       this._carBallast[id] = opt.heatHazard && this._isRace && opt.coolingVest?.[id] === false ? 0.5 : 0;
+      if (opt.lastre?.[id]) this._carBallast[id] += opt.lastre[id];
       this._carAireSucio[id] = c.team.aireSucio ?? 1;
       const pb0 = c.paceBand[0], pb1 = c.paceBand[1], pb2 = c.paceBand[2];
       const base = id * this.N;
@@ -3486,7 +3494,7 @@ export class Session {
   private checkReliability(c: Car, scale = 1) {
     if (c.fault) { this.faultLap(c); return; }
     // la fiabilidad de cada equipo pesa mucho: los coches frágiles se rompen bastante más que los buenos
-    const hz = (1 / FAIL_LAPS) * scale * Math.pow(c.team.fiabilidad, 2.5) * ENGINE_FAIL[c.engine] * (1 + c.floor * 5);
+    const hz = (1 / FAIL_LAPS) * scale * Math.pow(c.team.fiabilidad, 2.5) * ENGINE_FAIL[c.engine] * (1 + c.floor * 5) * (this.opt.caos?.averias ?? 1);
     if (c.e.pu) {
       if (c.e.pu.elems) {
         const hs = puElemHazards(c.e.pu.elems, c.puKm);
@@ -4149,6 +4157,7 @@ export class Session {
       // en clasificación se apura el límite en las vueltas lanzadas (~10 % de sesiones con roja)
       p *= 1.15;
     }
+    if (this.opt.caos) p *= this.opt.caos.errores;
     if (!this.rng.chance(p * m.cornerSens * 2)) return;
     const r = this.rng.next();
     const ro = this.runoffAt(c);

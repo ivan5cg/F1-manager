@@ -36,6 +36,10 @@ export interface WeekendState {
   puntos?: { RACE: number[]; SPRINT: number[] };
   omitidas?: SessionKind[];
   parrillas?: { RACE?: number[]; SPRINT?: number[] };
+  /** Campeonato a medida: parte de la distancia (0 a 1), kilos de lastre por coche y multiplicadores de averías y errores. */
+  distancia?: number;
+  lastre?: Record<number, number>;
+  caos?: { averias: number; errores: number };
   longRuns?: Partial<Record<SessionKind, LongRun[]>>; // tandas largas de cada libre
   summaries?: Partial<Record<SessionKind, RaceSummary>>; // resumen de las carreras ya corridas (para volver a verlas)
   pu?: Record<number, PuState>; // modo «crear equipo»: unidades de potencia de cada piloto
@@ -297,6 +301,11 @@ export class WeekendInfo {
   }
 
   get def() { return this.track.def; }
+  /** Vueltas de la carrera o de la sprint este fin de semana. */
+  vueltasDe(kind: "RACE" | "SPRINT"): number {
+    const n = kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year);
+    return this.st.distancia ? Math.max(5, Math.round(n * this.st.distancia)) : n;
+  }
   sessions(): SessionKind[] { return sessionsOf(this.st); }
   nextKind(): SessionKind | null { return nextKindOf(this.st); }
 

@@ -84,7 +84,7 @@ export function abrirReunion(s: SeasonState, onHecho: () => void, onVolver: () =
 
   const tarjetas = (p: PilotoReunion, e: EleccionPiloto) => p.opciones.map((o: OpcionReunion, i) => `
     <button type="button" class="reu-op${sig(o.stints) === sig(e.planA) ? " on" : ""}" data-op="${i}">
-      <span class="reu-oph"><b>${o.stops} ${o.stops === 1 ? "parada" : "paradas"}</b>${i === p.recomendada ? `<em>Estratega</em>` : ""}${i === p.prefPiloto ? `<em class="p">${esc(apellido(p.nombre))}</em>` : ""}</span>
+      <span class="reu-oph"><b>${o.stops ? `${o.stops} ${o.stops === 1 ? "parada" : "paradas"}` : "Sin parar"}</b>${i === p.recomendada ? `<em>Estratega</em>` : ""}${i === p.prefPiloto ? `<em class="p">${esc(apellido(p.nombre))}</em>` : ""}</span>
       ${barraPlan(o.stints, d.vueltas)}
       <span class="reu-opr">${resumenPlan(o)}</span>
     </button>`).join("");

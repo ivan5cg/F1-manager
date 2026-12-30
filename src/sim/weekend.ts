@@ -6,8 +6,6 @@ import { SessionSnapshot, snapshotConditions, applySnapshot } from "./snapshot";
 import { PU_ELEMENTS, type PuElemKey, bestSpare, bestSparePool, fitElem, fitUnit, puPenalty, syncLegacyFromElements } from "./powerunit";
 import {
   WeekendInfo,
-  sprintLapsOf,
-  raceLapsOf,
   type WeekendState,
 } from "./weekendInfo";
 
@@ -30,7 +28,7 @@ export class Weekend extends WeekendInfo {
       rubber,
       grid: isRaceKind(kind) ? this.grid(kind) : undefined,
       minutes: kind === "TEST" ? ((this.st.year ?? 2026) >= 2027 ? 540 : 480) : 60,
-      laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year),
+      laps: this.vueltasDe(kind === "SPRINT" ? "SPRINT" : "RACE"),
       sprintWeekend: this.st.sprint,
       setup: this.sessionSetup(kind),
       year: this.st.year,
@@ -42,6 +40,9 @@ export class Weekend extends WeekendInfo {
       coolingVest: this.st.coolingVest,
       pitLaneStart: isRaceKind(kind) ? this.st.pitLaneStart : undefined,
       puntos: kind === "RACE" || kind === "SPRINT" ? this.st.puntos?.[kind] : undefined,
+      lastre: this.st.lastre,
+      caos: this.st.caos,
+      sinRegla: (this.st.distancia ?? 1) < 0.5,
     });
     if (kind === "RACE") this.applyReunion(sess);
     if (kind === "RACE") {
@@ -101,7 +102,7 @@ export class Weekend extends WeekendInfo {
       waterOff: cond.waterOff,
       rubber: snap.sess.rubber as number,
       minutes: kind === "TEST" ? ((this.st.year ?? 2026) >= 2027 ? 540 : 480) : 60,
-      laps: kind === "SPRINT" ? sprintLapsOf(this.def, this.track.length) : raceLapsOf(this.def, this.track.length, this.st.year),
+      laps: this.vueltasDe(kind === "SPRINT" ? "SPRINT" : "RACE"),
       sprintWeekend: this.st.sprint,
       restore: true,
       setup: this.sessionSetup(kind),
@@ -114,6 +115,9 @@ export class Weekend extends WeekendInfo {
       coolingVest: this.st.coolingVest,
       pitLaneStart: isRaceKind(kind) ? this.st.pitLaneStart : undefined,
       puntos: kind === "RACE" || kind === "SPRINT" ? this.st.puntos?.[kind] : undefined,
+      lastre: this.st.lastre,
+      caos: this.st.caos,
+      sinRegla: (this.st.distancia ?? 1) < 0.5,
     });
     applySnapshot(sess, snap);
     return sess;
