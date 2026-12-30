@@ -234,6 +234,30 @@
       "type": "tecpro"
     }
   ],
+  "noTreeZones": [
+    [2670, 2705, 1, 30],
+    [3300, 3335, 1, 30]
+  ],
+  "bankings": [
+    {
+      "s0": 2024,
+      "s1": 2335,
+      "angle": 0.07,
+      "ramp": 69
+    },
+    {
+      "s0": 3337,
+      "s1": 3537,
+      "angle": 0.057,
+      "ramp": 55
+    },
+    {
+      "s0": 3704,
+      "s1": 3939,
+      "angle": -0.059,
+      "ramp": 74
+    }
+  ],
   "asphaltColor": 4935768,
   "adBrands": [
     8,
@@ -255,16 +279,57 @@
   ],
   "bridges": [
     {
-      "s": 560,
-      "brand": 8
+      "s": 151,
+      "brand": 8,
+      "right": 12.5,
+      "left": 19.4
     },
     {
-      "s": 1233,
-      "brand": 1
+      "s": 429,
+      "brand": 1,
+      "right": 13.4,
+      "left": 14.2
     },
     {
-      "s": 2820,
-      "brand": 0
+      "s": 1158,
+      "brand": 0,
+      "right": 14.8,
+      "left": 9,
+      "cantilever": -1
+    },
+    {
+      "s": 1521,
+      "brand": 3,
+      "right": 9,
+      "left": 17.9,
+      "cantilever": 1
+    },
+    {
+      "s": 2070,
+      "brand": 6,
+      "right": 19.4,
+      "left": 9,
+      "cantilever": -1
+    },
+    {
+      "s": 2328,
+      "brand": 14,
+      "right": 9,
+      "left": 17.4,
+      "cantilever": 1
+    },
+    {
+      "s": 2813,
+      "brand": 2,
+      "right": 16.2,
+      "left": 9,
+      "cantilever": -1
+    },
+    {
+      "s": 4303,
+      "brand": 15,
+      "right": 12.6,
+      "left": 17.9
     }
   ],
   "forestCorridors": [
@@ -275,7 +340,7 @@
   ],
   "pitLimites": [
     32,
-    9
+    8
   ],
   "pitBoxRange": [
     4225,
