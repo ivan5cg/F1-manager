@@ -21,7 +21,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   melbourne: { lat: -37.8459809, lon: 144.9703815, rot: 0.03, scale: 0.9996 },
   shanghai: { lat: 31.3406241, lon: 121.2213806, rot: -0.84, scale: 0.9964 },
   suzuka: { lat: 34.843673, lon: 136.532685, rot: 0.96, scale: 1.0000 },
-  sepang: { lat: 2.760877, lon: 101.737815, rot: -0.08, scale: 0.9955 },
+  sepang: { lat: 2.7608824, lon: 101.7378051, rot: 0.22, scale: 1.0000 },
   singapur: { lat: 1.2907245, lon: 103.8579684, rot: 0.36, scale: 0.999 },
   bahrein: { lat: 26.0314720, lon: 50.5143137, rot: -0.19, scale: 0.9992 },
   lusail: { lat: 25.490486, lon: 51.453762, rot: -0.07, scale: 1.0002 },
@@ -47,8 +47,8 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   estambul: { lat: 40.9572041, lon: 29.4086722, rot: -0.01, scale: 1.0053 },
   imola: { lat: 44.340781, lon: 11.713593, rot: -0.03, scale: 1.0012 },
   nurburgring: { lat: 50.330832, lon: 6.942070, rot: -1.68, scale: 1.0045 },
-  mugello: { lat: 43.997405, lon: 11.371522, rot: -0.04, scale: 0.9994 },
-  fuji: { lat: 35.370533, lon: 138.92691, rot: 0.12, scale: 1.001 },
+  mugello: { lat: 43.997405, lon: 11.371527, rot: -0.04, scale: 0.9995 },
+  fuji: { lat: 35.3705194, lon: 138.9269147, rot: 0.10, scale: 1.0015 },
 };
 
 const FUENTE_OSM: FuenteFondo2D = {

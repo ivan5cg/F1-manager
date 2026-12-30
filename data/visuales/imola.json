@@ -2,6 +2,26 @@
   "boxes": "moderna",
   "gradas": "clasica",
   "biome": "bosque",
+  "bankings": [
+    {
+      "s0": 1661,
+      "s1": 1797,
+      "angle": 0.051,
+      "ramp": 31
+    },
+    {
+      "s0": 2271,
+      "s1": 2462,
+      "angle": 0.062,
+      "ramp": 57
+    },
+    {
+      "s0": 2520,
+      "s1": 2601,
+      "angle": 0.044,
+      "ramp": 20
+    }
+  ],
   "kerbs": [
     1670458,
     15461872,
@@ -256,16 +276,39 @@
   ],
   "bridges": [
     {
-      "s": 2035,
-      "brand": 1
+      "s": 276,
+      "brand": 1,
+      "right": 13,
+      "left": 15,
+      "angle": -5
     },
     {
-      "s": 3130,
-      "brand": 14
+      "s": 2129,
+      "brand": 14,
+      "right": 16.5,
+      "left": 17.5,
+      "angle": -4
     },
     {
-      "s": 3855,
-      "brand": 4
+      "s": 3002,
+      "brand": 4,
+      "right": 18,
+      "left": 18,
+      "angle": -10
+    },
+    {
+      "s": 3942,
+      "right": 17,
+      "left": 14.5,
+      "angle": -3,
+      "width": 8
+    },
+    {
+      "s": 4426,
+      "brand": 6,
+      "right": 18.5,
+      "left": 15.5,
+      "angle": 0
     }
   ],
   "forestCorridors": [
@@ -283,19 +326,18 @@
     4665,
     200
   ],
-  "pitEntryLead": 45,
-  "pitExitExtend": 80,
-  "pitRampIn": 60,
-  "pitRampOut": 60,
-  "grandstands": [
+  "pitEntryLead": -15,
+  "pitExitExtend": 125,
+  "pitRampIn": 100,
+  "pitRampOut": 75,
+  "straightStands": [
     {
-      "s0": -180,
-      "s1": 160,
-      "side": 1,
-      "depth": 20,
-      "height": 14,
-      "colorIdx": 1,
-      "main": true
+      "s": 186,
+      "side": -1,
+      "offset": 11,
+      "length": 170,
+      "depth": 14
     }
-  ]
+  ],
+  "noStandZones": [[1800, 1900, 1]]
 }

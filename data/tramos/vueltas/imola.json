@@ -1,0 +1,74 @@
+{
+  "imola-01": {
+    "fin": 411,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 225
+  },
+  "imola-02": {
+    "fin": 915,
+    "zoom": 19,
+    "titulo": "Variante Tamburello",
+    "camara": 630
+  },
+  "imola-03": {
+    "fin": 1230,
+    "zoom": 19,
+    "titulo": "Recta hacia Villeneuve",
+    "camara": 1080
+  },
+  "imola-04": {
+    "fin": 1500,
+    "zoom": 19,
+    "titulo": "Variante Villeneuve",
+    "camara": 1290
+  },
+  "imola-05": {
+    "fin": 1899,
+    "zoom": 19,
+    "titulo": "Tosa",
+    "camara": 1620
+  },
+  "imola-06": {
+    "fin": 2220,
+    "zoom": 19,
+    "titulo": "Subida a Piratella",
+    "camara": 2040
+  },
+  "imola-07": {
+    "fin": 2577,
+    "zoom": 19,
+    "titulo": "Piratella",
+    "camara": 2310
+  },
+  "imola-08": {
+    "fin": 3036,
+    "zoom": 19,
+    "titulo": "Acque Minerali",
+    "camara": 2790
+  },
+  "imola-09": {
+    "fin": 3519,
+    "zoom": 19,
+    "titulo": "Variante Alta",
+    "camara": 3240
+  },
+  "imola-10": {
+    "fin": 3999,
+    "zoom": 19,
+    "titulo": "Bajada a Rivazza",
+    "camara": 3720
+  },
+  "imola-11": {
+    "fin": 4419,
+    "zoom": 19,
+    "titulo": "Rivazza",
+    "camara": 4080
+  },
+  "imola-12": {
+    "fin": 4914,
+    "zoom": 19,
+    "titulo": "Variante Bassa y entrada a meta",
+    "camara": 4650
+  }
+}

@@ -5,6 +5,7 @@ La fuente es una de fuentes.json («suelo» o «alturas») con "crs" y una de es
   "cog"       GeoTIFF remoto, del que solo se lee la ventana necesaria, o un .vrt del repositorio con sus teselas
   "ept"       nube de puntos en ese formato; solo se bajan los trozos por los que pasa la pista
   "url"       servicio que devuelve un GeoTIFF para el recuadro {0} a {3}
+  "zip"       lista de ZIP con mallas ASCII (LIDAR de la Toscana)
   "identify"  servicio de ArcGIS que da la altura de un punto (sin "crs")
 """
 import io,json,sys,time
@@ -32,6 +33,21 @@ def en_raster(d,x,y,ventana=True):
     if d.nodata is not None:a[a==d.nodata]=np.nan
     a[np.abs(a)>9000]=np.nan
     return nd.map_coordinates(a,[(y-q.f)/q.e-.5,(x-q.c)/q.a-.5],order=1,mode="nearest")
+
+def mosaico_zip(f,ruta):
+    """GeoTIFF con las mallas ASCII de varios ZIP. Se guardan en comparativas-locales/lidar y se leen sin descomprimir."""
+    import zipfile,rasterio
+    from pathlib import Path
+    from rasterio.merge import merge
+    carpeta=Path("comparativas-locales/lidar");carpeta.mkdir(parents=True,exist_ok=True);mallas=[]
+    for u in f["zip"]:
+        z=carpeta/u.rsplit("/",1)[1]
+        if not z.exists():z.write_bytes(pedir(u))
+        asc=next(n for n in zipfile.ZipFile(z).namelist() if n.lower().endswith(".asc"))
+        mallas.append(rasterio.open(f"/vsizip/{z.resolve().as_posix()}/{asc}"))
+    a,q=merge(mallas,nodata=-9999)
+    for m in mallas:m.close()
+    with rasterio.open(ruta,"w",driver="GTiff",width=a.shape[2],height=a.shape[1],count=1,dtype="float32",crs=f["crs"],transform=q,nodata=-9999,compress="deflate") as o:o.write(a[0].astype("float32"),1)
 
 def en_ept(f,x,y):
     """Mediana de los puntos de suelo a menos de 2 m de cada punto; 6 m si no hay bastantes (árbol o puente encima)."""
@@ -68,6 +84,11 @@ def alturas(f,puntos):
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN","EMPTY_DIR")
     x,y=map(np.array,Transformer.from_crs("EPSG:4326",f["crs"],always_xy=True).transform(*zip(*puntos)))
     if "ept" in f:return en_ept(f,x,y)
+    if "zip" in f:
+        import hashlib
+        ruta="comparativas-locales/lidar/%s.tif"%hashlib.sha1("".join(f["zip"]).encode()).hexdigest()[:12]
+        if not os.path.exists(ruta):mosaico_zip(f,ruta)
+        with rasterio.open(ruta) as d:return en_raster(d,x,y)
     if "cog" in f:
         with rasterio.open(remoto(f["cog"])) as d:return en_raster(d,x,y)
     with rasterio.MemoryFile(pedir(f["url"].format(int(x.min())-20,int(x.max())+20,int(y.min())-20,int(y.max())+20))) as m,m.open() as d:return en_raster(d,x,y)

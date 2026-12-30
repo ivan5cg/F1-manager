@@ -9,7 +9,7 @@ Con --aplicar escribe el resultado en data/visuales/ID.json.
 Las curvas cóncavas, como Hugenholtz, quedan en su pendiente media: el juego usa
 un plano por corte. El modelo de alturas sale de fuentes.json: "url" con el
 recuadro {0} a {3}, "cog" para leer la ventana de un GeoTIFF remoto, o "ept" para hacerlo con
-una nube de puntos en ese formato (Interlagos): "clases" son las que se toman por suelo y "celda"
+una nube de puntos en ese formato (Interlagos), "zip" para mallas ASCII comprimidas (Mugello): "clases" son las que se toman por suelo y "celda"
 el lado en metros. Necesita laspy y lazrs. Los huecos se rellenan con la celda más próxima.
 Sin "alturas" vale "suelo" con "identify", un servicio de ArcGIS que da la cota de muchos puntos por consulta (Spa).
 "peraltes" es para lo que solo vale aquí: "teselas" son las de alturas del GSI japonés, de 5 m (Suzuka),
@@ -21,6 +21,7 @@ from urllib.request import urlopen
 import numpy as np
 from scipy import ndimage as nd
 from scipy.optimize import least_squares
+from alturas import mosaico_zip
 from bordes import leer,raiz
 from alturas import remoto
 
@@ -120,6 +121,7 @@ def medir(id):
     elif not ruta.exists():
         caja=[int(v) for v in (X.min()-5,X.max()+5,Y.min()-5,Y.max()+5)]
         if "cog" in FUENTES[id]:recortar(FUENTES[id]["cog"],caja,ruta)
+        elif "zip" in FUENTES[id]:mosaico_zip(FUENTES[id],ruta)
         elif "bil" in FUENTES[id]:bil(FUENTES[id],caja,ruta)
         elif "teselas" in FUENTES[id]:teselas(FUENTES[id],caja,ruta)
         elif "ept" in FUENTES[id]:rejilla_ept(FUENTES[id],caja,ruta)
