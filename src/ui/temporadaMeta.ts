@@ -78,6 +78,12 @@ export function gpWhere(s: SeasonState, midSession: boolean): string {
   return `${flagHtml(c.bandera)} ${esc(shortGp(c.gp))} · ${esc(team?.nombre ?? s.playerTeam)} · ${state}${midSession ? ` · <span class="yellow">sesión a medias</span>` : ""}`;
 }
 
+/** Por dónde va un campeonato a medida guardado. */
+export function copaWhere(s: SeasonState): string {
+  const cal = calendarOf(s), c = CIRCUITS[cal[Math.min(s.round, cal.length - 1)]];
+  return `${esc(s.copa!.nombre)} · ${s.round >= cal.length ? "terminado" : `carrera ${s.round + 1}/${cal.length} · ${flagHtml(c.bandera)} ${esc(shortGp(c.gp))}`}`;
+}
+
 /** Si el paso de temporada se hace por las escenas 3D (el ajuste «Paddock 3D o salas 2D» y WebGL2). */
 export function fueraDeTemporada3d(): boolean {
   return (loadPrefs().paddock ?? "3d") === "3d" && hayWebGL2();

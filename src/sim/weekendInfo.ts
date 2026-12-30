@@ -32,6 +32,10 @@ export interface WeekendState {
   days: { scenario: Scenario; seed: number }[];
   anomaly: number;
   scoring?: Partial<Record<SessionKind, number[]>>; // puntos de una carrera acortada (si no, los normales)
+  /** Campeonato a medida: puntos de cada carrera, sesiones que no se corren y parrillas que no salen de una clasificación. */
+  puntos?: { RACE: number[]; SPRINT: number[] };
+  omitidas?: SessionKind[];
+  parrillas?: { RACE?: number[]; SPRINT?: number[] };
   longRuns?: Partial<Record<SessionKind, LongRun[]>>; // tandas largas de cada libre
   summaries?: Partial<Record<SessionKind, RaceSummary>>; // resumen de las carreras ya corridas (para volver a verlas)
   pu?: Record<number, PuState>; // modo «crear equipo»: unidades de potencia de cada piloto
@@ -105,7 +109,8 @@ export const TEST_SESSIONS: SessionKind[] = ["TEST"];
 export const DAY_NAMES = ["Viernes", "Sábado", "Domingo"];
 
 export function sessionsOf(st: WeekendState): SessionKind[] {
-  return st.preseason ? TEST_SESSIONS : st.sprint ? SPRINT_SESSIONS : NORMAL_SESSIONS;
+  const todas = st.preseason ? TEST_SESSIONS : st.sprint ? SPRINT_SESSIONS : NORMAL_SESSIONS;
+  return st.omitidas ? todas.filter((k) => !st.omitidas!.includes(k)) : todas;
 }
 export function nextKindOf(st: WeekendState): SessionKind | null {
   return sessionsOf(st)[st.next] ?? null;
@@ -385,7 +390,8 @@ export class WeekendInfo {
 
   /** Parrilla de una carrera: resultado de su clasificación aplicando sanciones según Art. B2.3.4b / B2.5.4b. */
   grid(kind: SessionKind): number[] {
-    const q = kind === "SPRINT" ? this.st.results.SQ : this.st.results.Q;
+    const fija = kind === "RACE" || kind === "SPRINT" ? this.st.parrillas?.[kind] : undefined;
+    const q: Pick<ResultRow, "id" | "classified">[] | undefined = fija ? fija.map((id) => ({ id })) : kind === "SPRINT" ? this.st.results.SQ : this.st.results.Q;
     const rawIds = q ? q.map((r) => r.id) : this.entrants().map((e) => e.id);
     const unclassRows = q ? q.filter((r) => r.classified === false) : [];
     const ids = q ? q.filter((r) => r.classified !== false).map((r) => r.id) : rawIds;

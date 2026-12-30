@@ -2,7 +2,7 @@ import { calendarOf } from "../data";
 import { esc, haptic, HAPTIC } from "../common";
 import type { SeasonState } from "../../sim/season";
 import { yearOf } from "../temporadaMeta";
-import { getActiveSlot, exportDue, loadPrefs, savePrefs, type PausePrefs } from "../store";
+import { getActiveSlot, numeroDe, exportDue, loadPrefs, savePrefs, type PausePrefs } from "../store";
 import { EXPERTA } from "../experta";
 import { Nav, SalaHandle, SalaOpciones, abrirSalaHoja, exportarPartida } from "./comun";
 import { usaReconstruidos } from "../map3d/reconstruidos";
@@ -35,17 +35,17 @@ export function abrir(nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHa
         <div class="panel"><div class="hd"><span class="t">Salida del paddock</span></div><div class="bd">
           <div class="menulist">
             ${done ? `<button class="red" id="s-nextyear"><b>Empezar la temporada ${yearOf(s) + 1}</b><span>Gala, renovaciones, mercado de fichajes y desarrollo de invierno</span></button>` : ""}
-            ${inWeekend && !s.gp ? `<button id="s-season"><b>Volver a la temporada</b><span>Salir del circuito a la pantalla de temporada ${yearOf(s)}</span></button>` : ""}
-            <button id="s-home"><b>Ir al inicio</b><span>Cambiar de partida, empezar una nueva, gran premio suelto o escenarios</span></button>
+            ${inWeekend && s.copa ? `<button id="s-season"><b>Volver al campeonato</b><span>Clasificación, carreras que quedan y reglas</span></button>` : inWeekend && !s.gp ? `<button id="s-season"><b>Volver a la temporada</b><span>Salir del circuito a la pantalla de temporada ${yearOf(s)}</span></button>` : ""}
+            <button id="s-home"><b>Ir al inicio</b><span>Cambiar de partida, empezar una nueva, campeonato a medida, gran premio suelto o escenarios</span></button>
           </div>
         </div></div>
       </div>
-      ${!s.gp ? `<div class="sala-sec" data-sec="guardar">
+      ${!s.gp || s.copa ? `<div class="sala-sec" data-sec="guardar">
         <div class="panel"><div class="hd"><span class="t">Guardar y exportar</span>${due ? `<span class="small yellow">Recomendado</span>` : ""}</div><div class="bd">
           <div class="small ${due ? "yellow" : "dim"}" style="margin-bottom:8px">${due
             ? `Llevas ${s.rounds.length} carreras sin copia de seguridad. Como el juego no está instalado, el navegador podría borrar la partida: expórtala a un archivo.`
             : lastExp ? `La partida se guarda sola en este navegador. Última copia exportada: ${esc(lastExp)}.` : "La partida se guarda sola en este navegador. Expórtala a un archivo si quieres copia de seguridad o llevarla a otro dispositivo."}</div>
-          <button id="s-export" style="width:100%">Exportar partida ${slot} a un archivo</button>
+          <button id="s-export" style="width:100%">Exportar ${s.copa ? "el campeonato" : `partida ${numeroDe(slot)}`} a un archivo</button>
         </div></div>
       </div>` : ""}
       <div class="sala-sec" data-sec="ajustes">

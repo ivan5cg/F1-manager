@@ -65,11 +65,11 @@ export function montaPodio3d(rows: ResultRow[], titulo: string, playerTeam: stri
 
 // ------------------------------------------------------------------ mundial
 /** Panel del mundial tras la carrera: los puntos suben desde los de antes y cada uno lleva lo que ha ganado o perdido de puesto. */
-export function standingsHtml(gp: string, before: Standing[], after: Standing[], playerTeam: string, foot: string): string {
+export function standingsHtml(gp: string, before: Standing[], after: Standing[], playerTeam: string, foot: string, titulo = "Mundial"): string {
   const prevPos = new Map(before.map((x, i) => [x.id, i]));
   const prevPts = new Map(before.map((x) => [x.id, x.points]));
   const shown = after.map((x, i) => ({ x, i })).filter(({ x, i }) => i < 5 || (x.id < 1000 && DRIVERS[x.id].team.id === playerTeam));
-  return `<div class="panel"><div class="hd"><span class="t">Mundial tras ${esc(gp)}</span></div><div class="bd standings">${shown.map(({ x, i }, k) => {
+  return `<div class="panel"><div class="hd"><span class="t">${esc(titulo)} tras ${esc(gp)}</span></div><div class="bd standings">${shown.map(({ x, i }, k) => {
     const d = person(x.id);
     const from = prevPts.get(x.id) ?? 0;
     const was = prevPos.get(x.id) ?? i;

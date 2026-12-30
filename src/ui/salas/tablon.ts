@@ -72,7 +72,7 @@ function drawChampChart(cv: HTMLCanvasElement, s: SeasonState, cal: string[]) {
 export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaHandle {
   let perfCache: ReturnType<typeof perfSeries> | undefined;
   const render = () => {
-    if (s.gp) {
+    if (s.gp && !s.copa) {
       const st = s.weekend;
       const entries = st ? (Object.keys(st.results) as SessionKind[]).filter((k) => st.results[k]?.length) : [];
       return `
@@ -84,7 +84,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
           </div></div>
         </div>
         <div class="sala-sec" data-sec="tablon">
-          <div class="panel"><div class="hd"><span class="t">Tablón</span></div><div class="bd small dim">El calendario, los mundiales de pilotos y constructores y el historial son del modo temporada.</div></div>
+          <div class="panel"><div class="hd"><span class="t">Tablón</span></div><div class="bd small dim">El calendario, los mundiales de pilotos y constructores y el historial son de la temporada y del campeonato a medida.</div></div>
         </div>`;
     }
 
@@ -92,18 +92,18 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     const ds = driverStandings(s, DRIVERS.length);
     const ts = teamStandings(s, TEAMS);
     const prevPos = new Map(driverStandings({ ...s, rounds: s.rounds.slice(0, -1) }, DRIVERS.length).map((x, i) => [x.id, i]));
-    perfCache = perfSeries(s);
+    perfCache = s.copa ? undefined : perfSeries(s);
 
     return `
       <div class="sala-sec" data-sec="tablon">
-        <div class="panel"><div class="hd"><span class="t">Calendario ${yearOf(s)}</span><span class="small dim">${s.rounds.length}/${cal.length}</span></div><div class="bd" style="padding:0">
+        <div class="panel"><div class="hd"><span class="t">${s.copa ? esc(s.copa.nombre) : `Calendario ${yearOf(s)}`}</span><span class="small dim">${s.rounds.length}/${cal.length}</span></div><div class="bd" style="padding:0">
           <div class="calstrip" id="calstrip">${cal.map((id, i) => {
             const c = circuitOf(s, id);
             const r = s.rounds.find((x) => x.round === i + 1);
             const win = r?.race?.find(isClassified);
             const best = r?.race ? r.race.map((row, k) => ({ row, k })).filter(({ row }) => DRIVERS[row.id].team.id === s.playerTeam && isClassified(row)).map(({ k }) => k + 1) : [];
             const b = best[0];
-            const badge = !r ? "" : b ? `<span class="cbadge ${b <= 3 ? "pod" : b <= 10 ? "pts" : ""}">P${b}</span>` : `<span class="cbadge out">—</span>`;
+            const badge = !r ? "" : b ? `<span class="cbadge ${b <= 3 ? "pod" : b <= (r?.raceTable?.length ?? 10) ? "pts" : ""}">P${b}</span>` : `<span class="cbadge out">—</span>`;
             const cls = r ? " done" : i === s.round ? " next" : "";
             return `<div class="calcard${cls}"${r ? ` data-round="${i + 1}"` : ""}>
               <div class="cc-top"><span class="cc-n">${i + 1}</span>${flagHtml(c.bandera)}${c.formato === "sprint" ? '<span class="cc-spr">Sprint</span>' : ""}</div>
@@ -116,8 +116,8 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
         </div></div>
       </div>
       <div class="sala-sec" data-sec="pantalla_crono">
-        ${perfPanel(s, perfCache)}
-        <div class="panel"><div class="hd"><span class="t">Mundial de pilotos</span></div><div class="bd" style="padding:0">
+        ${perfCache ? perfPanel(s, perfCache) : ""}
+        <div class="panel"><div class="hd"><span class="t">${s.copa ? "Pilotos" : "Mundial de pilotos"}</span></div><div class="bd" style="padding:0">
           ${s.rounds.length ? `<canvas class="champchart" id="champchart"></canvas><div class="small dim" style="padding:0 10px 6px">Puntos acumulados ronda a ronda: los cinco primeros y tus pilotos (línea gruesa).</div>` : ""}
           <table class="tv">${ds.map((x, i) => {
             const d = person(x.id);
@@ -126,7 +126,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
             return `<tr class="${d.team.id === s.playerTeam ? "me" : ""}"><td class="mono"><span class="pos">${i + 1}</span></td><td class="hcell">${helmetSvg(d.team.color, d.d.numero, d.d.abrev, 24, d.d.nombre)}${esc(d.d.nombre)}${mv ? ` <span class="${mv > 0 ? "green" : "redt"} small">${mv > 0 ? "▲" : "▼"}${Math.abs(mv)}</span>` : ""}</td><td class="dim small">${esc(d.team.nombre)}</td><td class="mono" style="text-align:right"><b>${x.points}</b></td></tr>`;
           }).join("")}</table>
         </div></div>
-        <div class="panel"><div class="hd"><span class="t">Mundial de constructores</span></div><div class="bd cbars">
+        <div class="panel"><div class="hd"><span class="t">${s.copa ? "Constructores" : "Mundial de constructores"}</span></div><div class="bd cbars">
           ${ts.map((x, i) => `<div class="cbar${x.team.id === s.playerTeam ? " me" : ""}"><span class="pos">${i + 1}</span><span class="cn">${x.team.id === s.playerTeam && s.equipo ? teamCrest(s.equipo, 13) + " " : ""}${esc(x.team.nombre)}</span><span class="cb"><i style="--w:${ts[0].points ? Math.max(1.5, (100 * x.points) / ts[0].points) : 1.5}%;background:${x.team.color};animation-delay:${i * 45}ms"></i></span><b class="mono">${x.points}</b></div>`).join("")}
         </div></div>
       </div>
@@ -134,7 +134,7 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
   };
 
   const wire = (root: HTMLElement) => {
-    if (s.gp) {
+    if (s.gp && !s.copa) {
       const st = s.weekend;
       if (!st) return;
       root.querySelectorAll<HTMLElement>("[data-gpres]").forEach((b) => (b.onclick = () => {
@@ -161,6 +161,6 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     seccion: opts.seccion,
     onChange: opts.onChange,
     onClose: opts.onClose,
-    subtitulo: s.gp ? "Tiempos del gran premio" : "Calendario, mundiales y rendimiento",
+    subtitulo: s.copa ? "Calendario y clasificación del campeonato" : s.gp ? "Tiempos del gran premio" : "Calendario, mundiales y rendimiento",
   });
 }

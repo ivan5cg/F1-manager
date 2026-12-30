@@ -25,12 +25,13 @@ window.addEventListener("vite:preloadError", (ev) => {
 });
 import { TEAMS, CIRCUITS, ROUNDS, DRIVERS, getTrack, useSeason, CALENDARS, circuitOf, calendarOf, gridOf, iniciarDesarrollo } from "./data";
 import { yearOf, ajustaCalendario2027, necesitaReunion } from "./temporadaMeta";
-import { GP_SLOT, loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, slotList, loadPrefs, getActiveSlot, aplicaTema } from "./store";
+import { loadSeason, saveSeason, saveRoundPhotos, loadSession, clearSession, isParked, setActiveSlot, deleteSlot, initStore, roomyStorage, askPersist, partidasGuardadas, anotaPalmares, loadPrefs, getActiveSlot, aplicaTema } from "./store";
 import type { SessionSnapshot } from "../sim/snapshot";
 import { startScreen, seasonScreen, weekendScreen, resultsScreen, teamPickerScreen, Nav } from "./hubs";
 import { settlePkg } from "./tunel";
 import { claimTab } from "./pestanas";
 import type { GpPick } from "./grandPrix";
+import type { CopaPick } from "./copa";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
 import { newPreseasonWeekend, sessionsOf } from "../sim/weekendInfo";
 import type { Weekend } from "../sim/weekend";
@@ -109,10 +110,16 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
       Tus pilotos han completado <b>${myLaps} vueltas</b> en la jornada de ${yearOf(s) >= 2027 ? "febrero en Baréin" : "marzo en Montmeló"}.${fiabBonus > 0 ? ` El rodaje ha permitido pulir detalles de fiabilidad: <b class="green">−${(fiabBonus * 100).toFixed(1).replace(".", ",")} % averías</b> para toda la temporada ${yearOf(s)}.` : ""}
     </div></div>` + (garMod ? garMod.longRunsPanel(sess.longRuns.map((r) => ({ kind, r })), s.playerTeam) : "");
   } else if (kind === "RACE" && s.gp) {
-    // gran premio suelto: sin mundial ni cambios de pilotos
+    // gran premio suelto y campeonato a medida: sin cambios de pilotos ni nada de la gestión
     s.rounds.push({ round: st.round, circuitId: st.circuitId, q: st.results.Q, sprint: st.results.SPRINT, race: st.results.RACE, raceTable: st.scoring?.RACE, sprintTable: st.scoring?.SPRINT, summary: st.summaries?.RACE, sprintSummary: st.summaries?.SPRINT });
     s.round++;
     s.weekend = null;
+    if (s.copa) {
+      const cm = await import("./copa");
+      s.gridPens = sess.gridPenaltiesNext().map((g) => ({ nombre: sess.carById(g.carId).d.nombre, places: g.places, why: g.why }));
+      extra = cm.trasCarreraHtml(s, gp, podiumMod.standingsHtml);
+      if (s.round >= calendarOf(s).length) anotaPalmares(cm.fichaPalmares(s));
+    }
   } else if (kind === "RACE") {
     if (st.pu) s.pu = st.pu;
     s.rounds.push({ round: st.round, circuitId: st.circuitId, q: st.results.Q, sprint: st.results.SPRINT, race: st.results.RACE, raceTable: st.scoring?.RACE, sprintTable: st.scoring?.SPRINT, summary: st.summaries?.RACE, sprintSummary: st.summaries?.SPRINT });
@@ -175,7 +182,7 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
   }
   if (sum) extra = summaryMod!.raceSummaryHtml(sum) + extra;
   // la portada del periódico del lunes
-  if (sum && prensaMod) extra = prensaMod.portadaHtml(prensaMod.headlines(sum, sess.results(), gp, s.playerTeam, sess.pointsTable() ?? undefined), "Edición del lunes") + extra;
+  if (sum && prensaMod) extra = prensaMod.portadaHtml(prensaMod.headlines(sum, sess.results(), gp, s.playerTeam, st.scoring?.RACE), "Edición del lunes") + extra;
   saveSeason(s);
   const rows = sess.results();
   // carrera o sprint: podio con confeti y la tarjeta para compartir
@@ -223,23 +230,24 @@ function enter() {
   }
 }
 
-/** Gran premio nuevo: sustituye al que hubiera guardado (las partidas no se tocan). */
-function startGp(p: GpPick) {
-  void import("./grandPrix").then((m) => {
-    deleteSlot(GP_SLOT);
-    setActiveSlot(GP_SLOT);
-    season = m.gpSeason(p);
-    useSeason(season);
-    saveSeason(season);
-    nav.season();
-  });
+/** Gran premio o campeonato a medida nuevo en su partida: lo que hubiera en ella se borra. */
+function empezarSuelto(slot: number, s: SeasonState) {
+  if (!partidasGuardadas().length) askPersist();
+  deleteSlot(slot);
+  setActiveSlot(slot);
+  season = s;
+  useSeason(s);
+  saveSeason(s);
+  nav.season();
 }
+const startGp = (slot: number) => (p: GpPick) => void import("./grandPrix").then((m) => empezarSuelto(slot, m.gpSeason(p)));
+const startCopa = (slot: number) => (p: CopaPick) => void import("./copa").then((m) => empezarSuelto(slot, m.copaSeason(p)));
 
 /** Temporada nueva en una partida: lo que hubiera en ella se borra. */
 function newSeason(slot: number, s: SeasonState) {
   iniciarDesarrollo(s); // el dinero sale de la pista (economia.ts) y paga una mejora por periodo de túnel
   // la primera partida: se pide al navegador que no borre los datos por su cuenta
-  if (!slotList().some((x) => x.season)) askPersist();
+  if (!partidasGuardadas().length) askPersist();
   deleteSlot(slot);
   setActiveSlot(slot);
   season = s;
@@ -273,13 +281,21 @@ const nav: Nav = {
   season() {
     cancelarPrecargaSesion();
     const s = season;
+    if (s?.copa) {
+      void import("./copa").then((m) => {
+        if (season !== s) return;
+        const slot = getActiveSlot(), pick = m.copaPickOf(s);
+        m.copaScreen(nav, s, () => startCopa(slot)(pick), () => m.copaSetupScreen(nav, startCopa(slot), pick));
+      });
+      return;
+    }
     if (s?.gp) {
       void import("./grandPrix").then((m) => {
         if (season !== s) return;
         // gran premio suelto: el fin de semana, o el resultado si ya se corrió
         if (s.rounds.length) {
-          const pick = m.gpPickOf(s);
-          m.gpDoneScreen(nav, s, () => startGp(pick), () => m.gpSetupScreen(nav, startGp, pick));
+          const pick = m.gpPickOf(s), slot = getActiveSlot();
+          m.gpDoneScreen(nav, s, () => startGp(slot)(pick), () => m.gpSetupScreen(nav, startGp(slot), pick));
           return;
         }
         if (!s.weekend) {
@@ -295,8 +311,8 @@ const nav: Nav = {
     if (s) seasonScreen(nav, s); else nav.home();
     window.scrollTo(0, 0);
   },
-  gp() { void import("./grandPrix").then((m) => m.gpSetupScreen(nav, startGp)); },
-  openGp() { nav.open(GP_SLOT); },
+  gp(slot: number) { void import("./grandPrix").then((m) => m.gpSetupScreen(nav, startGp(slot))); },
+  copa(slot: number) { void import("./copa").then((m) => m.copaSetupScreen(nav, startCopa(slot))); },
   nextSeason(next: SeasonState) { newSeason(getActiveSlot(), next); },
   preseason(sim = false) {
     const s = season!;

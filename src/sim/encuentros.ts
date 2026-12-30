@@ -10,6 +10,7 @@ import { Rng, clamp } from "./rng";
 import { teamStandings, type SeasonState } from "./season";
 import type { ResultRow, TeamDef } from "./session";
 import type { WeekendState } from "./weekend";
+import { sessionsOf } from "./weekendInfo";
 import { applyPress, carRank, expectedPos, moralOf, rivalryOf } from "./morale";
 import { caracterOf, hash, type Caracter } from "./caracter";
 import { carLevel, llegadas, type DevArea } from "./development";
@@ -342,13 +343,10 @@ export function asegurarEstadoPaddock(s: SeasonState): PaddockState {
 export function momentoDe(st: WeekendState | null, paddock?: PaddockState): MomentoPaddock {
   if (!st) return "jueves";
   if (st.results.RACE) return "despues_carrera";
-  if (st.next === 0) {
+  if (st.next === 0 && !st.omitidas?.includes("FP1")) {
     return paddock?.prensaJuevesHecha || paddock?.ruedaCerrada ? "antes_libres" : "jueves";
   }
-  const seq = st.sprint
-    ? (["FP1", "SQ", "SPRINT", "Q", "RACE"] as const)
-    : (["FP1", "FP2", "FP3", "Q", "RACE"] as const);
-  const next = seq[st.next];
+  const next = sessionsOf(st)[st.next];
   if (!next) return "despues_carrera";
   if (next === "FP2" || next === "FP3") return "despues_libres";
   if (next === "SQ" || next === "Q") return "antes_clasi";

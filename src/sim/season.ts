@@ -96,6 +96,8 @@ export interface SeasonState {
   atrOrder?: string[];
   /** Modo gran premio: un solo fin de semana (calendario de un circuito), con el tiempo que se eligió. */
   gp?: { tiempo: GpWeather };
+  /** Campeonato a medida: sus reglas (ver copa.ts). Lleva también `gp`, que apaga desarrollo, dinero y fichajes. */
+  copa?: import("./copa").ReglasCopa;
   /** Test de pretemporada de 8 horas en Barcelona (marzo), antes de la Ronda 1 de cada temporada. */
   /** Librea retocada en la presentación del coche (equipos reales; en «crear equipo» va en equipo.librea). Solo se
    *  usa para dibujar el coche: no cambia nada de la simulación. */
@@ -151,19 +153,37 @@ export function pointsFor(rows: ResultRow[] | undefined, table: number[]): Map<n
 
 export interface Standing { id: number; points: number; wins: number; best: number }
 
+/** Campeonato a medida: puntos sueltos de una ronda (pole y vuelta rápida de la carrera), por asiento. */
+export function puntosExtra(s: Pick<SeasonState, "copa">, r: RoundResult): { id: number; por: "pole" | "vuelta rápida" }[] {
+  const out: { id: number; por: "pole" | "vuelta rápida" }[] = [];
+  if (s.copa?.pole && r.q?.length) out.push({ id: r.q[0].id, por: "pole" });
+  if (s.copa?.vueltaRapida) {
+    let vr: ResultRow | undefined;
+    for (const row of r.race ?? []) if (isClassified(row) && row.best > 0 && Number.isFinite(row.best) && (!vr || row.best < vr.best)) vr = row;
+    if (vr) out.push({ id: vr.id, por: "vuelta rápida" });
+  }
+  return out;
+}
+
 export function driverStandings(s: SeasonState, nDrivers: number): Standing[] {
   const by = new Map<number, Standing>();
   for (let id = 0; id < nDrivers; id++) by.set(id, { id, points: 0, wins: 0, best: 99 });
   const at = (round: number, seat: number) => { const k = personId(s, round, seat); let x = by.get(k); if (!x) by.set(k, (x = { id: k, points: 0, wins: 0, best: 99 })); return x; };
+  const descarta = !!s.copa?.descarte && s.rounds.length >= 3;
+  const peor = new Map<number, number>();
   s.rounds.forEach((r, ri) => {
+    const antes = descarta ? new Map([...by].map(([k, x]) => [k, x.points])) : undefined;
     for (const [id, p] of pointsFor(r.race, r.raceTable ?? RACE_POINTS)) at(ri, id).points += p;
     for (const [id, p] of pointsFor(r.sprint, r.sprintTable ?? SPRINT_POINTS)) at(ri, id).points += p;
+    for (const x of puntosExtra(s, r)) at(ri, x.id).points++;
+    if (antes) for (const [k, x] of by) peor.set(k, Math.min(peor.get(k) ?? Infinity, x.points - (antes.get(k) ?? 0)));
     r.race?.forEach((row, i) => {
       const x = at(ri, row.id);
       if (i === 0 && isClassified(row)) x.wins++;
       if (isClassified(row)) x.best = Math.min(x.best, i + 1);
     });
   });
+  for (const [k, p] of peor) by.get(k)!.points -= p;
   return [...by.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best);
 }
 
@@ -173,6 +193,7 @@ function seatPoints(s: SeasonState): Map<number, number> {
   for (const r of s.rounds) {
     for (const [id, p] of pointsFor(r.race, r.raceTable ?? RACE_POINTS)) m.set(id, (m.get(id) ?? 0) + p);
     for (const [id, p] of pointsFor(r.sprint, r.sprintTable ?? SPRINT_POINTS)) m.set(id, (m.get(id) ?? 0) + p);
+    for (const x of puntosExtra(s, r)) m.set(x.id, (m.get(x.id) ?? 0) + 1);
   }
   return m;
 }

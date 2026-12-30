@@ -11,6 +11,7 @@ import { saveSeason, loadSeason, exportSlot, markExported } from "../store";
 import { saveFile, helmetSvg, reducedMotion } from "../visual";
 import { syncMood } from "../vestuario";
 import { hitosHtml } from "../ritual";
+import { prepararFindeCopa } from "../../sim/copa";
 import { aplicarSetupTecnicoPaddock } from "../../sim/encuentros";
 
 export interface Nav {
@@ -34,9 +35,9 @@ export interface Nav {
   /** Modo escenario: momentos reales de 2010 en adelante (no toca las partidas). */
   scenarios(): void;
   /** Modo gran premio: elegir equipo, circuito y tiempo para un fin de semana suelto. */
-  gp(): void;
-  /** Sigue el gran premio guardado. */
-  openGp(): void;
+  gp(slot: number): void;
+  /** Campeonato a medida: elegir carreras, equipo y reglas. */
+  copa(slot: number): void;
 }
 
 export type SalaId = "garaje" | "oficina" | "hospitality" | "prensa" | "tablon" | "direccion" | "salida";
@@ -134,7 +135,8 @@ export function crearFinDeSemana(s: SeasonState): boolean {
   // paquete aerodinámico nuevo: el programa de libres para probarlo (el último elegido, o equilibrado)
   if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";
   aplicarSetupTecnicoPaddock(s, s.weekend);
-  syncMood(s);
+  if (s.copa) prepararFindeCopa(s, s.weekend, TEAMS, cal.length);
+  else syncMood(s);
   // sanciones sin cumplir de la carrera anterior: puestos en esta parrilla (por nombre: el asiento puede cambiar)
   if (s.gridPens?.length) {
     const gp: Record<number, { places: number; why: string }> = {};

@@ -152,7 +152,7 @@ export function hechosDeSesion(sess: Session, playerTeam: string): Hecho[] {
 
   if (k === "RACE" || k === "SPRINT") {
     const sprint = k === "SPRINT";
-    const pts = sprint ? 8 : 10;
+    const pts = sess.puestosConPuntos();
     const w = res[0];
     if (w && !isMine(w.id)) add({ tipo: "ganador_rival", piloto: nom(w.id), equipo: car(w.id)!.team.nombre, mio: false, peso: 0.5, texto: `${nom(w.id)} (${car(w.id)!.team.nombre}) gana ${SES[k]}.` });
     for (const c of mine) {
