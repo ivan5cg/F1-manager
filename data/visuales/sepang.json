@@ -243,14 +243,11 @@
     9
   ],
   "bridges": [
-    {
-      "s": 4718,
-      "brand": 0
-    },
-    {
-      "s": 1356,
-      "brand": 1
-    }
+    {"s": 1283, "brand": 1, "right": 17, "left": 9, "cantilever": -1},
+    {"s": 1728, "brand": 2, "right": 14, "left": 9, "cantilever": -1},
+    {"s": 2993, "brand": 3, "right": 24.4, "left": 16.5},
+    {"s": 4390, "brand": 4, "right": 14, "left": 17.8},
+    {"s": 4756, "brand": 0, "right": 23, "left": 15}
   ],
   "forestCorridors": [
     [
@@ -269,5 +266,24 @@
   ],
   "pitRampIn": 60,
   "pitRampOut": 65,
-  "grandstands": [{"s0": -220, "s1": 210, "side": -1, "depth": 26, "height": 16.5, "colorIdx": 1, "main": true}]
+  "straightStands": [
+    {"s": 5361, "side": -1, "offset": 10, "length": 194, "depth": 20, "angle": 0},
+    {"s": 26, "side": -1, "offset": 10, "length": 194, "depth": 20, "angle": 0},
+    {"s": 223, "side": -1, "offset": 10, "length": 194, "depth": 20, "angle": 0},
+    {"s": 4559, "side": -1, "offset": 10, "length": 199, "depth": 20, "angle": 0},
+    {"s": 4762, "side": -1, "offset": 10, "length": 199, "depth": 20, "angle": 0},
+    {"s": 4964, "side": -1, "offset": 10, "length": 199, "depth": 20, "angle": 0},
+    {"s": 808, "side": -1, "offset": 120.9, "length": 48, "depth": 28, "angle": 19},
+    {"s": 679, "side": -1, "offset": 48.0, "length": 49, "depth": 28, "angle": 21},
+    {"s": 652, "side": -1, "offset": 62.3, "length": 48, "depth": 28, "angle": 41},
+    {"s": 626, "side": -1, "offset": 82.2, "length": 49, "depth": 28, "angle": 63},
+    {"s": 2516, "side": -1, "offset": 17.3, "length": 157, "depth": 28, "angle": 6},
+    {"s": 3333, "side": -1, "offset": 78.1, "length": 58, "depth": 17, "angle": 0},
+    {"s": 3373, "side": -1, "offset": 79.6, "length": 57, "depth": 17, "angle": -3},
+    {"s": 3411, "side": -1, "offset": 80.9, "length": 58, "depth": 17, "angle": -1},
+    {"s": 3451, "side": -1, "offset": 80.6, "length": 58, "depth": 17, "angle": 2},
+    {"s": 3490, "side": -1, "offset": 79.0, "length": 57, "depth": 17, "angle": 3},
+    {"s": 3536, "side": -1, "offset": 87.7, "length": 58, "depth": 17, "angle": -39}
+  ],
+  "ignoreOsmGradas": true
 }
