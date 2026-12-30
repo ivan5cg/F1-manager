@@ -291,7 +291,7 @@
     {
       "s0": -180,
       "s1": 160,
-      "side": 1,
+      "side": -1,
       "depth": 20,
       "height": 14,
       "colorIdx": 1,
