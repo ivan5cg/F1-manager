@@ -26,7 +26,7 @@ export function ruedaDeHoy(s: SeasonState): RuedaPrensa {
 }
 
 /** Abre la rueda de prensa. `onHecho` sigue al fin de semana (el paddock, ya en «antes de los libres»). */
-export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { prueba?: boolean; modo?: "2d" } = {}) {
+export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { prueba?: boolean; modo?: "2d"; alTerminar?: (alPaddock: HTMLElement) => void } = {}) {
   const guardar = () => { if (!opts.prueba) saveSeason(s); };
   const st = s.weekend!;
   const pdk = asegurarEstadoPaddock(s);
@@ -165,6 +165,7 @@ export function abrirRuedaPrensa(s: SeasonState, onHecho: () => void, opts: { pr
       </div>
       <button type="button" class="red reu-seguir" id="rp-fin">Al paddock ▶</button>
     </div>`;
+    opts.alTerminar?.(dlg.querySelector<HTMLButtonElement>("#rp-fin")!);
     dlg.querySelector<HTMLButtonElement>("#rp-fin")!.onclick = () => { if (!vivo) return; cerrar(); onHecho(); };
   };
 

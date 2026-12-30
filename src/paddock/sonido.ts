@@ -20,9 +20,13 @@ export interface OpcionesSonidoPaddock {
   contexto: ContextoSonidoPaddock;
   prefs?: SoundPrefs;
   onAnuncio?: (texto: string) => void;
+  /** No anunciar nada ni hacer sonar motores hasta `empezar` (el paddock se está montando detrás del menú). */
+  enEspera?: boolean;
 }
 
 export interface ControlSonidoPaddock {
+  /** Pone en marcha los avisos y los motores lejanos (ver `enEspera`). */
+  empezar(): void;
   desbloquear(): void;
   actualizarContexto(parcial: Partial<ContextoSonidoPaddock>): void;
   fijarEnInterior(dentro: boolean): void;
@@ -359,24 +363,21 @@ export function crearSonidoPaddock(opts: OpcionesSonidoPaddock): ControlSonidoPa
   };
 
   // Temporizadores periódicos para motores lejanos y avisos de megafonía
-  const timerMotores = typeof window !== "undefined"
-    ? window.setInterval(() => {
-        if (!vivo) return;
-        if (Math.random() < 0.65) reproducirMotorLejano();
-      }, 9500)
-    : 0;
-
-  const timerPrimerAnuncio = typeof window !== "undefined"
-    ? window.setTimeout(() => {
-        if (vivo && !document.hidden) anunciarAhora();
-      }, 3200)
-    : 0;
-
-  const timerAnuncios = typeof window !== "undefined"
-    ? window.setInterval(() => {
-        if (vivo && !document.hidden) anunciarAhora();
-      }, 48000)
-    : 0;
+  let timerMotores = 0, timerPrimerAnuncio = 0, timerAnuncios = 0;
+  const empezar = () => {
+    if (!vivo || timerMotores || typeof window === "undefined") return;
+    timerMotores = window.setInterval(() => {
+      if (!vivo) return;
+      if (Math.random() < 0.65) reproducirMotorLejano();
+    }, 9500);
+    timerPrimerAnuncio = window.setTimeout(() => {
+      if (vivo && !document.hidden) anunciarAhora();
+    }, 3200);
+    timerAnuncios = window.setInterval(() => {
+      if (vivo && !document.hidden) anunciarAhora();
+    }, 48000);
+  };
+  if (!opts.enEspera) empezar();
 
   const onVis = () => {
     if (!ac) return;
@@ -393,6 +394,7 @@ export function crearSonidoPaddock(opts: OpcionesSonidoPaddock): ControlSonidoPa
   }
 
   return {
+    empezar,
     desbloquear() {
       if (!vivo || !AC || silenciado || !prefs.sonido) return;
       try {

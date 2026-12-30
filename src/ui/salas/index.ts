@@ -12,6 +12,7 @@ export {
   type SalaOpciones,
   type SalaHandle,
   USO_A_SALA,
+  crearFinDeSemana,
   empezarFinDeSemana,
   fijarGuardaSesion,
   lanzarConGuarda,
