@@ -19,8 +19,8 @@ input{flex:1;accent-color:#79ebce;min-width:110px}output{font-variant-numeric:ta
 <script type="module">
 import { Vista3DEditor } from "./src/ui/editor/vista3d";
 import { getTrackVisual } from "./src/ui/trackVisuals";
-import { monza } from "./src/ui/editor/monza";
-import { proyeccion } from "./src/ui/editor/proyeccion";
+import { monza } from "./src/ui/map3d/monza";
+import { proyeccion } from "./src/ui/map3d/proyeccion";
 const $=s=>document.querySelector(s), lista=$("select"), barra=$("input"), botones=document.querySelectorAll("header button");
 if(new URLSearchParams(location.search).get("tramos")!=="monza")history.replaceState(null,"","?tramos=monza"+location.hash);
 const vista=new Vista3DEditor({canvas:$("canvas"),box:$("main"),labels:$("#etiquetas"),onPickTrack:()=>{}});

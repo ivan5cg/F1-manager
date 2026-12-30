@@ -9,7 +9,7 @@ import {spawn} from "node:child_process";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData,sampleTrack} from "../../src/ui/map3d/trazado";
 import {proyeccion} from "../../src/ui/map3d/proyeccion";
-import {leer} from "./registro";
+import {leer,PYTHON} from "./registro";
 const [id,...op]=process.argv.slice(2),ruta=`data/circuitos/${id}.json`,mundial=op.includes("--mundial");
 const MUNDIAL={nombre:"GEDTM30 v1.2 de OpenLandMap, 30 m (CC BY 4.0)",crs:"EPSG:4326",cog:"https://s3.opengeohub.org/global/dtm/v1.2/gedtm_rf_m_30m_s_20060101_20151231_go_epsg.4326.3855_v1.2.tif"};
 const f=leer("scripts/reconstruccion/fuentes.json")[id],fuente=mundial?MUNDIAL:f?.suelo??f?.alturas;
@@ -19,7 +19,7 @@ const t:any=buildTrackData(buildTrack(leer(ruta)),id,null),lado=256*2**18,g=proy
 const puntos=Array.from({length:N},(_,i)=>{const q=sampleTrack(t,i*t.L/N,{}),[x,y]=g.pixel([q.x,-q.z]);return {y:q.y,lon:x/lado*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/lado)))*180/Math.PI}});
 /** Las lee alturas.py, que sabe abrir ráster remotos, nubes de puntos y servicios de ArcGIS. */
 const alturas=(puntos:{lon:number;lat:number}[]):Promise<(number|null)[]>=>new Promise((bien,mal)=>{
-  const p=spawn("python3",["-B","scripts/reconstruccion/alturas.py"]);let sale="",error="";
+  const p=spawn(PYTHON,["-X","utf8","-B","scripts/reconstruccion/alturas.py"]);let sale="",error="";
   p.stdout.on("data",d=>sale+=d);p.stderr.on("data",d=>error+=d);p.on("error",mal);p.on("close",c=>c?mal(Error(error.slice(-600))):bien(JSON.parse(sale)));
   p.stdin.end(JSON.stringify({fuente,puntos:puntos.map(q=>[q.lon,q.lat])}));
 });

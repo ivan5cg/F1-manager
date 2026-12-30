@@ -9,9 +9,11 @@ lanza tipos npm run -s check
 lanza tests-rapidos npm run -s test:rapido
 lanza herramientas node --import tsx --test tests/produccion.test.mjs tests/entorno-circuitos.test.mjs tests/reconstruccion.test.ts tests/geometria-visual.test.ts
 # Las herramientas de circuitos usan paquetes de Python que no hacen falta para el juego.
-if python3 -c "import numpy,scipy,shapely,PIL" 2>/dev/null; then
-  lanza capas python3 -B tests/capas_test.py
-  lanza barreras python3 -B tests/barreras_test.py
+# En Windows, python3 suele ser el acceso directo a la tienda.
+py=${PYTHON:-python3}; "$py" -c "" 2>/dev/null || py=python
+if "$py" -c "import numpy,scipy,shapely,PIL" 2>/dev/null; then
+  lanza capas "$py" -X utf8 -B tests/capas_test.py
+  lanza barreras "$py" -X utf8 -B tests/barreras_test.py
 else
   echo "Sin los paquetes de scripts/reconstruccion/requirements-circuitos.txt: se omiten los tests de Python"
 fi

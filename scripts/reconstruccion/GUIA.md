@@ -2,7 +2,7 @@
 
 Objetivo: que cada curva se reconozca desde el aire y a bordo, y que una carrera entera pase sin tocar nada. No hace falta perseguir diferencias que solo se ven ampliando la foto. El eje y la simulación no se tocan.
 
-Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`. Las fotos y capturas quedan en `comparativas-locales/`, fuera de git: parte de las fuentes no permite redistribuirlas.
+Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`. En Windows, `python -X utf8 -B` en lugar de `python3 -B`. Las fotos y capturas quedan en `comparativas-locales/`, fuera de git: parte de las fuentes no permite redistribuirlas.
 
 ## Flujo
 
