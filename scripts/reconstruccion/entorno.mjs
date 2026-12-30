@@ -7,7 +7,7 @@ export function inspeccionarEntorno({THREE,T,trees,all,objetos,kit,cruce}){
   for(const o of all){
     const c=capas.indexOf(o.userData.editorLayer);
     if(!o.userData.tramoLocal||c<=0)continue;
-    const p=o.geometry.attributes.position.array;
+    const g=o.geometry,p=(g.index?g.toNonIndexed():g).attributes.position.array;
     for(let i=0;i<p.length;i+=9){
       const x=p[i]*res,z=p[i+2]*res,u=p[i+3]*res,v=p[i+5]*res,a=p[i+6]*res,b=p[i+8]*res;
       const area=(u-x)*(b-z)-(v-z)*(a-x);
