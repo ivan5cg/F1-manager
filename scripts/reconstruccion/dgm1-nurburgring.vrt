@@ -1,0 +1,71 @@
+<VRTDataset rasterXSize="3000" rasterYSize="3000">
+  <!-- DGM1 (LIDAR, 1 m) de Renania-Palatinado, © GeoBasis-DE / LVermGeoRP (2026), dl-de/by-2-0, http://www.lvermgeo.rlp.de. Vuelo del 22-03-2025. -->
+  <SRS>EPSG:25832</SRS>
+  <GeoTransform>352000, 1, 0, 5579000, 0, -1</GeoTransform>
+  <VRTRasterBand dataType="Float32" band="1">
+    <NoDataValue>-9999</NoDataValue>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_352_5578_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_352_5577_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="0" yOff="1000" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_352_5576_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="0" yOff="2000" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_353_5578_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="1000" yOff="0" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_353_5577_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="1000" yOff="1000" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_353_5576_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="1000" yOff="2000" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_354_5578_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="2000" yOff="0" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_354_5577_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="2000" yOff="1000" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="0">/vsicurl/https://geobasis-rlp.de/data/dgm1/current/tif/dgm1_32_354_5576_1_rp_2025.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="1000" RasterYSize="1000" DataType="Float32" BlockXSize="1000" BlockYSize="2"/>
+      <SrcRect xOff="0" yOff="0" xSize="1000" ySize="1000"/>
+      <DstRect xOff="2000" yOff="2000" xSize="1000" ySize="1000"/>
+    </SimpleSource>
+  </VRTRasterBand>
+</VRTDataset>

@@ -1,0 +1,88 @@
+{
+  "nurburgring-01": {
+    "fin": 330,
+    "zoom": 19,
+    "titulo": "Recta de meta (segunda parte)",
+    "camara": 150
+  },
+  "nurburgring-02": {
+    "fin": 708,
+    "zoom": 19,
+    "titulo": "RAVENOL-S y entrada a la AMG Arena (1 y 2)",
+    "camara": 411,
+    "anchoMax": 23
+  },
+  "nurburgring-03": {
+    "fin": 1104,
+    "zoom": 19,
+    "titulo": "AMG Arena (3 y 4)",
+    "camara": 846,
+    "anchoMax": 24
+  },
+  "nurburgring-04": {
+    "fin": 1383,
+    "zoom": 19,
+    "titulo": "Bajada a la curva 5",
+    "camara": 1260
+  },
+  "nurburgring-05": {
+    "fin": 1782,
+    "zoom": 19,
+    "titulo": "PAGID (5 y 6)",
+    "camara": 1614
+  },
+  "nurburgring-06": {
+    "fin": 2091,
+    "zoom": 19,
+    "titulo": "Bajada a la Goodyear Kehre",
+    "camara": 1950
+  },
+  "nurburgring-07": {
+    "fin": 2466,
+    "zoom": 19,
+    "titulo": "Goodyear Kehre (7)",
+    "camara": 2205
+  },
+  "nurburgring-08": {
+    "fin": 2865,
+    "zoom": 19,
+    "titulo": "Michael-Schumacher-S (8 y 9)",
+    "camara": 2598
+  },
+  "nurburgring-09": {
+    "fin": 3099,
+    "zoom": 19,
+    "titulo": "Recta hacia la curva 10",
+    "camara": 2982
+  },
+  "nurburgring-10": {
+    "fin": 3510,
+    "zoom": 19,
+    "titulo": "Xiaomi y BILSTEIN (10 y 11)",
+    "camara": 3195
+  },
+  "nurburgring-11": {
+    "fin": 3993,
+    "zoom": 19,
+    "titulo": "Falkenbogen (12) y recta",
+    "camara": 3840
+  },
+  "nurburgring-12": {
+    "fin": 4461,
+    "zoom": 19,
+    "titulo": "Veedol-Schikane (13 y 14)",
+    "camara": 4320
+  },
+  "nurburgring-13": {
+    "fin": 4758,
+    "zoom": 19,
+    "titulo": "Hyundai N (15)",
+    "camara": 4578
+  },
+  "nurburgring-14": {
+    "fin": 5145,
+    "zoom": 19,
+    "titulo": "Recta de meta (primera parte)",
+    "camara": 4950
+  }
+}
