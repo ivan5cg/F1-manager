@@ -501,6 +501,7 @@ export function construirPersonajeV2(
   };
 
   const matsTraje: any[] = [];
+  const sobran: THREE.Object3D[] = [];
   let cabeza: any = null, cabezaComun: any = null, ojos: any = null;
   clon.traverse((obj: any) => {
     if (!obj.isMesh) return;
@@ -524,7 +525,7 @@ export function construirPersonajeV2(
       n === cfg.calzado;
 
     obj.visible = vis;
-    if (!vis) return;
+    if (!vis) { sobran.push(obj); return; }
     if (cuerpo && n === cfg.traje) obj.geometry = prendaAjustada(obj.geometry, cuerpo);
 
     // el .glb guarda todas las formas de la cara al máximo: ojos cerrados y todos los visemas a la vez
@@ -650,6 +651,9 @@ export function construirPersonajeV2(
       malla.skeleton.bones[k].add(cuello);
     }
   }
+
+  // La ropa y los peinados que no lleva: no se van a ver nunca, y ocultos también se les compilaban los shaders.
+  for (const o of sobran) o.removeFromParent();
 
   if (cabeza && lod === "hi") montaBoca(clon, cabeza, sexo, cabezaComun);
 

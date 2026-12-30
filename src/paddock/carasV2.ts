@@ -183,7 +183,8 @@ function materialPelo(m: THREE.MeshStandardMaterial, tinte: string, claridad: nu
         diffuseColor.a *= mechon.a;
       #endif`);
   };
-  if (suave) Object.assign(mat, { alphaTest: 0.02, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  // en una pasada: por dentro y por fuera a la vez, con la mitad de shaders y de dibujos
+  if (suave) Object.assign(mat, { alphaTest: 0.02, transparent: true, forceSinglePass: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   mat.customProgramCacheKey = () => `pelo_tenido_${claridad.toFixed(3)}`;
   return mat;
 }

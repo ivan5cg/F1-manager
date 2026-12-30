@@ -62,9 +62,18 @@ export interface PostPaddock {
   infoEscena(): { llamadas: number; triangulos: number };
   /** Dibuja la escena con efectos; si no hay efectos, directo a pantalla. */
   render(scene: THREE.Scene, camera: THREE.Camera): void;
-  /** Pide los shaders de la escena para el destino en que se va a dibujar, sin esperarlos (ver precompila.ts). */
-  compila(scene: THREE.Scene, camera: THREE.Camera): void;
+  /** Pide los shaders de la escena para el destino en que se va a dibujar, sin esperarlos (ver precompila.ts).
+   *  `soloVisible`: menos los de lo que está oculto. La gente (`userData.preparaOculto`) va entera: se esconde y sale al girar la cámara. */
+  compila(scene: THREE.Scene, camera: THREE.Camera, soloVisible?: boolean): void;
   dispose(): void;
+}
+
+/** Como traverse, sin lo oculto; lo marcado con `preparaOculto` va entero. */
+export function recorreVisible(o: THREE.Object3D, f: (o: THREE.Object3D) => void) {
+  if (o.userData.preparaOculto) { o.traverse(f); return; }
+  if (!o.visible) return;
+  f(o);
+  for (const h of o.children) recorreVisible(h, f);
 }
 
 export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: boolean): PostPaddock {
@@ -183,11 +192,13 @@ export function crearPostPaddock(renderer: THREE.WebGLRenderer, escritorio: bool
       p.bloom.strength = 0.26 + 0.1 * ambiente.noche;
       p.composer.render();
     },
-    compila(scene, camera) {
+    compila(scene, camera, soloVisible = false) {
       try {
         const efectos = puede && q >= 2 ? p : null;
         renderer.setRenderTarget(efectos ? efectos.rt : null);
-        renderer.compile(scene, camera);
+        // compile recorre también lo oculto: se le da un recorrido que se lo salta, con las luces de la escena
+        if (soloVisible) renderer.compile({ traverse: (f) => recorreVisible(scene, f), traverseVisible() {} }, camera, scene);
+        else renderer.compile(scene, camera);
         if (efectos) compilaEfectos(renderer, efectos.composer, [
           efectos.composer.passes[0].material, efectos.bloom.materialHighPassFilter, ...efectos.bloom.separableBlurMaterials,
           efectos.bloom.compositeMaterial, efectos.bloom.blendMaterial,
