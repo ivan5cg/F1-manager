@@ -13,7 +13,7 @@ Con --encaje propone la entrada de GEOREF_BASE que mejor centra el eje, y con
 Hazlo antes de dibujar y vuelve a medir.
 """
 from pathlib import Path
-import json,re,subprocess,sys
+import json,re,subprocess,sys,shutil
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -91,7 +91,7 @@ def encajar(id,plan,centro,conf):
     if "--guardar" in sys.argv:
         ruta=Path("src/ui/editor/datosCircuitosEditor.ts")
         ruta.write_text(re.sub(r"\b"+id+r": \{[^}]*\}",linea,texto,count=1),encoding="utf8")
-        subprocess.run(["npx","tsx","scripts/reconstruccion/preparar-vuelta.ts",id],check=True,stderr=subprocess.DEVNULL)
+        subprocess.run([shutil.which("npx") or "npx","tsx","scripts/reconstruccion/preparar-vuelta.ts",id],check=True,stderr=subprocess.DEVNULL)
         print("Guardado. Vuelve a medir los bordes.")
 
 def seguir(rgb,guias,s):
