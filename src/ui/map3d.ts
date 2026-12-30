@@ -3609,7 +3609,7 @@ function* buildWorld() {
 
   yield;
   // ---- Pre-cálculo de posiciones de hitos icónicos (para que el arbolado y las manzanas urbanas respeten su claro)
-  const lmSpecs = LANDMARKS[track.id] || [];
+  const lmSpecs = (LANDMARKS[track.id] || []).filter((h) => !h.soloFondo);
   const lmClear = []; // [x, z, radio] para que ni árboles ni manzanas urbanas atraviesen los hitos
   const lmPlaced = [];
   /**
