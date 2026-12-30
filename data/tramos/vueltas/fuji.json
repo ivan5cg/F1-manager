@@ -34,7 +34,8 @@
     "fin": 2496,
     "zoom": 19,
     "titulo": "Horquilla ADVAN (6)",
-    "camara": 2127
+    "camara": 2127,
+    "anchoMax": 26
   },
   "fuji-07": {
     "fin": 2910,
@@ -46,7 +47,8 @@
     "fin": 3327,
     "zoom": 19,
     "titulo": "Chicane Dunlop (10 a 12)",
-    "camara": 2964
+    "camara": 2964,
+    "anchoMax": 18
   },
   "fuji-09": {
     "fin": 3666,
@@ -58,7 +60,8 @@
     "fin": 4149,
     "zoom": 19,
     "titulo": "Panasonic (15 y 16)",
-    "camara": 3837
+    "camara": 3837,
+    "anchoMax": 22
   },
   "fuji-11": {
     "fin": 4563,

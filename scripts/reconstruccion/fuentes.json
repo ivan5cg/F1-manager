@@ -61,7 +61,9 @@
     "contraste": { "nombre": "Esri World Imagery archivada el 23-09-2020 (versión 19187): satélite del 14-01-2020, 0,5 m", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/19187/{z}/{y}/{x}" }
   },
   "fuji": {
-    "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 }
+    "foto": { "nombre": "GSI Seamlessphoto (Japón)", "url": "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", "zoomMax": 18 },
+    "contraste": { "nombre": "Esri World Imagery, satélite del 30-04-2025, 0,34 m (Vantor), llevado a la foto del GSI", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "zoomMax": 18, "rectifica": "scripts/reconstruccion/rectifica-fuji.json" },
+    "peraltes": { "nombre": "GSI DEM1A (Japón), 1 m, LIDAR", "teselas": "https://cyberjapandata.gsi.go.jp/xyz/dem1a_png/{z}/{x}/{y}.png", "zoom": 17 }
   },
   "melbourne": {
     "foto": { "nombre": "Esri World Imagery archivada el 10-08-2022 (versión 17825): satélite del 03-03-2022, 0,46 m, con el circuito a medio montar", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/17825/{z}/{y}/{x}", "zoomMax": 19 },
