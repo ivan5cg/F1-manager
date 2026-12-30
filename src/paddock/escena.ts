@@ -82,7 +82,8 @@ import { prendaExterior } from "./atuendos";
 import { densidadPaddock } from "./rendimiento";
 import { crearPostPaddock } from "./post3d";
 import { esperaGpu, esperaShaders } from "../ui/precompila";
-import { acabaFase } from "../ui/tiemposCarga";
+import type { FaseCarga } from "../ui/tiemposCarga";
+import { completar } from "../ui/map3d/tandas";
 import { cargarRecursosV2 } from "./personajesV2";
 import { entornoDeSala, sueltaEntornoDeSala } from "./luzSala3d";
 import { acabadoSuelo, crearTexturasSuelo } from "./suelo3d";
@@ -165,6 +166,11 @@ export interface OpcionesEscena {
   onMetricas?: (m: MetricasPaddock) => void;
   obtenerAvisos?: () => Partial<Record<SalaId, AvisoSala3D>>;
   encuentros?: Encuentro[];
+  /** Montarla sin enseñarla (detrás del menú): callada y parada en cuanto tiene la primera imagen, hasta `mostrar`. */
+  enEspera?: boolean;
+  /** Se llama con lo que suelta la tarjeta gráfica, para abandonar un montaje a medias. */
+  alCrearLienzo?: (soltar: () => void) => void;
+  alAcabarFase?: (fase: FaseCarga, calidad: CalidadPaddock) => void;
   /** Ya hay imagen: quitar el aviso de carga. */
   onListo?: () => void;
   onAbrirPuerta?: (puerta: PuertaMundo) => void;
@@ -187,6 +193,8 @@ export interface OpcionesEscena {
 }
 
 export interface ControlEscena {
+  /** Enseña una escena montada con `enEspera`. */
+  mostrar(): void;
   fijarCalidad(q: CalidadPaddock, ajustarLimite?: boolean): void;
   fijarCantidad(n: number): void;
   centrarAvatar(): void;
@@ -270,10 +278,17 @@ function cargarHdrPaddock(hdrFile: string): Promise<any> {
 }
 
 /** Monta la escena 3D interactiva del paddock en `opts.contenedor`. */
-export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
-  acabaFase("Código");
+export const crearEscenaPaddock = (opts: OpcionesEscena): ControlEscena => completar(montarEscenaPaddock(opts));
+
+/** El mismo montaje por pasos, para repartirlo sin parar la página. */
+export function* montarEscenaPaddock(opts: OpcionesEscena): Generator<unknown, ControlEscena> {
+  const acabaFase = (f: FaseCarga) => opts.alAcabarFase?.(f, calidad);
   const { contenedor, equipos, equipoJugador } = opts;
   let calidad: CalidadPaddock = opts.calidadInicial ?? 2;
+  acabaFase("Código");
+  let enEspera = !!opts.enEspera;
+  /** Ya tiene la primera imagen. */
+  let listo = false;
   let cantidad = opts.cantidadInicial ?? LIMITE_POR_CALIDAD[calidad];
   let vivo = true;
   const circuitoId = opts.circuitoId ?? "silverstone";
@@ -299,6 +314,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   renderer.domElement.className = "pdk-canvas";
   renderer.domElement.style.touchAction = "none";
   contenedor.appendChild(renderer.domElement);
+  opts.alCrearLienzo?.(() => { vivo = false; renderer.dispose(); renderer.forceContextLoss(); });
   const esEscritorio = typeof matchMedia === "function" && !matchMedia("(pointer: coarse)").matches;
   const post = crearPostPaddock(renderer, esEscritorio);
   renderer.domElement.style.opacity = "0"; // hasta el primer dibujo (ver el arranque del bucle)
@@ -704,6 +720,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // M2 · El nombre del GP en lonas por la cara interior de los muros.
   const lonas = montarLonasGP(opts.circuitoNombre ?? "Gran Premio", RECINTO_ANCHO, RECINTO_FONDO);
   if (lonas) scene.add(lonas.malla);
+  yield;
 
   // 4b. Entorno por circuito (Bloque 7): cielo/hora local, focos, monumentos, bioma/vegetación, charcos y lluvia
   const entorno: ControlEntorno3D = crearEntornoPaddock({
@@ -731,12 +748,14 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       esNoche: entorno.luz.esNoche,
       enInterior: false,
     },
+    enEspera,
     onAnuncio: (texto) => {
       if (opts.onAnuncioMegafonia) opts.onAnuncioMegafonia(texto);
       else opts.onAviso?.(`📢 ${texto}`);
     },
   });
 
+  yield;
   // 5. Rejilla A* (1 m) + montaje del recinto desde data/paddock.json con InstancedMesh
   const rejilla: RejillaNav = crearRejilla(RECINTO_ANCHO, RECINTO_FONDO, 1);
   bloquearCaja(rejilla, -RECINTO_ANCHO / 2, -RECINTO_FONDO / 2, RECINTO_ANCHO / 2, -RECINTO_FONDO / 2 + 2, 0);
@@ -755,8 +774,10 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     const caja = CAJAS_CALLE[o.tipo];
     if (caja && o.y === 0) bloquearPieza(rejilla, o.x, o.z, caja, o.rotY, 0.3);
   }
+  yield;
   const calle = montarCalle(planCalle, calidad, calidad > 0);
   scene.add(calle.grupo);
+  yield;
   // Precalcular AABBs de edificios altos para colisión de cámara orbital y modo a pie
   for (const item of plano.colocaciones) {
     const [lo, hi] = item.cajaFallback;
@@ -817,9 +838,13 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     };
   };
 
+  // Montando por pasos, el recinto puede llegar antes de que esté definido lo que usa
+  let acabaMontaje = () => {};
+  const montada = new Promise<void>((r) => { acabaMontaje = r; });
   void montarRecinto3D(plano, calidad > 0, () => vivo, () => {
     interaccion?.fijarPuertas(plano.puertas);
-  }, grupo => scene.add(grupo)).then((montado) => {
+  }, grupo => scene.add(grupo)).then(async (montado) => {
+    await montada;
     if (!vivo) { montado.dispose(); return; }
     recinto = montado;
     if (!montado.grupo.parent) scene.add(montado.grupo);
@@ -834,6 +859,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     recinto?.fijarSombras(on);
   };
 
+  yield;
   // 6. Indicador visual de destino (anillo pulsante + línea del camino A*)
   const destinoGrupo = new THREE.Group();
   destinoGrupo.visible = false;
@@ -969,15 +995,17 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
   // En pantallas táctiles repartir la creación de figurantes entre fotogramas.
   // Los encuentros con personajes concretos necesitan la plantilla completa al asignarse.
   let objetivoInicial = cantidad;
-  if (!esEscritorio && !opts.encuentros?.length) cantidad = Math.min(12, cantidad);
+  if (!enEspera && !esEscritorio && !opts.encuentros?.length) cantidad = Math.min(12, cantidad);
   if (opts.partida?.reaccion) personajes.fijarAnimo(miEquipo.id, opts.partida.reaccion.tono);
+  yield;
+  if (enEspera) for (let n = 2; n < cantidad; n += 2) { personajes.fijarCantidad(n); yield; }
   personajes.fijarCantidad(cantidad);
   if (import.meta.env.DEV) Object.assign((window as unknown as { __pdkEscena: object }).__pdkEscena, { personajes });
 
   // Joystick virtual + botón contextual de interacción para el modo a pie (estilo GTA)
   const joystickHost = contenedor.parentElement ?? contenedor;
   const joystick: ControlJoystick = crearJoystickVirtual(joystickHost);
-  joystick.fijarVisible(modoAPie);
+  joystick.fijarVisible(modoAPie && !enEspera);
 
   // J2: punto de mira en el centro (solo en primera persona)
   const miraEl = document.createElement("div");
@@ -1011,7 +1039,9 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     });
     personajes.fijarAgenda(agenda);
   };
+  yield;
   aplicarAgenda(opts.momento ?? "jueves", tiempoActual.llueve, opts.equipoGanador);
+  yield;
 
   let modoMuestra = false;
   let muestraRoles: PersonajeInstancia[] = [];
@@ -1433,6 +1463,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     });
   }
   if (opts.encuentros?.length) asignarEncuentrosEscena(opts.encuentros);
+  yield;
 
   // 8. Calidad q0 / q1 / q2
   let escalaMovil = 1;
@@ -2044,6 +2075,7 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
     }
   };
   raf = requestAnimationFrame(bucle);
+  acabaMontaje();
   acabaFase("Escenario");
   // Con el lienzo tapado: esperar un poco al cielo y a la gente, que cambian los shaders, y compilarlos sin parar la página.
   void Promise.race([Promise.all([calidad >= 1 ? cargarHdrPaddock(ficheroHdr(entorno.luz.fase)) : null, cargarRecursosV2()]), esperarMs(4000)])
@@ -2054,18 +2086,32 @@ export function crearEscenaPaddock(opts: OpcionesEscena): ControlEscena {
       // Un solo dibujo y esperar a que acabe. Tapado, el navegador no frena el bucle y los fotogramas se amontonarían en la GPU.
       post.render(interiorActivo ? interiorActivo.scene : scene, camera);
       await esperaGpu(renderer, () => vivo, 5000);
-      if (vivo) acabaFase("Primera imagen", calidad);
+      if (vivo) acabaFase("Primera imagen");
     })
     .finally(() => {
       preparando--;
       if (!vivo) return;
+      listo = true;
       dom.style.opacity = "";
-      opts.onListo?.();
+      if (enEspera) cancelAnimationFrame(raf);
+      else opts.onListo?.();
       // La lluvia, los charcos y lo demás que estaba oculto, con el paddock ya a la vista y antes de que haga falta
       window.setTimeout(() => { if (vivo && !preparando && !interiorActivo) post.compila(scene, camera); }, 1000);
     });
 
   return {
+    mostrar() {
+      if (!enEspera || !vivo) return;
+      enEspera = false;
+      sonido.empezar();
+      joystick.fijarVisible(modoAPie);
+      if (!listo) return; // sigue la carga de siempre, con su aviso
+      prevT = performance.now();
+      dts.length = 0;
+      post.render(scene, camera);
+      raf = requestAnimationFrame(bucle);
+      opts.onListo?.();
+    },
     fijarCalidad(q, ajustarLimite = false) {
       aplicarCalidad(q);
       if (ajustarLimite) {

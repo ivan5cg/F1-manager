@@ -1,9 +1,11 @@
 import { cargarPaddock3d, precargarPiezas } from "./precarga3d";
+import { montarPaddockPrevio, tomarPaddockPrevio } from "./paddockPrevio";
+import type { DatosPaddock } from "../paddock/prueba";
 import { empiezaCarga } from "./tiemposCarga";
 import { cederAlPaddock, prepararSesion3d } from "./map3d/precargaSesion";
 import { reaccionDe, type ResultadoPropio } from "../paddock/reacciones";
 import type { SessionSnapshot } from "../sim/snapshot";
-import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, circuitOf } from "./data";
+import { TEAMS, BASE_TEAMS, BASE_TEAMS_2027, ATR_2026, CIRCUITS, ROUNDS, DRIVERS, getTrack, calendarOf, ensureAeroPkgs, CALENDARS, CALENDARIO_2027, person, useSeason, conTemporada, circuitOf } from "./data";
 import { $, esc, fmtDate, sheet, flagHtml, setBack, confirmSheet, alertSheet, hayWebGL2 } from "./common";
 import { abrirAjustes } from "./ajustes";
 import { isClassified, SeasonState, driverStandings, teamStandings, personId } from "../sim/season";
@@ -37,6 +39,7 @@ import { saltarRuedaSiNoToca, tocaRuedaPrensa } from "../sim/ruedaPrensa";
 import {
   type Nav,
   type SalaId,
+  crearFinDeSemana,
   empezarFinDeSemana,
   fijarGuardaSesion,
   lanzarConGuarda,
@@ -293,7 +296,7 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
   $("#home").onclick = () => nav.home();
   const sa = document.getElementById("sea-aj"); if (sa) sa.onclick = () => abrirAjustes();
   if (!done) {
-    prepararEntradaPaddock($("#go"));
+    prepararEntradaPaddock($("#go"), () => paddockPrevisto(s));
     $("#go").onclick = () => empezarFinDeSemana(nav, s);
   }
   const fg = document.getElementById("fab-go");
@@ -314,8 +317,8 @@ export function seasonScreen(nav: Nav, s: SeasonState) {
 }
 
 // -------------------------------------------------------------- fin de semana (paddock 3D o respaldo 2D por salas)
-// Al elegir el GP o preparar la ronda, adelantar la descarga sin abrir otro contexto WebGL.
-export function prepararEntradaPaddock(boton: HTMLElement) {
+// Al elegir el GP, preparar la ronda o acabar una sesión: adelantar la descarga y, con `previsto`, montar el paddock.
+export function prepararEntradaPaddock(boton: HTMLElement, previsto?: () => DatosPaddock | null) {
   const red = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (red?.saveData || red?.effectiveType?.endsWith("2g") || typeof WebGL2RenderingContext === "undefined") return;
   const preparar = () => {
@@ -324,6 +327,7 @@ export function prepararEntradaPaddock(boton: HTMLElement) {
   };
   if (window.requestIdleCallback) window.requestIdleCallback(preparar, { timeout: 2000 });
   else setTimeout(preparar, 900);
+  if (previsto) montarPaddockPrevio(boton, previsto);
 }
 
 function soportaWebGL2Rapido(): boolean {
@@ -376,16 +380,77 @@ function contextoPartidaDe(s: SeasonState): ContextoPartida {
   return partida;
 }
 
-export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
-  const st = s.weekend!;
-  if (!s.gp && !st.moral) { syncMood(s); saveSeason(s); }
-  // el jueves, antes de nada, la rueda de prensa con dos jefes rivales (PLAN-PADDOCK-GP.md, fase 4): parada obligatoria
+/** Lo que decide cómo es el paddock en este momento del fin de semana. */
+function datosPaddock(s: SeasonState): DatosPaddock {
+  const st = s.weekend!, def = CIRCUITS[st.circuitId], pdk = asegurarEstadoPaddock(s);
+  const wk = new WeekendInfo(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
+  const next = wk.nextKind();
+  const horaMin = next ? wk.when(next).clock : 14 * 60;
+  const luz = lightAt(horaMin);
+  const cond = wk.conditions(next ? wk.when(next).day : Math.min(2, st.days.length - 1), horaMin);
+  const aguaPista = cond.water.length ? cond.water.reduce((a, b) => a + b, 0) / cond.water.length : 0;
+  const lluviaPrevista = wk.outlook(TEAMS.find((t) => t.id === s.playerTeam)!.meteo).find((o) => o.kind === next)?.rain ?? 0;
+  const momento = momentoDe(st, pdk);
+  const p = loadPrefs(), q = p.calidad3d;
+  return {
+    equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, librea: t.librea, color2: t.librea?.color2 })),
+    equipoJugador: s.playerTeam,
+    jefeJugador: jefeDelJugador(s).nombre,
+    equipoPropio: s.equipo,
+    ordenConstructores: s.rounds.length ? teamStandings(s, TEAMS).map((r) => r.team.id) : TEAMS.map((t) => t.id),
+    partida: contextoPartidaDe(s),
+    circuitoId: st.circuitId,
+    circuitoNombre: def.gp.replace("Gran Premio de ", "GP de "),
+    hora: luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia",
+    horaMin,
+    momento,
+    sesionSiguiente: next ? SESSION_NAMES[next] : undefined,
+    lluvia: aguaPista >= 0.35 || (next ? lluviaPrevista : 0) >= 0.45,
+    weather: cond.weather,
+    aguaPista,
+    calidadInicial: q === 0 || q === 1 || q === 2 || q === 3 ? q : 2,
+    semilla: st.seed,
+    encuentros: charlasDelMomento(s, momento, st.seed, TEAMS, st, { def }),
+    vistaInicial: p.camaraPaddock ?? "primera",
+    sensibilidad: p.sensibilidadPaddock ?? 1,
+  };
+}
+
+/** Lo que se ajusta en la partida al llegar al fin de semana. Devuelve si hay que guardarla. */
+function alLlegarAlFinDeSemana(s: SeasonState, pending: boolean): boolean {
+  const st = s.weekend!, sinMoral = !s.gp && !st.moral;
+  if (sinMoral) syncMood(s);
   if (!pending) {
     saltarRuedaSiNoToca(s, asegurarEstadoPaddock(s));
     aplicarSetupTecnicoPaddock(s, st); // (lo que se acordó en el debrief de la carrera anterior)
+  }
+  return sinMoral;
+}
+
+/**
+ * El paddock que se verá al entrar en el fin de semana, calculado en una copia: la partida no se toca. null si antes
+ * hay rueda de prensa. `crea` prepara la copia si todavía no hay fin de semana.
+ */
+export function paddockPrevisto(s0: SeasonState, crea: (s: SeasonState) => void = crearFinDeSemana): DatosPaddock | null {
+  const s = structuredClone(s0);
+  return conTemporada(s, () => {
+    crea(s);
+    if (!s.weekend || s.weekend.preseason) return null;
+    alLlegarAlFinDeSemana(s, false);
+    if (tocaRuedaPrensa(s)) return null;
+    if (!s.gp) settlePkg(s, new WeekendInfo(s.weekend, getTrack(s.weekend.circuitId), TEAMS, s.playerTeam));
+    return datosPaddock(s);
+  });
+}
+
+export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot | null = null, forzar2d = false) {
+  const st = s.weekend!;
+  if (alLlegarAlFinDeSemana(s, !!pending)) saveSeason(s);
+  // el jueves, antes de nada, la rueda de prensa con dos jefes rivales (PLAN-PADDOCK-GP.md, fase 4): parada obligatoria
+  if (!pending) {
     if (tocaRuedaPrensa(s)) {
       const modo = forzar2d || (loadPrefs().paddock ?? "3d") !== "3d" || !soportaWebGL2Rapido() ? "2d" as const : undefined;
-      void import("./ruedaPrensa").then((m) => m.abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo }));
+      void import("./ruedaPrensa").then((m) => m.abrirRuedaPrensa(s, () => weekendScreen(nav, s, pending, forzar2d), { modo, alTerminar: (boton) => { if (!forzar2d) prepararEntradaPaddock(boton, () => paddockPrevisto(s)); } }));
       return;
     }
   }
@@ -440,11 +505,6 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   const abrirPaddock3d = () => {
     empiezaCarga();
     cederAlPaddock();
-    const luz = lightAt(heroClock);
-    const hora = luz === "noche" ? "noche" : luz === "tarde" ? "tarde" : "dia";
-    const ordenConstructores = s.rounds.length
-      ? teamStandings(s, TEAMS).map((r) => r.team.id)
-      : TEAMS.map((t) => t.id);
     let qhostRef: HTMLElement | null = null;
     const refrescarBarra = () => {
       if (!qhostRef || !qhostRef.isConnected) return;
@@ -453,47 +513,20 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
     };
     const pdk = asegurarEstadoPaddock(s);
     const momento = momentoDe(st, pdk);
-    const sesDay = next ? wk.when(next).day : Math.min(2, st.days.length - 1);
-    const cond = wk.conditions(sesDay, heroClock);
-    const aguaPista = cond.water.length
-      ? cond.water.reduce((a, b) => a + b, 0) / cond.water.length
-      : 0;
-    const lluvia = aguaPista >= 0.35 || (nextOl?.rain ?? 0) >= 0.45;
-    const gpCorto = def.gp.replace("Gran Premio de ", "GP de ");
-    const encuentros = charlasDelMomento(s, momento, st.seed, TEAMS, st, { def });
+    const datos = datosPaddock(s);
+    const encuentros = datos.encuentros ?? [];
+    const previo = tomarPaddockPrevio(datos);
     const dialogosUsados = new Set<string>(pdk.dialogosUsados);
-    const jefeJugador = jefeDelJugador(s);
     avisarCharlasPendientes(() => encuentros, () => { pdk.dialogosUsados = [...dialogosUsados]; });
-    const qPref = loadPrefs().calidad3d;
-    const calidadInicial = (qPref === 0 || qPref === 1 || qPref === 2 || qPref === 3 ? qPref : 2) as 0 | 1 | 2 | 3;
-
     void cargarPaddock3d()
       .then((m) => {
         try { sessionStorage.removeItem("pdk_chunk_reload"); } catch { /* noop */ }
         return m.abrirPruebaPaddock({
         onPaddockListo: preparar,
-        equipos: TEAMS.map((t) => ({ id: t.id, nombre: t.nombre, color: t.color, librea: t.librea, color2: t.librea?.color2 })),
-        equipoJugador: s.playerTeam,
-        jefeJugador: jefeJugador.nombre,
-        equipoPropio: s.equipo,
-        ordenConstructores,
-        partida: contextoPartidaDe(s),
-        titulo: gpCorto,
-        circuitoId: st.circuitId,
-        circuitoNombre: gpCorto,
-        hora,
-        horaMin: heroClock,
-        momento,
-        sesionSiguiente: next ? SESSION_NAMES[next] : undefined,
-        lluvia,
-        weather: cond.weather,
-        aguaPista,
-        calidadInicial,
-        semilla: st.seed,
-        encuentros,
+        ...datos,
+        previo,
+        titulo: datos.circuitoNombre,
         dialogosUsados,
-        vistaInicial: loadPrefs().camaraPaddock ?? "primera",
-        sensibilidad: loadPrefs().sensibilidadPaddock ?? 1,
         onCambioVista: (vista) => {
           const pr = loadPrefs();
           pr.camaraPaddock = vista;
@@ -599,6 +632,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
       });
       })
       .catch(() => {
+        previo?.soltar();
         try {
           if (sessionStorage.getItem("pdk_chunk_reload") !== "1") {
             sessionStorage.setItem("pdk_chunk_reload", "1");
@@ -783,6 +817,6 @@ export function resultsScreen(kind: SessionKind, rows: ResultRow[], s: SeasonSta
     ${extra}
     <div class="sticky-cta"><button class="red big-cta" id="cont">Continuar</button></div></div>`;
   setBack(onContinue);
-  if (kind !== "RACE" && kind !== "TEST") prepararEntradaPaddock($("#cont"));
+  if (kind !== "RACE" && kind !== "TEST") prepararEntradaPaddock($("#cont"), kind === "SPRINT" ? undefined : () => paddockPrevisto(s)); // (tras la sprint ya está el podio en 3D)
   $("#cont").onclick = onContinue;
 }

@@ -1,9 +1,9 @@
 // Modo gran premio: eliges equipo (parrilla 2027), circuito, formato y tiempo, y disputas ese fin de semana
 // entero (libres, clasificación, sprint si lo hay y carrera). Se guarda aparte (GP_SLOT), sin tocar las partidas.
-import { BASE_TEAMS as BASE_TEAMS_2026, BASE_TEAMS_2027, CIRCUITS, CALENDARIO_2027 } from "./data";
+import { BASE_TEAMS as BASE_TEAMS_2026, BASE_TEAMS_2027, CIRCUITS, CALENDARIO_2027, TEAMS, circuitOf } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
-import { resultsTable, mineHeadline, prepararEntradaPaddock, type Nav } from "./hubs";
+import { resultsTable, mineHeadline, paddockPrevisto, prepararEntradaPaddock, type Nav } from "./hubs";
 import { podiumHtml, montaPodio3d } from "./podium";
 import { raceSummaryHtml, drawRaceSummary, photosHtml } from "./summary";
 import { headlines, portadaHtml } from "./prensa";
@@ -23,7 +23,7 @@ export const GP_WEATHER: Record<GpWeather, { name: string; what: string }> = {
 };
 
 /** Lo que tienes que elegir para un gran premio (y lo que se recuerda para «Repetir»). */
-export interface GpPick { team: string; circuit: string; sprint: boolean; tiempo: GpWeather; year?: 2026 | 2027; startAt?: "libres" | "Q" | "RACE" }
+export interface GpPick { team: string; circuit: string; sprint: boolean; tiempo: GpWeather; year?: 2026 | 2027; startAt?: "libres" | "Q" | "RACE"; /** La que ya se ha usado para adelantar el paddock. */ semilla?: number }
 
 /** Circuitos ordenados por su fecha del calendario. */
 const circuitIds = () => Object.keys(CIRCUITS).sort((a, b) => String(CIRCUITS[a].fecha).localeCompare(String(CIRCUITS[b].fecha)));
@@ -38,7 +38,7 @@ export function gpSeason(p: GpPick): SeasonState {
     year,
     grid: teamsForYear(year),
     playerTeam: p.team,
-    seed: Math.floor(Math.random() * 1e6),
+    seed: p.semilla ?? Math.floor(Math.random() * 1e6),
     round: 0,
     weekend: null,
     rounds: [],
@@ -103,7 +103,7 @@ const defaultSprint = (id: string, year: 2026 | 2027 = 2027) =>
 
 // ------------------------------------------------------------------ elegir
 export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Partial<GpPick>) {
-  const ids = circuitIds();
+  const ids = circuitIds(), semilla = Math.floor(Math.random() * 1e6);
   let year: 2026 | 2027 = prev?.year ?? 2027;
   let team: string | null = prev?.team ?? null;
   let circuit: string | null = prev?.circuit ?? null;
@@ -163,8 +163,9 @@ export function gpSetupScreen(nav: Nav, onStart: (p: GpPick) => void, prev?: Par
     document.querySelectorAll<HTMLElement>("[data-start]").forEach((el) => (el.onclick = () => { startAt = el.dataset.start as "libres" | "Q" | "RACE"; render(); }));
     document.querySelectorAll<HTMLElement>("[data-wx]").forEach((el) => (el.onclick = () => { tiempo = el.dataset.wx as GpWeather; render(); }));
     $("#back").onclick = () => nav.home();
-    prepararEntradaPaddock($("#go"));
-    $("#go").onclick = () => { if (team && circuit) onStart({ team, circuit, sprint: isSprint, tiempo, year, startAt }); };
+    const pick = team && circuit ? { team, circuit, sprint: isSprint, tiempo, year, startAt, semilla } : null;
+    prepararEntradaPaddock($("#go"), pick ? () => paddockPrevisto(gpSeason(pick), (s) => { s.weekend = gpWeekend(s, circuitOf(s, s.calendar![0]), TEAMS); }) : undefined);
+    $("#go").onclick = () => { if (pick) onStart(pick); };
   };
   setBack(() => nav.home());
   window.scrollTo(0, 0);

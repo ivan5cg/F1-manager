@@ -359,6 +359,17 @@ export function useSeason(s: SeasonState | null) {
   setTeams(g.teams);
 }
 
+/** Calcula algo con la parrilla de otra partida (o de una copia) y deja la que había. */
+export function conTemporada<T>(s: SeasonState, fn: () => T): T {
+  const [cur, cambios, equipos, pilotos] = [CUR, GRID_CHANGES, TEAMS, DRIVERS];
+  try {
+    useSeason(s);
+    return fn();
+  } finally {
+    CUR = cur; GRID_CHANGES = cambios; TEAMS = equipos; DRIVERS = pilotos;
+  }
+}
+
 const cache = new Map<string, Track>();
 export function getTrack(id: string): Track {
   let t = cache.get(id);

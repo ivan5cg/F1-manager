@@ -7,7 +7,8 @@ import type { SalaId } from "../ui/salas/comun";
 import type { Encuentro, ResultadoEncuentro } from "../sim/encuentros";
 import type { WeatherState } from "../sim/weather";
 import { clasePistaDialogo, resolverDialogo, textoResultadoDialogo } from "./dialogos";
-import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock } from "./escena";
+import type { CalidadPaddock, ControlEscena, EquipoPaddock, MetricasPaddock, OpcionesEscena } from "./escena";
+import { acabaFase, cargaPrevia, type FaseCarga } from "../ui/tiemposCarga";
 import type { AnimacionPersonaje } from "./personajes";
 import type { PuertaMundo } from "./mundo";
 import type { AvisoSala3D } from "./interaccion";
@@ -24,7 +25,13 @@ import {
   pendientes as abordajesPendientes,
 } from "./abordajes";
 
+/** Lo que se sabe del paddock antes de abrirlo: con los mismos datos sale el mismo. */
+export type DatosPaddock = Pick<OpcionesPruebaPaddock, "equipos" | "equipoJugador" | "jefeJugador" | "equipoPropio" | "ordenConstructores" | "partida" | "circuitoId" | "circuitoNombre"
+  | "hora" | "horaMin" | "momento" | "sesionSiguiente" | "lluvia" | "weather" | "aguaPista" | "calidadInicial" | "semilla" | "encuentros" | "vistaInicial" | "sensibilidad">;
+
 export interface OpcionesPruebaPaddock {
+  /** Este mismo paddock, montado de antemano (src/ui/paddockPrevio.ts). */
+  previo?: PaddockPrevio | null;
   equipos: EquipoPaddock[];
   equipoJugador: string;
   jefeJugador?: string;
@@ -128,18 +135,16 @@ function leerBenchActivado(): boolean {
   }
 }
 
-export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<() => void> {
-  const root = document.getElementById("app")!;
-  const conBarra = !!(opts.barraHtml && opts.wireBarra);
-  const modoJuego = !!opts.onAbrirSala;
+/** La pantalla del paddock con todo su HUD, todavía sin escena. */
+function crearPantalla(conBarra: boolean, modoJuego: boolean, bench?: boolean): HTMLElement {
   // El banco de pruebas (FPS, draws, calidad, carga) sale plegado: se abre con el botón FPS o con ?bench=1.
   // En partida, el botón FPS aparece con «Mostrar rendimiento del 3D» en Ajustes (o con ?bench=1,
   // que se recuerda en este dispositivo hasta abrir el juego con ?bench=0).
   const benchActivado = leerBenchActivado() || !!loadPrefs().rendimiento3d;
-  const mostrarBench = opts.mostrarBench ?? benchActivado;
+  const mostrarBench = bench ?? benchActivado;
 
-  root.innerHTML = `
-  <div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
+  const t = document.createElement("template");
+  t.innerHTML = `<div class="pdk-screen${conBarra ? " with-qbar" : ""}" id="pdk-root">
     <div class="pdk-stage" id="pdk-stage">
       <div class="pdk-fallback" id="pdk-load">
         <div class="small dim">Cargando paddock 3D…</div>
@@ -211,6 +216,139 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
       <div id="pdk-qbar"></div>
     </div>` : ""}
   </div>`;
+  return t.content.firstElementChild as HTMLElement;
+}
+
+type EventosEscena = Pick<OpcionesEscena, "onListo" | "alAcabarFase" | "onMetricas" | "obtenerAvisos" | "onAviso" | "onAnuncioMegafonia" | "onAbrirEncuentro"
+  | "onAsomarseGaraje" | "onCharla" | "onReunion" | "onEspiarCorrillo" | "onAbrirUso" | "onCambioModoAPie" | "onCambioVista" | "onCambioEscena" | "onAbrirPuerta">;
+
+/** De las opciones, lo que decide cómo es la escena. */
+function datosDeEscena(o: DatosPaddock & Pick<OpcionesPruebaPaddock, "jefesPorEquipo" | "modoAPieInicial" | "cantidadInicial" | "lluviaIntensidad" | "nubosidad" | "vientoKmh" | "equipoGanador">) {
+  const calidadInicial: CalidadPaddock = o.calidadInicial ?? 2;
+  return {
+    equipos: o.equipos,
+    equipoJugador: o.equipoJugador,
+    jefeJugador: o.jefeJugador,
+    equipoPropio: o.equipoPropio,
+    jefesPorEquipo: o.jefesPorEquipo,
+    modoAPieInicial: o.modoAPieInicial,
+    vistaInicial: o.vistaInicial,
+    sensibilidad: o.sensibilidad,
+    ordenConstructores: o.ordenConstructores,
+    partida: o.partida,
+    calidadInicial,
+    cantidadInicial: o.cantidadInicial ?? (calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40),
+    circuitoId: o.circuitoId,
+    circuitoNombre: o.circuitoNombre,
+    hora: o.hora ?? "dia",
+    horaMin: o.horaMin,
+    momento: o.momento ?? "jueves",
+    sesionSiguiente: o.sesionSiguiente,
+    lluvia: !!o.lluvia,
+    lluviaIntensidad: o.lluviaIntensidad,
+    nubosidad: o.nubosidad,
+    vientoKmh: o.vientoKmh,
+    aguaPista: o.aguaPista,
+    weather: o.weather,
+    equipoGanador: o.equipoGanador,
+    semilla: o.semilla,
+    encuentros: o.encuentros ?? [],
+  } satisfies Partial<OpcionesEscena>;
+}
+
+/** Un paddock montado, o montándose, fuera de la vista. Lo gobierna src/ui/paddockPrevio.ts. */
+export interface PaddockPrevio {
+  pantalla: HTMLElement;
+  /** Lo que la escena avisa: vacío hasta que se abre. */
+  eventos: Partial<EventosEscena>;
+  /** Fases de la carga ya hechas. */
+  hechas: FaseCarga[];
+  /** Acaba de golpe lo que falte del montaje y da el control de la escena. */
+  terminar(): ControlEscena;
+  soltar(): void;
+}
+
+/** Monta el paddock poco a poco sin enseñarlo. null si se cancela antes de empezar. */
+export async function prepararPaddock(datos: DatosPaddock, vivo: () => boolean): Promise<PaddockPrevio | null> {
+  // con la gente ya cargada, cada persona se crea una sola vez
+  const [mod, v2] = await Promise.all([import("./escena"), import("./personajesV2")]);
+  await v2.cargarRecursosV2();
+  if (!vivo()) return null;
+  const pantalla = crearPantalla(true, true);
+  // Detrás de todo y sin poder tocarse, pero con su tamaño de verdad: la escena se mide y se dibuja ya como se va a ver.
+  const detras = document.createElement("div");
+  detras.style.cssText = "position:fixed;inset:0;z-index:-1;visibility:hidden;pointer-events:none;contain:strict";
+  detras.inert = true;
+  detras.setAttribute("aria-hidden", "true");
+  detras.append(pantalla);
+  document.body.append(detras);
+
+  const eventos: PaddockPrevio["eventos"] = {}, hechas: FaseCarga[] = [];
+  let ctrl: ControlEscena | null = null, soltado = false, soltarLienzo = () => {};
+  const pasos = mod.montarEscenaPaddock({
+    ...datosDeEscena(datos),
+    contenedor: pantalla.querySelector<HTMLElement>("#pdk-stage")!,
+    capaRotulos: pantalla.querySelector<HTMLElement>("#pdk-pins")!,
+    enEspera: true,
+    alCrearLienzo: (f) => { soltarLienzo = f; },
+    alAcabarFase: (f, q) => { if (eventos.alAcabarFase) eventos.alAcabarFase(f, q); else hechas.push(f); },
+    onListo: () => eventos.onListo?.(),
+    onMetricas: (m) => eventos.onMetricas?.(m),
+    obtenerAvisos: () => eventos.obtenerAvisos?.() ?? {},
+    onAviso: (t) => eventos.onAviso?.(t),
+    onAnuncioMegafonia: (t) => eventos.onAnuncioMegafonia?.(t),
+    onAbrirEncuentro: (e) => eventos.onAbrirEncuentro?.(e),
+    onAsomarseGaraje: (id, n) => eventos.onAsomarseGaraje?.(id, n),
+    onCharla: (t, i) => eventos.onCharla?.(t, i),
+    onReunion: () => eventos.onReunion?.(),
+    onEspiarCorrillo: (id, n) => eventos.onEspiarCorrillo?.(id, n),
+    onAbrirUso: (sala, sec, et) => eventos.onAbrirUso?.(sala, sec, et),
+    onCambioModoAPie: (a) => eventos.onCambioModoAPie?.(a),
+    onCambioVista: (v) => eventos.onCambioVista?.(v),
+    onCambioEscena: (id, t) => eventos.onCambioEscena?.(id, t),
+    onAbrirPuerta: (p) => eventos.onAbrirPuerta?.(p),
+  });
+  const paso = () => { const r = pasos.next(); if (r.done) ctrl = r.value; };
+  const soltar = () => {
+    if (soltado) return;
+    soltado = true;
+    try { ctrl?.dispose(); } catch (e) { console.error("Paddock: error al soltar el montaje previo", e); }
+    pasos.return(undefined as never);
+    soltarLienzo();
+    pantalla.remove();
+    detras.remove();
+  };
+  const seguir = () => {
+    if (soltado || ctrl) return;
+    try {
+      const fin = performance.now() + 5;
+      do paso(); while (!ctrl && performance.now() < fin);
+    } catch (e) {
+      console.warn("Paddock: falla el montaje previo", e);
+      soltar();
+      return;
+    }
+    if (typeof requestIdleCallback === "function") requestIdleCallback(seguir, { timeout: 200 });
+    else setTimeout(seguir, 16);
+  };
+  seguir();
+  if (soltado) return null;
+  return {
+    pantalla, eventos, hechas, soltar,
+    terminar() {
+      detras.remove();
+      while (!ctrl) paso();
+      return ctrl;
+    },
+  };
+}
+
+export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<() => void> {
+  const root = document.getElementById("app")!;
+  const conBarra = !!(opts.barraHtml && opts.wireBarra);
+  const modoJuego = !!opts.onAbrirSala;
+  const { previo } = opts;
+  root.replaceChildren(previo?.pantalla ?? crearPantalla(conBarra, modoJuego, opts.mostrarBench));
 
   let ctrl: ControlEscena | null = null;
   let cerrado = false;
@@ -220,7 +358,8 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     cerrado = true;
     // Si la limpieza falla, hay que salir igual: si no, la pantalla se queda bloqueada.
     try {
-      ctrl?.dispose();
+      if (ctrl) ctrl.dispose();
+      else opts.previo?.soltar();
     } catch (e) {
       console.error("Paddock: error al liberar la escena", e);
     }
@@ -652,39 +791,11 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
     }
   };
 
-  ctrl = mod.crearEscenaPaddock({
-    contenedor: stage,
+  const eventos: EventosEscena = {
     onListo: quitarCarga,
-    capaRotulos: pinsEl,
-    equipos: opts.equipos,
-    equipoJugador: opts.equipoJugador,
-    jefeJugador: opts.jefeJugador,
-    equipoPropio: opts.equipoPropio,
-    jefesPorEquipo: opts.jefesPorEquipo,
-    modoAPieInicial: opts.modoAPieInicial,
-    vistaInicial: opts.vistaInicial,
-    sensibilidad: opts.sensibilidad,
-    ordenConstructores: opts.ordenConstructores,
-    partida: opts.partida,
-    calidadInicial,
-    cantidadInicial: opts.cantidadInicial ?? (calidadInicial === 0 ? 12 : calidadInicial === 1 ? 25 : 40),
-    circuitoId: opts.circuitoId,
-    circuitoNombre: opts.circuitoNombre,
-    hora: opts.hora ?? "dia",
-    horaMin: opts.horaMin,
-    momento: opts.momento ?? "jueves",
-    sesionSiguiente: opts.sesionSiguiente,
-    lluvia: !!opts.lluvia,
-    lluviaIntensidad: opts.lluviaIntensidad,
-    nubosidad: opts.nubosidad,
-    vientoKmh: opts.vientoKmh,
-    aguaPista: opts.aguaPista,
-    weather: opts.weather,
-    equipoGanador: opts.equipoGanador,
-    semilla: opts.semilla,
+    alAcabarFase: acabaFase,
     onMetricas: pintarMetricas,
     obtenerAvisos: opts.obtenerAvisos,
-    encuentros,
     onAviso: mostrarAviso,
     onAnuncioMegafonia: mostrarAnuncioPa,
     onAbrirEncuentro: abrirDialogoEncuentro,
@@ -742,7 +853,18 @@ export async function abrirPruebaPaddock(opts: OpcionesPruebaPaddock): Promise<(
         ctrl?.alCerrarSala();
       }
     },
-  });
+  };
+  if (previo) {
+    cargaPrevia();
+    // la última fase se cierra ya con el paddock a la vista
+    for (const f of previo.hechas) if (f !== "Primera imagen") acabaFase(f, calidadInicial);
+    Object.assign(previo.eventos, eventos);
+    try { ctrl = previo.terminar(); } catch (e) { previo.soltar(); throw e; }
+    ctrl.fijarEncuentros(encuentros); // los de la partida, no los de la copia
+    ctrl.refrescarAvisos();
+    ctrl.mostrar();
+    if (previo.hechas.includes("Primera imagen")) acabaFase("Primera imagen", calidadInicial);
+  } else ctrl = mod.crearEscenaPaddock({ contenedor: stage, capaRotulos: pinsEl, ...datosDeEscena(opts), encuentros, ...eventos });
 
   document.getElementById("pdk-center")!.onclick = () => ctrl?.centrarAvatar();
   // Solo en la prueba técnica: el control de la escena a mano, para depurar desde la consola o con Playwright.

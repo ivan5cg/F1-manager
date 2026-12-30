@@ -125,27 +125,31 @@ export function abrirSalaHoja(
   return { el, close, redraw };
 }
 
+/** Crea el fin de semana de la ronda actual si aún no existe. Devuelve si lo ha creado (sin guardar la partida). */
+export function crearFinDeSemana(s: SeasonState): boolean {
+  const cal = calendarOf(s);
+  if (s.round >= cal.length || s.weekend?.round === s.round + 1) return false;
+  s.weekend = newWeekend(s.round + 1, circuitOf(s, cal[s.round]), TEAMS, s.seed * 1000 + s.round * 97 + 1, yearOf(s));
+  s.weekend.year = yearOf(s);
+  // paquete aerodinámico nuevo: el programa de libres para probarlo (el último elegido, o equilibrado)
+  if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";
+  aplicarSetupTecnicoPaddock(s, s.weekend);
+  syncMood(s);
+  // sanciones sin cumplir de la carrera anterior: puestos en esta parrilla (por nombre: el asiento puede cambiar)
+  if (s.gridPens?.length) {
+    const gp: Record<number, { places: number; why: string }> = {};
+    for (const x of s.gridPens) { const d = DRIVERS.find((dd) => dd.d.nombre === x.nombre); if (d) gp[d.id] = { places: x.places, why: x.why }; }
+    s.weekend.gridPens = gp;
+    s.gridPens = [];
+  }
+  if (s.equipo) preparePu(s.weekend, s.pu, DRIVERS.length, quotaFor(cal.length, yearOf(s)), cal.length);
+  return true;
+}
+
 /** Inicia o retoma el fin de semana de la ronda actual y navega a él. */
 export function empezarFinDeSemana(nav: Nav, s: SeasonState) {
-  const cal = calendarOf(s);
-  if (s.round >= cal.length) return;
-  if (!s.weekend || s.weekend.round !== s.round + 1) {
-    s.weekend = newWeekend(s.round + 1, circuitOf(s, cal[s.round]), TEAMS, s.seed * 1000 + s.round * 97 + 1, yearOf(s));
-    s.weekend.year = yearOf(s);
-    // paquete aerodinámico nuevo: el programa de libres para probarlo (el último elegido, o equilibrado)
-    if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";
-    aplicarSetupTecnicoPaddock(s, s.weekend);
-    syncMood(s);
-    // sanciones sin cumplir de la carrera anterior: puestos en esta parrilla (por nombre: el asiento puede cambiar)
-    if (s.gridPens?.length) {
-      const gp: Record<number, { places: number; why: string }> = {};
-      for (const x of s.gridPens) { const d = DRIVERS.find((dd) => dd.d.nombre === x.nombre); if (d) gp[d.id] = { places: x.places, why: x.why }; }
-      s.weekend.gridPens = gp;
-      s.gridPens = [];
-    }
-    if (s.equipo) preparePu(s.weekend, s.pu, DRIVERS.length, quotaFor(cal.length, yearOf(s)), cal.length);
-    saveSeason(s);
-  }
+  if (s.round >= calendarOf(s).length) return;
+  if (crearFinDeSemana(s)) saveSeason(s);
   nav.weekend();
 }
 
