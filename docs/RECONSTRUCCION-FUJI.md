@@ -43,19 +43,20 @@ El eje se apartaba más de 3 m del centro de la calzada en el 13 % de la vuelta.
 
 | Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
 |---|---|---|---|---|---|---|
-| 01 · Recta de meta y salida de boxes | 0–414 | 0,09 → 0,09 | 14,4–14,9 | 0 | 1 | 2 |
-| 02 · Recta de meta hacia TGR | 414–780 | 0,33 → 0,32 | 13,5–15,3 | 1 | 7 | 5 |
-| 03 · TGR (1) y curva 2 | 780–1245 | 0,18 → 0,12 | 14,4–15,1 | 3 | 12 | 10 |
-| 04 · Coca-Cola (3) y entrada a 100R | 1245–1644 | 0,21 → 0,17 | 14,7–15,6 | 3 | 13 | 12 |
-| 05 · 100R (4 y 5) | 1644–2076 | 0,16 → 0,13 | 14,7–15,2 | 2 | 8 | 12 |
-| 06 · Horquilla ADVAN (6) | 2076–2496 | 0,21 → 0,17 | 14,7–23,5 | 6 | 14 | 15 |
-| 07 · 300R | 2496–2910 | 0,14 → 0,14 | 14,7–15,2 | 3 | 6 | 9 |
-| 08 · Chicane Dunlop (10 a 12) | 2910–3327 | 0,34 → 0,21 | 14,2–16,6 | 6 | 15 | 16 |
-| 09 · Curvas 13 y GR Supra (14) | 3327–3666 | 0,27 → 0,17 | 14,7–15,0 | 5 | 6 | 14 |
-| 10 · Panasonic (15 y 16) | 3666–4149 | 0,21 → 0,15 | 14,7–19,9 | 3 | 18 | 17 |
-| 11 · Recta de meta y entrada a boxes | 4149–4563 | 0,74 → 0,72 | 14,2–15,0 | 0 | 4 | 5 |
+| 01 · Recta de meta y salida de boxes | 0–414 | 0,09 → 0,09 | 14,4–14,9 | 0 | 2 | 2 |
+| 02 · Recta de meta hacia TGR | 414–780 | 0,33 → 0,32 | 13,5–15,3 | 1 | 20 | 5 |
+| 03 · TGR (1) y curva 2 | 780–1245 | 0,18 → 0,12 | 14,4–15,1 | 3 | 16 | 10 |
+| 04 · Coca-Cola (3) y entrada a 100R | 1245–1644 | 0,21 → 0,17 | 14,7–15,6 | 3 | 11 | 12 |
+| 05 · 100R (4 y 5) | 1644–2076 | 0,16 → 0,13 | 14,7–15,2 | 2 | 7 | 12 |
+| 06 · Horquilla ADVAN (6) | 2076–2496 | 0,21 → 0,17 | 14,7–23,5 | 6 | 8 | 15 |
+| 07 · 300R | 2496–2910 | 0,14 → 0,14 | 14,7–15,2 | 3 | 5 | 9 |
+| 08 · Chicane Dunlop (10 a 12) | 2910–3327 | 0,34 → 0,21 | 14,2–16,6 | 6 | 50 | 16 |
+| 09 · Curvas 13 y GR Supra (14) | 3327–3666 | 0,27 → 0,17 | 14,7–15,0 | 5 | 10 | 14 |
+| 10 · Panasonic (15 y 16) | 3666–4149 | 0,21 → 0,15 | 14,7–19,9 | 3 | 22 | 17 |
+| 11 · Recta de meta y entrada a boxes | 4149–4563 | 0,74 → 0,72 | 14,2–15,0 | 0 | 29 | 5 |
 | **Vuelta** | 0–4563 | **0,26 → 0,21** | | | | |
 
+- **Superficies**: número de polígonos de escapatoria, grava y pintura de cada tramo.
 - **Error de borde**: distancia lateral media a 850 marcas claras de la foto, ya con el eje corregido. Mediana, 0,10 m; 20 marcas quedan a más de 1,5 m y no se han revisado una a una. Mide ajuste interno, no exactitud contra el circuito real.
 - **Calzada ancha a propósito**: la horquilla ADVAN llega a 23,5 m, Panasonic a 19,9 y Dunlop a 16,6, comprobado en la foto. Esos tramos declaran su `anchoMax`.
 - Los bordes finales quedan fijados cada 3 m en `guias-bordes-fuji.json`, porque el detector se iba a los resaltes del muro de boxes y a otras marcas.
@@ -63,9 +64,12 @@ El eje se apartaba más de 3 m del centro de la calzada en el 13 % de la vuelta.
 ## Anotaciones
 
 - **Pianos**: anotados a mano sobre la foto.
-- **Grava**: calcada a mano en las seis camas de TGR, Coca-Cola, ADVAN, Dunlop y Panasonic. En la foto del GSI tiene el mismo color que la hierba seca.
-- **Pintura**: bandas verdes por fuera de los pianos, rótulos de TGR, Coca-Cola, la entrada de ADVAN y Panasonic (rectángulos con un trazo, sin letras), las dos isletas rayadas de boxes y las líneas de entrada y salida.
-- **Defensas**: calcadas curva a curva, solo la cara que da a la pista. Los huecos de los accesos se tapan con cierres invisibles para que la pintura no se escape.
+- **Superficies**: escapatorias, accesos, gravas, isletas, rótulos y bandas verdes van **calcados a mano** (`forzadas` en `colores-fuji.json`). El color ya no decide nada: con la hierba seca de invierno, clasificar por color dejaba bordes dentados, mordiscos de hierba y motas. El `alcance` es de 130 m; con 62 m se cortaban la grava y la escapatoria de la Dunlop, que llegan a unos 90 m del eje.
+- **Grava**: las camas de TGR, Coca-Cola, ADVAN, Dunlop y Panasonic. La de la Dunlop es una sola franja continua hasta la valla del fondo. En la foto del GSI tiene casi el mismo color que la hierba seca.
+- **Piano del trazado antiguo de la Dunlop** (entre 2964 y 3092 m, a unos 16–19 m del eje): dibujado como bloques de pintura (`bloques`), separado de la calzada, con su franja fina de hierba entera. Es plano, sin resalte.
+- **Pintura**: bandas verdes por fuera de los pianos; rótulos de TGR, Coca-Cola, la entrada de ADVAN y Panasonic (rectángulos con un trazo, sin letras); las dos isletas rayadas de boxes; el cuadro gris y las dos rayas rojas de la escapatoria de la Dunlop, y las líneas de entrada y salida.
+- **Sin dibujar**: las líneas finas de guiado de las escapatorias y la hilera de marcadores que cruza la de la Dunlop.
+- **Defensas**: calcadas curva a curva, solo la cara que da a la pista. Los huecos de los accesos se tapan con cierres invisibles.
 
 ## Boxes
 
@@ -117,12 +121,12 @@ Los puentes los ven todos los jugadores. Los de 560 y 1233 m no existen en la fo
 | Validación de perfiles, costuras, paso y anchuras | 11 tramos, 0 incidencias |
 | Carrera completa con paradas, semilla 42 | 43 paradas, 0 contactos con defensas, ningún coche fuera de la calzada |
 | Semillas 42 y 7 con dobles paradas y bandera roja | 0 contactos; choques, giros y coches apartados, los mismos que sin los tramos |
-| Objetos en pista o escapatorias | 5, con la corrección de abajo: el edificio de boxes del juego sobre el asfalto (4526–4556 m) y un cartel de frenada (3638 m) |
+| Objetos en pista o escapatorias | 4, con la corrección de abajo: el edificio de boxes del juego sobre el asfalto (4526–4544 m) y un cartel de frenada (3638 m) |
 | Objetos delante de la primera defensa | 2 postes de luz (3050 y 4289 m), un pilar del pórtico de 4303 m y un grupo de público en 2690 m que, a la vista, está tras la valla |
 | `control.mjs` | 0 fallos |
 | `bash scripts/check.sh` | Pasa |
 | `npm test` | 738 de 738 |
-| Triángulos de los tramos | 767 000 (Austin 862 000, Suzuka 868 000, Spa 1 337 000) |
+| Triángulos de los tramos | 757 000 (Austin 862 000, Suzuka 868 000, Spa 1 337 000) |
 
 Se han mirado todos los tramos en planta frente a la foto, desde lo alto y a bordo. No se han generado las capturas de antes y después del comparador.
 
@@ -133,7 +137,7 @@ Se han mirado todos los tramos en planta frente a la foto, desde lo alto y a bor
 
 ## Estimado
 
-- **Límite exterior de la escapatoria** donde no se encontró muro dentro del alcance: 865–876, 1440–1518, 2952–2964, 3076–3099 y 3255–3258 m.
+- **Contornos de escapatorias, grava e hierba**, en toda la vuelta: calcados sobre la foto, con un margen estimado de 1 a 2 m. La grava es lo menos seguro, por su color.
 - **Muro y borde derecho de boxes** (0–58 y 4140–4512 m): el carril es el del juego, no el de la foto.
 - **Pianos**: ancho y largo de los bloques. El color es el que usa el juego en todo el circuito.
 - **Bandas verdes y rótulos**: ancho, contorno y tono.
