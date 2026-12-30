@@ -29,21 +29,27 @@ Con `npm run dev`: `/vuelta.html?circuito=imola&metro=700` (con `&original`, sin
 | Tramo | Metros | Error de borde (m) | Ancho (m) | Pianos | Superficies | Defensas |
 |---|---|---|---|---|---|---|
 | 01 · Recta de meta | 0–411 | 0,95 → 0,66 | 9,6–15,2 | 1 | 4 | 3 |
-| 02 · Variante Tamburello | 411–915 | 1,29 → 0,32 | 9,6–11,0 | 3 | 9 | 7 |
-| 03 · Recta hacia Villeneuve | 915–1230 | 2,25 → 0,21 | 10,1–11,0 | 2 | 8 | 3 |
-| 04 · Variante Villeneuve | 1230–1500 | 1,35 → 0,16 | 9,9–11,1 | 4 | 3 | 3 |
-| 05 · Tosa | 1500–1899 | 1,29 → 0,31 | 9,4–13,0 | 3 | 13 | 9 |
+| 02 · Variante Tamburello | 411–915 | 1,29 → 0,32 | 9,6–11,0 | 3 | 10 | 7 |
+| 03 · Recta hacia Villeneuve | 915–1230 | 2,25 → 0,21 | 10,1–11,0 | 2 | 6 | 3 |
+| 04 · Variante Villeneuve | 1230–1500 | 1,35 → 0,16 | 9,9–11,1 | 4 | 5 | 3 |
+| 05 · Tosa | 1500–1899 | 1,29 → 0,31 | 9,4–13,0 | 3 | 12 | 9 |
 | 06 · Subida a Piratella | 1899–2220 | 1,35 → 0,38 | 9,3–10,4 | 0 | 2 | 2 |
-| 07 · Piratella | 2220–2577 | 1,42 → 0,19 | 9,4–12,2 | 2 | 5 | 4 |
+| 07 · Piratella | 2220–2577 | 1,42 → 0,19 | 9,4–12,2 | 2 | 6 | 4 |
 | 08 · Acque Minerali | 2577–3036 | 1,24 → 0,32 | 10,0–11,4 | 5 | 13 | 7 |
 | 09 · Variante Alta | 3036–3519 | 1,57 → 0,62 | 9,5–12,3 | 7 | 10 | 7 |
 | 10 · Bajada a Rivazza | 3519–3999 | 1,79 → 1,12 | 9,4–10,6 | 0 | 6 | 3 |
-| 11 · Rivazza | 3999–4419 | 1,26 → 0,20 | 10,0–11,0 | 4 | 12 | 8 |
-| 12 · Variante Bassa y entrada a meta | 4419–4914 | 1,15 → 0,42 | 10,1–15,8 | 1 | 19 | 2 |
+| 11 · Rivazza | 3999–4419 | 1,26 → 0,20 | 10,0–11,0 | 4 | 10 | 8 |
+| 12 · Variante Bassa y entrada a meta | 4419–4914 | 1,15 → 0,42 | 10,1–15,8 | 1 | 12 | 2 |
 
 Vuelta: 1,37 → 0,44 m de error medio en 981 marcas, mediana 0,25 m y 48 marcas a más de 1,5 m.
 
 **Eje sin tocar.** Con los bordes medidos, el eje queda a 0,51 m de mediana y 2,58 m en el p95; el peor punto son 4,00 m en el metro 1077, y solo el 4 % de la vuelta pasa de 3 m (el umbral de la guía es el 10 %). La anchura real mediana es de 10,9 m frente a los 13,0 m del juego: queda pendiente.
+
+## Gravas y pintura
+
+El color dejaba las gravas dentadas, con mordiscos de hierba que no están en la foto. En Tamburello, Villeneuve, Piratella, Rivazza y la recta de meta van ahora calcadas a mano sobre el satélite de 2025: curvas limpias, escritas como `forzadas` en `colores-imola.json`, que mandan sobre el color. Junto al muro del río, en Tamburello, la franja de asfalto tiene 3 m constantes (702–1032 m). En la recta de meta están las camas y el trazado antiguo de la última variante.
+
+Franjas verdes confirmadas en la foto y dibujadas: exterior (680–725 m) e interior (680–710 y 870–915 m) de Tamburello, exterior a 995–1015 m, interior de Villeneuve (1320–1350 m), salida de Villeneuve (1525–1545 m, no a 1470 m: ahí solo hay piano), Piratella (exterior 2320–2380 y 2455–2465 m, interior 2320–2345 m), Rivazza (exterior hacia 4160 m, interior 4260–4290 m con la publicidad pintada) y la variante antigua de la recta.
 
 ## Peraltes
 
@@ -82,9 +88,17 @@ Gradas que se ven: las tres de Acque Minerali, las dos de Tosa, las dos antes de
 | `control.mjs imola` | Sin fallos |
 | `finde.ts imola 42` dos veces | Mismos resultados (solo cambia el tiempo de cálculo) |
 
-Los **derrapes** son lo único que empeora. Son momentos de 15° a 22° entre la marcha y el morro de un coche dibujado, casi siempre en el metro ≈4143 (frenada de Rivazza) y en la llegada a Tamburello (≈630 m). La calzada reconstruida es 2 m más estrecha que la del juego y es probable que ahí los coches se aparten de forma más brusca; no está comprobado.
+Los **derrapes** son lo único que empeora. Son momentos de 15° a 22° entre la marcha y el morro de un coche dibujado, casi siempre en el metro ≈4143 (frenada de Rivazza) y en la llegada a Tamburello (≈630 m). No vienen de un salto de ancho ni de un quiebro de los bordes:
 
-La auditoría de «objetos en pista o escapatorias» da 207 avisos (214 antes de poner gradas y puentes). Es comparativa: cuenta defensas, gradas y árboles sobre capas reconstruidas a 12–50 m del eje.
+| Metros | Ancho (m) | Cambio máximo de ancho (cm/m) | Flecha máxima del borde en 12 m (m) |
+|---|---|---|---|
+| 600–660 | 10,54–11,00 | 1,8 | 0,10 |
+| 4113–4173 | 10,50–10,77 | 2,5 | 0,16 |
+| Toda la vuelta, p95 / máximo | — | 4,8 / 10,3 | 0,13 / 0,51 |
+
+No se han tocado los bordes. La calzada reconstruida es 2 m más estrecha que la del juego y es posible que ahí los coches se aparten de forma más brusca; no está comprobado.
+
+La auditoría de «objetos en pista o escapatorias» da 0 avisos (los 207 de antes eran triángulos que el auditor se inventaba, corregido en `entorno.mjs`). La de «objetos delante de la primera defensa» lista cuatro, que pone el motor sobre la hierba: un árbol (1053 m), dos postes de luz (3375 y 4167 m) y una torre de televisión (696 m).
 
 ## Desviaciones conocidas
 
@@ -93,7 +107,7 @@ La auditoría de «objetos en pista o escapatorias» da 207 avisos (214 antes de
 - Los pórticos reales son estrechos; el motor dibuja pasarelas con publicidad.
 - Los bolardos y salchichas de `sausageKerbs` no se dibujan en tramos reconstruidos (limitación del motor).
 - Los bordillos amarillos de la Variante Alta van pintados en plano, con el piano tricolor estrechado a 0,7 m.
-- El borde del pavimento gris del paddock sale dentado donde asoma el terreno (se ve hacia 4520–4560 m).
+- El pavimento gris del paddock (≈4520–4560 m) lo dibuja el motor, igual que sin tramos; no sale de estas capas.
 - No están el río Santerno, el estadio ni los edificios de alrededor.
 
 ## Estimado
