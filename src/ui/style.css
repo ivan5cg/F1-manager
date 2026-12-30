@@ -1502,3 +1502,8 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .copa-carr { gap: 5px; }
 .copa-carr b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-item.copa-carr button { padding: 8px 10px; }
+.copa-asientos { display: grid; gap: 4px; margin-top: 6px; }
+.copa-asientos > div { display: flex; align-items: center; gap: 6px; }
+.copa-asientos .small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copa-asientos button { flex: 0 0 64px; min-height: 38px; padding: 0; }
+.copa-seg3 button { flex: 1 1 30%; }

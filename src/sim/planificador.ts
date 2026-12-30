@@ -54,7 +54,7 @@ export function planInvalido(sess: Session, car: Car, stints: { c: Compound; end
   if (!stints.length || stints[stints.length - 1].endLap !== sess.laps) return "El plan no llega a la meta.";
   let from = 0;
   for (const s of stints) { if (s.endLap <= from) return "Hay una tanda sin vueltas."; from = s.endLap; }
-  if (sess.kind === "RACE" && stints.every((s) => DRY.includes(s.c)) && new Set(stints.map((s) => s.c)).size < 2) return "Hay que usar dos compuestos de seco.";
+  if (sess.kind === "RACE" && !car.sinRegla && stints.every((s) => DRY.includes(s.c)) && new Set(stints.map((s) => s.c)).size < 2) return "Hay que usar dos compuestos de seco.";
   for (const c of new Set(stints.map((s) => s.c))) {
     const pide = stints.filter((s) => s.c === c).length, hay = juegos(car, c).length;
     if (pide > hay) return hay ? `Solo ${hay === 1 ? "queda un juego" : `quedan ${hay} juegos`} de ${COMPOUNDS[c].name.toLowerCase()}.` : `No quedan juegos de ${COMPOUNDS[c].name.toLowerCase()}.`;
@@ -200,7 +200,7 @@ export function planificador(sess: Session, car: Car, k: TeamKnowledge, ritmos?:
       return v;
     };
     const edades = Object.fromEntries(DRY.map((c) => [c, juegos(car, c).map((s) => edad(k, c, s.id))])) as Record<Compound, number[]>;
-    const vale = (cs: Compound[]) => (sess.kind !== "RACE" || new Set(cs).size > 1) && cs.every((c) => cs.filter((x) => x === c).length <= edades[c].length);
+    const vale = (cs: Compound[]) => (sess.kind !== "RACE" || car.sinRegla || new Set(cs).size > 1) && cs.every((c) => cs.filter((x) => x === c).length <= edades[c].length);
     const out: PlanEstimado[] = [];
     const mira = (cs: Compound[], cortes: number[][]) => {
       if (!vale(cs)) return;
@@ -231,7 +231,7 @@ export function planificador(sess: Session, car: Car, k: TeamKnowledge, ritmos?:
   };
 
   const propuestas = (n = 3): PlanEstimado[] => {
-    const mejores = familias(sess.kind === "RACE" ? [1, 2] : [0, 1]);
+    const mejores = familias(sess.kind === "RACE" && !car.sinRegla ? [1, 2] : [0, 1]);
     if (!mejores.length) return [];
     const out = [mejores[0]];
     const mezcla = (p: PlanEstimado) => p.stints.map((x) => x.c).sort().join("");

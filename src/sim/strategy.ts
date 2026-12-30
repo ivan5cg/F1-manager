@@ -296,7 +296,7 @@ export function enumeratePlans(sess: Session, car: Car, k: TeamKnowledge, fromLa
   const used = curC || keepUsed ? new Set(car.usedCompounds) : new Set<Compound>();
   const isRace = sess.kind === "RACE";
   const ruleOk = (cs: Compound[]) => {
-    if (!isRace) return true;
+    if (!isRace || car.sinRegla) return true;
     const all = new Set([...used, ...cs]);
     if (all.has("I") || all.has("W")) return true;
     return [...all].filter((c) => DRY.includes(c)).length >= 2;
@@ -514,6 +514,7 @@ function tyreAge(sess: Session, car: Car, k: TeamKnowledge): number {
 
 export function ruleSatisfied(car: Car): boolean {
   const u = car.usedCompounds;
+  if (car.sinRegla) return true;
   if (u.has("I") || u.has("W")) return true;
   return [...u].filter((c) => DRY.includes(c)).length >= 2;
 }

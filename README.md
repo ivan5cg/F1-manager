@@ -247,7 +247,13 @@ dinero ni fichajes: solo pista y clasificación. Eliges:
   arriesgan y defienden según los puestos que puntúan. Una carrera acortada reparte la misma parte que con los normales.
 - **Parrilla:** por clasificación, al revés que el campeonato o por sorteo. En las dos últimas no hay clasificación; la
   sprint mantiene la suya, salvo en «Solo carrera».
-- **Fin de semana:** completo, sin libres o solo la carrera. Y el tiempo, como en el gran premio suelto.
+- **Fin de semana:** completo, sin libres o solo la carrera. El tiempo, como en el gran premio suelto o «Sorpresa»: uno
+  al azar en cada carrera.
+- **Distancia:** entera, la mitad o un cuarto, también en la sprint. Al 25 % no hay que usar dos compuestos y casi nadie para.
+- **Pilotos:** los de cada equipo, sorteados o cambiados a mano de asiento.
+- **Lastre de éxito:** los siete primeros de la general llevan de 10 a 1 kg de más en el siguiente fin de semana
+  (10 kg cuestan entre 0,15 y 0,27 s por vuelta).
+- **Averías y accidentes:** poco, normal o mucho. En 10 a 30 carreras simuladas, 0,4, 1,7 y 5,6 abandonos de media.
 
 Hay plantillas para empezar con un toque, y los campeonatos terminados se apuntan en el palmarés.
 

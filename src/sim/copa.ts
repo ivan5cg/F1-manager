@@ -10,6 +10,9 @@ import type { WeekendState } from "./weekendInfo";
 export type PuntosId = "actual" | "p2003" | "p1991" | "todos" | "victorias";
 export type ParrillaId = "clasificacion" | "invertida" | "sorteo";
 export type InicioId = "libres" | "Q" | "RACE";
+export type CaosId = "poco" | "normal" | "mucho";
+/** «sorpresa»: cada carrera tiene un tipo de tiempo al azar, y no se sabe hasta llegar. */
+export type TiempoCopa = GpWeather | "sorpresa";
 
 export interface ReglasCopa {
   nombre: string;
@@ -24,9 +27,15 @@ export interface ReglasCopa {
   /** «reales»: rendimiento de fin de 2026. «iguales»: todos con el mejor coche. */
   coches: "reales" | "iguales";
   parrilla: ParrillaId;
-  tiempo: GpWeather;
+  tiempo: TiempoCopa;
   /** Desde qué sesión se corre cada fin de semana. */
   inicio: InicioId;
+  /** Parte de la distancia de carreras y sprints (sin ella, entera). Al 25 % no hay que usar dos compuestos. */
+  duracion?: 100 | 50 | 25;
+  /** Lastre de éxito: los siete primeros de la general corren el siguiente fin de semana con más peso. */
+  lastre?: boolean;
+  /** Averías, errores y accidentes (sin él, lo normal). */
+  caos?: CaosId;
 }
 
 export const PUNTOS: Record<PuntosId, { nombre: string; que: string; carrera: number[]; sprint: number[] }> = {
@@ -61,6 +70,27 @@ export function puntosDeRonda(c: ReglasCopa, ultima: boolean): { RACE: number[];
   return { RACE: c.finalDoble && ultima ? p.carrera.map((x) => x * 2) : [...p.carrera], SPRINT: [...p.sprint] };
 }
 
+/** Kilos del lastre de éxito por puesto en la general. */
+export const LASTRE = [10, 8, 6, 4, 3, 2, 1];
+/** El lastre de cada coche en el próximo fin de semana (nada antes de la primera carrera ni con cero puntos). */
+export function lastreDe(s: SeasonState, nDrivers: number): Record<number, number> {
+  if (!s.copa?.lastre || !s.rounds.length) return {};
+  return Object.fromEntries(driverStandings(s, nDrivers).slice(0, LASTRE.length).flatMap((x, i) => (x.points > 0 ? [[x.id, LASTRE[i]]] : [])));
+}
+
+/** Cuánto se multiplican las averías y los errores de los pilotos. */
+export const CAOS: Record<CaosId, { averias: number; errores: number } | undefined> = {
+  poco: { averias: 0.25, errores: 0.4 }, normal: undefined, mucho: { averias: 3, errores: 4 },
+};
+
+/** Los mismos equipos con otros pilotos: `orden` son las abreviaturas asiento a asiento. Si no cuadra, se quedan los suyos. */
+export function mezclarPilotos(teams: TeamDef[], orden?: string[]): TeamDef[] {
+  const todos = new Map(teams.flatMap((t) => t.pilotos).map((d) => [d.abrev, d]));
+  if (!orden || orden.length !== todos.size || new Set(orden).size !== todos.size || orden.some((a) => !todos.has(a))) return teams;
+  let i = 0;
+  return teams.map((t) => ({ ...t, pilotos: t.pilotos.map(() => todos.get(orden[i++])!) }));
+}
+
 /** ¿Se corre la clasificación de la carrera? (si no, no hay pole que premiar) */
 export const hayClasificacion = (c: Pick<ReglasCopa, "parrilla" | "inicio">) => c.parrilla === "clasificacion" && c.inicio !== "RACE";
 
@@ -90,7 +120,10 @@ function parrillaFijada(s: SeasonState, teams: TeamDef[], rng: Rng): number[] {
 /** Aplica las reglas del campeonato a un fin de semana recién creado. */
 export function prepararFindeCopa(s: SeasonState, st: WeekendState, teams: TeamDef[], total: number): void {
   const c = s.copa!;
-  applyDaysWeather(st, c.tiempo);
+  applyDaysWeather(st, c.tiempo === "sorpresa" ? new Rng(st.seed ^ 0x71e3).pick<GpWeather>(["seco", "variable", "lluvia"]) : c.tiempo);
+  if (c.duracion && c.duracion < 100) st.distancia = c.duracion / 100;
+  if (c.lastre) st.lastre = lastreDe(s, teams.reduce((a, t) => a + t.pilotos.length, 0));
+  if (c.caos && CAOS[c.caos]) st.caos = CAOS[c.caos];
   st.puntos = puntosDeRonda(c, s.round === total - 1);
   const fuera = sesionesFuera(c);
   if (!fuera.length) return;

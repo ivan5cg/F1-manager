@@ -2,10 +2,10 @@
 // año y sala de trofeos. Las cuentas están en src/sim/hitos.ts.
 import type { SeasonState } from "../sim/season";
 import { driverStandings } from "../sim/season";
-import type { WeekendState } from "../sim/weekendInfo";
+import { WeekendInfo, type WeekendState } from "../sim/weekendInfo";
 import { SeatAt, Hito, Award, allTrofeos, gala, lobatoMemo } from "../sim/hitos";
 import { fmt } from "../sim/sessionMeta";
-import { CIRCUITS, DRIVERS, whoAt, who, calendarOf, estrenosDe } from "./data";
+import { CIRCUITS, DRIVERS, TEAMS, getTrack, whoAt, who, calendarOf, estrenosDe } from "./data";
 import { esc, flagHtml } from "./common";
 
 export const gpOf = (id: string): string => CIRCUITS[id]?.gp ?? id;
@@ -77,7 +77,7 @@ export function previaHtml(s: SeasonState, st: WeekendState, rain: number | unde
   const rec = s.records?.[st.circuitId];
   const estrenan = s.gp ? [] : estrenosDe(s);
   return `<div class="panel previa"><div class="hd"><span class="t">📺 La previa</span><span class="small">${s.gp && !s.copa ? "Gran premio" : `Ronda ${st.round} de ${n}`}</span></div><div class="bd">
-    <div class="row" style="gap:10px;align-items:center"><span class="pflag">${flagHtml(def.bandera)}</span><div><b>${esc(def.gp)}</b><div class="small dim">${esc(def.nombre)} · ${def.vueltas} vueltas</div></div></div>
+    <div class="row" style="gap:10px;align-items:center"><span class="pflag">${flagHtml(def.bandera)}</span><div><b>${esc(def.gp)}</b><div class="small dim">${esc(def.nombre)} · ${new WeekendInfo(st, getTrack(st.circuitId), TEAMS, s.playerTeam).vueltasDe("RACE")} vueltas</div></div></div>
     <div class="small" style="margin-top:6px"><b>La clave:</b> ${keys.map(esc).join(" ")}</div>
     ${rain !== undefined ? `<div class="small" style="margin-top:4px"><b>El tiempo para la carrera:</b> ${rain >= 0.6 ? "lluvia casi segura" : rain >= 0.35 ? "puede llover" : rain >= 0.15 ? "alguna nube, poca lluvia" : "seco"} (${Math.round(rain * 100)} %).</div>` : ""}
     ${estrenan.length ? `<div class="small" style="margin-top:4px"><b>Estrenan mejoras:</b> ${estrenan.map((e) => `${e.mio ? "<b>vosotros</b>" : esc(e.equipo)}${e.salto ? " (dicen que es un paso grande)" : ""}`).join(", ")}</div>` : ""}

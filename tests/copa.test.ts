@@ -5,10 +5,12 @@ import * as datos from "../src/ui/data";
 import { copaSeason, copaPickOf, fichaPalmares } from "../src/ui/copa";
 import { crearFinDeSemana } from "../src/ui/salas/comun";
 import * as store from "../src/ui/store";
-import { PUNTOS, igualarCoches, mejorCoche } from "../src/sim/copa";
+import { CAOS, PUNTOS, igualarCoches, lastreDe, mejorCoche, mezclarPilotos } from "../src/sim/copa";
 import { driverStandings, teamStandings, puntosExtra } from "../src/sim/season";
 import { carLevel } from "../src/sim/development";
 import { Weekend, sessionsOf } from "../src/sim/weekend";
+import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
+import { montarReunion } from "../src/sim/reunion";
 import type { CopaPick } from "../src/ui/copa";
 import type { ReglasCopa } from "../src/sim/copa";
 import type { ResultRow } from "../src/sim/sessionMeta";
@@ -105,6 +107,53 @@ test("una sprint y una carrera de verdad reparten los puntos elegidos, y una aco
     }
   }
   assert.equal(wk.nextKind(), null);
+});
+
+test("pilotos mezclados: se cambian de equipo, se recuerdan al repetir y una lista mala no rompe nada", () => {
+  const base = datos.BASE_TEAMS_2027, ids = base.flatMap((t) => t.pilotos.map((d) => d.abrev)), otro = [ids[21], ...ids.slice(1, 21), ids[0]];
+  const s = copaSeason({ ...pick(), pilotos: otro }, 5);
+  datos.useSeason(s);
+  assert.deepEqual(datos.DRIVERS.map((d) => d.d.abrev), otro);
+  assert.equal(datos.DRIVERS[0].team.id, base[0].id);
+  assert.deepEqual(copaPickOf(s).pilotos, otro);
+  assert.equal(copaPickOf(copaSeason(pick(), 5)).pilotos, undefined);
+  for (const mala of [[], ids.slice(1), ids.map(() => ids[0]), ["XXX", ...ids.slice(1)]]) assert.equal(mezclarPilotos(base, mala), base);
+});
+
+test("lastre de éxito: los siete primeros con puntos, y nada en la primera carrera", () => {
+  const s = copaSeason(pick({ lastre: true, puntos: "p1991" }), 5);
+  assert.deepEqual(finde(s).lastre, {});
+  s.rounds.push({ round: 1, circuitId: "spa", race: filas(orden(7)), raceTable: PUNTOS.p1991.carrera });
+  s.round = 1; s.weekend = null;
+  assert.deepEqual(finde(s).lastre, { 7: 10, 0: 8, 1: 6, 2: 4, 3: 3, 4: 2 }); // solo puntúan seis
+  assert.deepEqual(lastreDe(copaSeason(pick()), 22), {});
+});
+
+test("tiempo sorpresa y caos: repetibles con la misma semilla", () => {
+  const dias = (seed: number) => finde(copaSeason(pick({ tiempo: "sorpresa" }), seed)).days.map((d) => d.scenario).join();
+  assert.equal(dias(3), dias(3));
+  assert.ok(new Set(Array.from({ length: 12 }, (_, i) => dias(i))).size === 3);
+  assert.deepEqual(finde(copaSeason(pick({ caos: "mucho" }), 5)).caos, CAOS.mucho);
+  assert.equal(finde(copaSeason(pick({ caos: "normal" }), 5)).caos, undefined);
+});
+
+test("al 25 % se corre un cuarto, sin obligación de dos compuestos, y una sesión a medias se retoma igual", () => {
+  const s = copaSeason(pick({ duracion: 25, inicio: "RACE", lastre: true, caos: "poco" }, [{ id: "monza", sprint: true }]), 5);
+  const st = finde(s), wk = new Weekend(st, datos.getTrack("monza"), datos.TEAMS, "ferrari");
+  assert.equal(wk.vueltasDe("SPRINT"), 5);
+  st.next = 1;
+  const ses = wk.build("RACE");
+  ses.autoPlayers = true;
+  assert.equal(ses.laps, 13);
+  const mesa = montarReunion(st, datos.getTrack("monza"), datos.TEAMS, "ferrari")!;
+  for (const p of mesa.datos.pilotos) assert.equal(p.opciones[p.recomendada].stops, 0, "el estratega no manda parar sin necesidad");
+  while (ses.leaderLap < 4) ses.step();
+  const snap = parseSnapshot(snapshotSession(ses, st))!;
+  const otra = new Weekend(snap.weekend, datos.getTrack("monza"), datos.TEAMS, "ferrari").restore(snap);
+  for (const x of [ses, otra]) while (!x.finished && x.wall < 2 * 3600) x.step();
+  assert.deepEqual(otra.results().map((r) => [r.id, r.time]), ses.results().map((r) => [r.id, r.time]));
+  assert.ok(ses.results().every((r) => r.status !== "dsq"));
+  assert.ok(ses.results().filter((r) => r.stops === 0).length > 10, "sin parada obligatoria");
 });
 
 test("dos partidas por modo, las claves de siempre y la tercera temporada antigua", () => {
