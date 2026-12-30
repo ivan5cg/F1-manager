@@ -27,6 +27,9 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
    "lineas":["0.2 5,6 7,8"],              pintura blanca sobre la calzada: ancho y puntos
    "bordes":["der 1,2 3,4 5,6"],          trozo de línea blanca calcado ("bordesXY" de capas.py)
    "bloques":["1.1 2.4 1,2 3,4"],          piano suelto, como el de un enlace: ancho y largo del bloque, y eje
+   "coloresBloques":["d9b04a","262522"],  opcional: los dos colores de esos bloques (Mugello)
+   "parches":["d9534c 1,2 3,4 5,6"],     pintura puesta a mano que no pasa por el tamaño mínimo (Mugello);
+                                       cada polígono, dentro de un solo tramo
    "forzadas":["oscuro 1,2 3,4 5,6"],     capa puesta a mano donde el color engaña
    "pianos":["izq 607 727 1.5 2.4"]}]}       lado, metros, ancho y, si se sabe, largo del bloque
 
@@ -174,7 +177,10 @@ def main(id,ruta,*op):
             ancho,largo,q=t.split(" ",2);g=LineString([P for _,P in p.puntos(q,d.get("recorte"))]);k=max(2,round(g.length/px/float(largo)))
             for i in range(k):
                 a,b=(np.array(g.interpolate(j/k,normalized=True).coords[0]) for j in (i,i+1));w=np.array([a[1]-b[1],b[0]-a[0]])/np.hypot(*(b-a))*float(ancho)/2*px;s_=m[todo.query((a+b)/2)[1]]
-                sueltos.append((next(n for n,(x,y) in p.R.items() if x<=s_<y),dict(xy=[[round(float(z),1) for z in P] for P in (a+w,b+w,b-w,a-w)],color=("f4f3ee","d9433f")[i%2])))
+                sueltos.append((next(n for n,(x,y) in p.R.items() if x<=s_<y),dict(xy=[[round(float(z),1) for z in P] for P in (a+w,b+w,b-w,a-w)],color=d.get("coloresBloques",("f4f3ee","d9433f"))[i%2])))
+        for t in d.get("parches",[]):
+            color,q=t.split(" ",1);q=np.array([P for _,P in p.puntos(q,d.get("recorte"))]);s_=m[todo.query(q.mean(0))[1]]
+            sueltos.append((next(n for n,(x,y) in p.R.items() if x<=s_<y),dict(xy=[[round(float(z),1) for z in P] for P in q],color=color)))
         for t in d.get("forzadas",[]):
             c,q=t.split(" ",1);forzadas.append((c,[tuple(P-o) for _,P in p.puntos(q,d.get("recorte"))]))
         for t in d.get("pianos",[]):

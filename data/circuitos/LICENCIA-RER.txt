@@ -1,0 +1,14 @@
+Datos de la Regione Emilia-Romagna (Italia), Geoportale
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/deed.es
+https://geoportale.regione.emilia-romagna.it/
+
+Usados en Imola, con cambios: los bordes de la pista calcados sobre la ortofoto (data/tramos/imola-*.json)
+y los peraltes medidos en el modelo de alturas («bankings» de data/visuales/imola.json).
+
+- Ortofoto RER 2022, vuelo de marzo de 2022, 0,2 m
+  https://servizigis.regione.emilia-romagna.it/wms/rer2022_rgb
+- DTM LiDAR RER 2022, 0,5 m
+  https://servizigis.regione.emilia-romagna.it/wcs/dtmrer2022
+
+Ni las fotos ni el modelo de alturas se incluyen en el repositorio.

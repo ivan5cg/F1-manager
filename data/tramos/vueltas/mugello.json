@@ -1,0 +1,80 @@
+{
+  "mugello-01": {
+    "fin": 480,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 250
+  },
+  "mugello-02": {
+    "fin": 879,
+    "zoom": 19,
+    "titulo": "San Donato (1)",
+    "camara": 760
+  },
+  "mugello-03": {
+    "fin": 1329,
+    "zoom": 19,
+    "titulo": "Luco (2) y Poggio Secco (3)",
+    "camara": 1110
+  },
+  "mugello-04": {
+    "fin": 1791,
+    "zoom": 19,
+    "titulo": "Materassi (4) y Borgo San Lorenzo (5)",
+    "camara": 1520
+  },
+  "mugello-05": {
+    "fin": 2259,
+    "zoom": 19,
+    "titulo": "Casanova (6) y Savelli (7)",
+    "camara": 1960
+  },
+  "mugello-06": {
+    "fin": 2571,
+    "zoom": 19,
+    "titulo": "Arrabbiata 1 (8)",
+    "camara": 2420
+  },
+  "mugello-07": {
+    "fin": 2889,
+    "zoom": 19,
+    "titulo": "Arrabbiata 2 (9)",
+    "camara": 2700
+  },
+  "mugello-08": {
+    "fin": 3369,
+    "zoom": 19,
+    "titulo": "Scarperia (10) y Palagio (11)",
+    "camara": 3060
+  },
+  "mugello-09": {
+    "fin": 3819,
+    "zoom": 19,
+    "titulo": "Correntaio (12)",
+    "camara": 3660
+  },
+  "mugello-10": {
+    "fin": 4131,
+    "zoom": 19,
+    "titulo": "Biondetti 1 y 2 (13 y 14)",
+    "camara": 3900
+  },
+  "mugello-11": {
+    "fin": 4350,
+    "zoom": 19,
+    "titulo": "Bajada a Bucine",
+    "camara": 4250
+  },
+  "mugello-12": {
+    "fin": 4779,
+    "zoom": 19,
+    "titulo": "Bucine (15)",
+    "camara": 4550
+  },
+  "mugello-13": {
+    "fin": 5250,
+    "zoom": 19,
+    "titulo": "Salida de Bucine",
+    "camara": 4950
+  }
+}
