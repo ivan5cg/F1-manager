@@ -47,6 +47,7 @@ No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambi
 | 14 | 4758–5145 | Recta de meta (primera parte) |
 
 - **Gravas, asfaltos, pintura y pianos de los trazados antiguos**: calcados a mano sobre la ortofoto. La detección por color dejaba bordes dentados y manchas de asfalto entre la hierba, y no se usa: en `colores-nurburgring.json` los colores no casan con nada y todo sale de `forzadas` y `bloques`.
+- **Contornos**: las curvas llevan puntos cada 4 px de foto (0,8 m) y `"redondeo": 2` les quita las esquinas al dibujar (opción nueva de `colores.py`; sin ella, los demás circuitos salen igual). Lo calcado que desde la pista quedaba detrás de una defensa se recorta con polígonos `fondo`, para que ninguna superficie asome por detrás.
 - **Otras pistas**: el enlace corto, el paso viejo de la chicane, la unión con la Nordschleife en la Hyundai N y el acceso entre las dos rectas van como asfalto hasta donde los cierra una valla.
 - **Peraltes**: doce, medidos con `peraltes.py --minimo 2` (hasta 5,7° en la Goodyear Kehre). Los ven todos los jugadores.
 - **Relieve del eje**: sale del DGM1 (56 m de desnivel). Antes difería 0,5 m de mediana y 7,5 m como máximo (1226 m, sobre la B258). Solo es dibujo.
@@ -69,7 +70,7 @@ No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambi
 - `npm run circuito -- comprobar nurburgring`: carrera con 44 paradas y 0 contactos con defensas. Los saltos, frenadas, acelerones y derrapes de la curva 1, el roce entre dos coches en boxes y las «señales en la calle» a 200 m salen también con `--sin-tramos`.
 - `control.mjs nurburgring`: sin fallos.
 - Cada tramo mirado en planta, aérea y a bordo junto a la foto.
-- **Avisos que quedan en `comprobar`**: puntos sueltos de defensa «sobre grava» o «sobre escapatorias» (351, 369, 849, 2718, 3177, 3282, 3876 y 3885 m); patas de los pórticos de 1257 y 3048 m, gradas de 1137 y 3738 m y un árbol en 2067 m delante de la primera defensa.
+- **Avisos que quedan en `comprobar`**: dos puntos sueltos de defensa «sobre escapatorias» (849 y 3282 m); patas de los pórticos de 1257 y 3048 m, gradas de 1137 y 3738 m y un árbol en 2067 m delante de la primera defensa.
 - **Aviso de `examinar`**: «el puente de 2372 m no cabe» (ver abajo).
 
 ## Estimado o sin comprobar
