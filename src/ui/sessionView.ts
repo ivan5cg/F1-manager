@@ -2972,8 +2972,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
   }
   /**
    * Estrategia en la hoja de Pilotos (tema limpio), como en la parrilla: una barra con las tandas a escala de la
-   * carrera, cada una con el color de su compuesto. Lo corrido, apagado; la tanda de ahora, con lo que lleva
-   * rellenado y la marca de la vuelta actual; lo que queda del plan, debajo las vueltas de parada.
+   * carrera, cada una con el color de su compuesto. Las tandas acabadas, apagadas; la de ahora y las que
+   * quedan, con el color entero; una marca en la vuelta actual y, debajo, las vueltas de parada.
    */
   function planTramos(c: Car) {
     const total = sess.laps, now = Math.min(total, sess.lapsDone(c));
@@ -2996,8 +2996,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
     const pct = (x: number) => ((x / total) * 100).toFixed(2);
     const html = segs.map((g) => {
       const n = g.to - g.from;
-      const fill = g.st === "cur" ? ` style="--tc:${COMPOUNDS[g.c].color};flex:${n};--f:${(((now - g.from) / Math.max(1, n)) * 100).toFixed(1)}%"` : ` style="--tc:${COMPOUNDS[g.c].color};flex:${n}"`;
-      return `<i class="${g.st}"${fill} title="${COMPOUNDS[g.c].name}: vueltas ${g.from + 1}–${g.to}"><b>${g.c}</b><span>${n} v</span></i>`;
+      return `<i class="${g.st}" style="--tc:${COMPOUNDS[g.c].color};flex:${n}" title="${COMPOUNDS[g.c].name}: vueltas ${g.from + 1}–${g.to}"><b>${g.c}</b><span>${n} v</span></i>`;
     }).join("");
     const marks = segs.slice(0, -1).map((g) => `<span style="left:${pct(g.to)}%">v${g.to}</span>`).join("");
     const paradas = rest.length - 1;

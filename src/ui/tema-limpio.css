@@ -274,20 +274,18 @@ html[data-tema="limpio"] .pcards { gap: 8px; }
 html[data-tema="limpio"] .sheet:has(.pcards) { max-height: 95dvh; padding-top: 8px; }
 html[data-tema="limpio"] .sheet .pc-close { min-height: 36px; margin-top: 6px; }
 
-/* estrategia en la hoja de Pilotos: como la barra de la parrilla, con lo corrido apagado,
-   la tanda de ahora rellena hasta la vuelta actual y la marca de esa vuelta */
+/* estrategia en la hoja de Pilotos: como la barra de la parrilla, con las tandas
+   acabadas apagadas y la marca de la vuelta actual */
 html[data-tema="limpio"] .pc-plan { margin: 0 2px 8px; }
 html[data-tema="limpio"] .pc-plan .pp-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 html[data-tema="limpio"] .pc-plan .pp-s { font-size: 11px; color: var(--dim); white-space: nowrap; }
 html[data-tema="limpio"] .pp-bar { position: relative; display: flex; gap: 2px; height: 22px; }
-html[data-tema="limpio"] .pp-bar > i { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--tc) 30%, var(--srf2)); font-style: normal; font-size: 11px; white-space: nowrap; }
+html[data-tema="limpio"] .pp-bar > i { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px; overflow: hidden; border-radius: 4px; background: var(--tc); color: #0d1015; font-style: normal; font-size: 11px; white-space: nowrap; }
 html[data-tema="limpio"] .pp-bar > i:first-of-type { border-top-left-radius: 7px; border-bottom-left-radius: 7px; }
 html[data-tema="limpio"] .pp-bar > i:last-of-type { border-top-right-radius: 7px; border-bottom-right-radius: 7px; }
-html[data-tema="limpio"] .pp-bar > i b { position: relative; color: color-mix(in srgb, var(--tc) 85%, #fff); font-weight: 700; }
-html[data-tema="limpio"] .pp-bar > i span { position: relative; color: var(--text); opacity: .75; }
-html[data-tema="limpio"] .pp-bar > i.done { opacity: .35; }
-html[data-tema="limpio"] .pp-bar > i.cur { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 55%, var(--srf2)) var(--f), color-mix(in srgb, var(--tc) 30%, var(--srf2)) var(--f)); }
-html[data-tema="limpio"] .pp-bar > i.cur span { color: var(--text); }
+html[data-tema="limpio"] .pp-bar > i b { position: relative; font-weight: 700; }
+html[data-tema="limpio"] .pp-bar > i span { position: relative; font-weight: 600; }
+html[data-tema="limpio"] .pp-bar > i.done { background: color-mix(in srgb, var(--tc) 30%, var(--srf2)); color: var(--text); }
 html[data-tema="limpio"] .pp-bar > em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1px var(--bg); }
 html[data-tema="limpio"] .pp-ax { position: relative; height: 13px; font-size: 10px; color: var(--dim); }
 html[data-tema="limpio"] .pp-ax span { position: absolute; top: 2px; transform: translateX(-50%); }

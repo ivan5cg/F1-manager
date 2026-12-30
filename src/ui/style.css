@@ -431,10 +431,12 @@ html[data-tema] .bar, html[data-tema] .tr .body, html[data-tema] .tr .p { text-s
 .pr-reu { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-style: normal; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; background: rgba(52, 199, 128, .18); color: #6ee7aa; vertical-align: 2px; }
 .pr-reu.b { background: rgba(92, 165, 255, .18); color: #8cc4ff; }
 .pr-ph span.best { color: var(--green); font-weight: 700; }
+/* las tandas van con el color entero de su goma, como en la tele: rebajado sobre negro, el medio sale
+   oliva, el blando marrón y el duro parece apagado */
 .pr-bar { display: flex; gap: 2px; height: 20px; }
-.pr-bar > i { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 5px; min-width: 0; overflow: hidden; background: color-mix(in srgb, var(--tc) 22%, #0b0b0c); font-style: normal; font-size: 11px; white-space: nowrap; }
-.pr-bar > i b { color: var(--tc); font-weight: 900; }
-.pr-bar > i span { color: var(--dim); }
+.pr-bar > i { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 5px; min-width: 0; overflow: hidden; background: var(--tc); color: #0d1015; font-style: normal; font-size: 11px; white-space: nowrap; }
+.pr-bar > i b { font-weight: 900; }
+.pr-bar > i span { font-weight: 600; }
 .pr-ax { position: relative; height: 13px; font-size: 10px; color: var(--dim); }
 .pr-ax span { position: absolute; top: 1px; transform: translateX(-50%); }
 .pr-risk { font-size: 11px; color: var(--dim); }
