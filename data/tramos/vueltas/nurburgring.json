@@ -1,5 +1,6 @@
 {
   "nurburgring-01": {
+    "anchoMax": 17,
     "fin": 330,
     "zoom": 19,
     "titulo": "Recta de meta (segunda parte)",
