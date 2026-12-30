@@ -11,7 +11,7 @@ import { caracterOf, type Caracter } from "./caracter";
 import { Track, Minisector, msTimeAtGrip, MIN_MASS, REF_CAR } from "./track";
 import { type Setup, type SessionSetup, WET_SHIFT, SETUP_Q, SETUP_GRIP } from "./setup";
 import { Compound, COMPOUNDS, DRY, HiddenTyre, TyreSet, Q3_SET, newSet, applyNomination, setGrip, waterGrip, updateSet, rubberGrip, axleGrip, warmBlankets, setWear, bestWaterGrip, WET, treadT, BLISTER_T, grainT, driverRough } from "./tyres";
-import { WeatherState, stepWeather, rainAt, rainAtBatch, evaporation, waterStep, windNow } from "./weather";
+import { WeatherState, bandaLluvia, stepWeather, rainAt, rainAtBatch, evaporation, waterStep, windNow } from "./weather";
 import { PU_WEAR, PU_ELEMENTS, type PuElemKey, puLife, puPowerLife, puPowerLoss, puHazard, puElemHazards, FAIL_LAPS } from "./powerunit";
 import { Plan, type Stint, planStrategy, planWithStops, stintProfile, aiDecide, aiModes, aiErs, TeamKnowledge, practiceProgram, qualiTick, pickSet, learnFromRun, aiRedFlagTyres, practiceWeather, wrongTyresForWater, teamForecast, ruleSatisfied, NOSE_TIME, qualiCanImprove } from "./strategy";
 import { paradaSegunPista } from "./pitwall";
@@ -462,6 +462,8 @@ export const Q_PARTS: QPart[] = [
 /** Con más de 22 coches (modo «crear equipo»: 24) caen más en la primera parte; a la última pasan 10. */
 function partsFor(base: QPart[], n: number): QPart[] {
   if (n === 22) return base;
+  // muy pocos coches (eliminación): pasan tres de cada cuatro y luego la mitad
+  if (n <= 14) return base.map((p, i) => ({ ...p, advance: i === 0 ? Math.max(1, Math.ceil(n * 0.75)) : i === 1 ? Math.max(1, Math.ceil(n * 0.5)) : null }));
   return base.map((p, i) => (i === 0 ? { ...p, advance: Math.min(n, 10 + Math.floor((n - 10) / 2)) } : p));
 }
 export const Q_PARTS_2027: QPart[] = [
@@ -837,8 +839,13 @@ export interface SessionOptions {
   lastre?: Record<number, number>;
   caos?: { averias: number; errores: number };
   sinRegla?: boolean;
+  /** Modos especiales: lo que pasa en momentos fijados, los pilotos cuentan por radio lo que no se ve, y el coche del traidor. */
+  guion?: { en: number; que: "lluvia" | "sc" | "vsc" | "roja" }[];
+  ciegas?: boolean;
+  traidor?: number;
 }
 
+const apellidoCorto = (n: string) => n.split(" ").slice(1).join(" ") || n;
 /** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
 const COMPROMISO_MORAL = 20;
 /** Con las posiciones congeladas, desde cuántas vueltas al final se puede volver a pelear con el compañero. */
@@ -3422,11 +3429,68 @@ export class Session {
     if (c.planB && c.planB.estado === "ofrecido") c.planB.estado = "descartado";
   }
 
+  /** El guion de las cartas: la lluvia se ve venir unas vueltas antes; lo demás pasa en su vuelta o, si ya hay una bandera, en cuanto vuelva la verde. */
+  guionHecho: number[] = [];
+  private sigueGuion(lap: number) {
+    if (this.chequered) return;
+    this.opt.guion!.forEach((g, i) => {
+      if (this.guionHecho.includes(i)) return;
+      const L = Math.min(this.laps - 1, Math.max(2, Math.round(g.en * this.laps)));
+      if (g.que === "lluvia") {
+        const antes = Math.max(1, L - 4);
+        if (lap >= antes) { this.guionHecho.push(i); bandaLluvia(this.weather, { en: Math.max(3, ((L - antes) * this.lapRefRace) / 60), mmh: 7, dura: 25 }, new Rng(this.opt.seed + 977 * (i + 1))); }
+      } else if (lap >= L && this.flag === "green") {
+        this.guionHecho.push(i);
+        if (g.que === "roja") this.redFlag("restos en la pista");
+        else this.deploy(g.que, "restos en la pista", 0.5);
+      }
+    });
+  }
+
+  /** Órdenes desobedecidas y frenadas pasadas de tus coches (modo traidor). */
+  sospechas: Record<number, { no: number; fallos: number }> = {};
+  private traS = 0;
+  private traRoll(): number {
+    if (!this.traS) this.traS = (this.opt.seed ^ 0x5eed) >>> 0 || 1;
+    const x = new Rng(this.traS).next();
+    this.traS = ((this.traS >>> 0 || 1) + 0x6d2b79f5) >>> 0;
+    return x;
+  }
+  private sospecha(c: Car) { return (this.sospechas[c.id] ??= { no: 0, fallos: 0 }); }
+  /** El traidor se cuela en alguna frenada más de la cuenta. El inocente, de vez en cuando también. */
+  private traidorLap(c: Car, lap: number) {
+    if (this.opt.traidor === undefined || !c.player || c.loc !== "track" || this.flag !== "green" || lap < 2) return;
+    const malo = c.id === this.opt.traidor, u = this.traRoll(), v = this.traRoll();
+    if (u > (malo ? 3.2 : 1) / this.laps) return;
+    c.delay += 0.4 + v * (malo ? 1.4 : 0.6);
+    this.sospecha(c).fallos++;
+    const frases = ["Perdón, me he colado en la frenada.", "Se me ha ido larga, no sé qué ha pasado.", "Bloqueo delante. He perdido tiempo, lo siento.", "Un golpe de viento, me he ido fuera de la trazada."];
+    this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "${frases[Math.floor(v * 997) % frases.length]}"`, important: true });
+  }
+
+  /** A ciegas: cada tres vueltas, tu piloto cuenta cómo va. No usa azar: lo que ve y lo que nota. */
+  private radioCiegas(c: Car, lap: number) {
+    if (!this.opt.ciegas || !c.player || c.loc !== "track" || this.flag === "red" || (lap + c.id) % 3 !== 0) return;
+    const ord = this.order(), i = ord.indexOf(c), out: string[] = [];
+    const a = ord[i - 1], b = ord[i + 1];
+    const ga = a && a.loc === "track" ? this.gapBetween(a, c) : NaN, gb = b && b.loc === "track" ? this.gapBetween(c, b) : NaN;
+    const lejos = (g: number) => (g < 1.2 ? "pegado" : g < 3 ? "a un par de segundos" : g < 8 ? "a unos segundos" : "lejos");
+    out.push(i === 0 ? "Voy primero" : `Creo que voy ${i + 1}.º`);
+    if (i > 0 && isFinite(ga)) out.push(ga < 8 ? `tengo a ${apellidoCorto(a.d.nombre)} delante, ${lejos(ga)}` : "no veo a nadie delante");
+    if (isFinite(gb) && gb < 3) out.push(`${apellidoCorto(b.d.nombre)} viene ${lejos(gb)}`);
+    const w = c.tyres ? setWear(c.tyres) : 0;
+    const goma = w < 0.3 ? "Las gomas, perfectas" : w < 0.55 ? "Las gomas aguantan" : w < 0.72 ? "Las gomas empiezan a caer" : "No me quedan gomas, hay que parar pronto";
+    const agua = this.avgWater(), llueve = this.rainOnTrack();
+    const cielo = llueve > 2 ? "Llueve de verdad" : llueve > 0.2 ? "Me caen gotas en la visera" : agua > 0.3 ? "La pista se está secando" : "";
+    this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "${out.join(", ")}. ${goma}.${cielo ? ` ${cielo}.` : ""}"`, important: true });
+  }
+
   private onLeaderLap(lap: number) {
     if (this.flag === "green") this.greenLeaderLaps++;
     if (this.probes.length) this.stewards();
     this.lapOrder[lap] = this.order().filter((c) => c.loc !== "out").map((c) => c.id);
     for (const f of this.onLap) f(lap);
+    if (this.opt.guion) this.sigueGuion(lap);
     // reglamento: 2 h de carrera (3 h total); en sprint, 1 h (1,5 h total); al cumplirse, bandera
     // a cuadros al final de la vuelta en la que se agota el tiempo
     const maxRun = this.kind === "SPRINT" ? SPRINT_MAX : RACE_MAX;
@@ -3620,6 +3684,8 @@ export class Session {
       c.cliffWarned = t.id;
       this.log({ kind: "radio", carId: c.id, text: `📻 ${c.d.abrev}: "Los neumáticos se están acabando, noto cómo caen."`, pause: true, important: true, code: "gomas" });
     }
+    this.traidorLap(c, lap);
+    this.radioCiegas(c, lap);
     const lapsLeft = this.laps - lap;
     // regla de los dos compuestos: se avisa a tiempo de parar (y otra vez al final)
     if (this.kind === "RACE" && !this.autoPlayers && (lapsLeft === 12 || lapsLeft === 4) && !ruleSatisfied(c))
@@ -5604,6 +5670,11 @@ export class Session {
    * volcánicos mucho más que los tranquilos. Con su propio azar, para no mover el de la sesión.
    */
   private disobeys(c: Car, k = 1): boolean {
+    if (this.opt.traidor !== undefined && c.player) {
+      const no = this.traRoll() < (c.id === this.opt.traidor ? 0.45 : 0.08);
+      if (no) this.sospecha(c).no++;
+      return no;
+    }
     // con reunión de estrategia, el compromiso con el plan suma o resta (sin moral de temporada, desde la normal)
     const base = c.moral ?? (c.compromiso !== undefined ? 60 : undefined);
     if (base === undefined) return false;

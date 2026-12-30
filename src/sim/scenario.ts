@@ -7,7 +7,7 @@ import type { Track } from "./track";
 import { Session, Car, TeamDef, DriverDef, ResultRow, eraOf, SOC_MAX } from "./session";
 import { Compound, DRY, TyreSet, updateSet, driverRough, setWear } from "./tyres";
 import { msTimeAtGrip } from "./track";
-import { Climate, Scenario, WeatherState, createDayWeather, stepWeather } from "./weather";
+import { Climate, Scenario, WeatherState, bandaLluvia, createDayWeather, stepWeather } from "./weather";
 import { Weekend, newWeekend } from "./weekend";
 import { planStrategy } from "./strategy";
 import { RACE_POINTS, pointsFor } from "./season";
@@ -123,28 +123,9 @@ function scenarioWeather(def: EscenarioDef, clima: Climate, rng: Rng): WeatherSt
   const w = createDayWeather(rng.fork(), cl, t.base, 0, hhmm(def.hora) - LEAD);
   if (t.viento) w.windSpeed = t.viento;
   if (t.base === "seco") w.cells = [];
-  for (const r of t.lluvia ?? []) rainBand(w, r, rng);
+  for (const r of t.lluvia ?? []) bandaLluvia(w, { ...r, en: r.en + LEAD }, rng);
   for (let m = 0; m < LEAD; m++) stepWeather(w, 1);
   return w;
-}
-
-/** Banda de lluvia que llega al circuito (0, 0) a los r.en minutos de empezar y descarga unos r.dura minutos. */
-function rainBand(w: WeatherState, r: LluviaEsc, rng: Rng) {
-  const ws = w.windSpeed / 60; // km/min
-  const ux = Math.cos(w.windDir), uy = Math.sin(w.windDir), px = -uy, py = ux;
-  const T = r.en + LEAD;
-  const dist = ws * T;
-  // madura al llegar: GROW (0,3) < edad/vida < DECAY (0,55) mientras pasa
-  const life = 4 * (T + r.dura);
-  for (let lat = -14; lat <= 14; lat += 7) {
-    w.cells.push({
-      x: -ux * dist + px * lat + rng.gauss(0, 0.6), y: -uy * dist + py * lat + rng.gauss(0, 0.6),
-      vx: ux * ws, vy: uy * ws,
-      sigma: clamp((ws * r.dura) / 3, 1.2, 9), ax: 2.4, ang: w.windDir + Math.PI / 2 + rng.gauss(0, 0.1),
-      peak: r.mmh * rng.range(0.95, 1.2) * (Math.abs(lat) > 10 ? 0.7 : 1),
-      age: 0.42 * life - T, life, seed: rng.range(0, 1000),
-    });
-  }
 }
 
 // ------------------------------------------------------------------ montaje

@@ -40,6 +40,19 @@ export interface WeekendState {
   distancia?: number;
   lastre?: Record<number, number>;
   caos?: { averias: number; errores: number };
+  /** Modos especiales: coches que ya no corren, el traidor, carrera a ciegas o sin radio, y lo que hacen las cartas. */
+  fuera?: number[];
+  traidor?: number;
+  ciegas?: boolean;
+  sinRadio?: boolean;
+  /** Campos cambiados del coche de un equipo este fin de semana. */
+  coches?: Record<string, Partial<TeamDef>>;
+  /** Cosas que pasan en la carrera en un momento dado (fracción de la distancia). */
+  guion?: { en: number; que: "lluvia" | "sc" | "vsc" | "roja" }[];
+  /** Cambios en la parrilla de la carrera, salga de donde salga. */
+  parrillaMod?: { invertir?: boolean; azar?: number; primero?: number[]; ultimo?: number[] };
+  multi?: Record<number, number>;
+  apuesta?: { tipo: "podio" | "duelo"; gana: number; pierde: number; rival?: number };
   longRuns?: Partial<Record<SessionKind, LongRun[]>>; // tandas largas de cada libre
   summaries?: Partial<Record<SessionKind, RaceSummary>>; // resumen de las carreras ya corridas (para volver a verlas)
   pu?: Record<number, PuState>; // modo «crear equipo»: unidades de potencia de cada piloto
@@ -326,8 +339,10 @@ export class WeekendInfo {
     const out: Entrant[] = [];
     const rr = this.st.rookieRun && (forKind === "FP1" || forKind === "FP2") && this.st.rookieRun.session === forKind ? this.st.rookieRun : null;
     let id = 0;
-    for (const t of this.teams) {
+    for (const t0 of this.teams) {
+      const t = this.st.coches?.[t0.id] ? { ...t0, ...this.st.coches[t0.id] } : t0;
       t.pilotos.forEach((orig, seat) => {
+        if (this.st.fuera?.includes(id)) { id++; return; }
         const d = rr && t.id === this.playerTeam && seat === rr.seat ? rr.driver : orig;
         const pu = this.st.pu?.[id];
         const elems = pu?.elements
@@ -397,8 +412,20 @@ export class WeekendInfo {
     return { hora: clock - antes, salida: clock, weather, agua: water.reduce((a, x) => a + x, 0) / water.length, tramos };
   }
 
-  /** Parrilla de una carrera: resultado de su clasificación aplicando sanciones según Art. B2.3.4b / B2.5.4b. */
+  /** Parrilla de una carrera, sin los eliminados y con lo que cambien las cartas. */
   grid(kind: SessionKind): number[] {
+    const f = this.st.fuera, m = kind === "RACE" ? this.st.parrillaMod : undefined;
+    let g = this.gridBase(kind);
+    if (f?.length) g = g.filter((id) => !f.includes(id));
+    if (!m) return g;
+    if (m.invertir) g = g.slice().reverse();
+    if (m.azar !== undefined) { const rng = new Rng(m.azar); g = g.map((id) => ({ id, x: rng.next() })).sort((a, b) => a.x - b.x).map((x) => x.id); }
+    const pri = (m.primero ?? []).filter((id) => g.includes(id)), ult = (m.ultimo ?? []).filter((id) => g.includes(id));
+    return [...pri, ...g.filter((id) => !pri.includes(id) && !ult.includes(id)), ...ult];
+  }
+
+  /** Parrilla de una carrera: resultado de su clasificación aplicando sanciones según Art. B2.3.4b / B2.5.4b. */
+  private gridBase(kind: SessionKind): number[] {
     const fija = kind === "RACE" || kind === "SPRINT" ? this.st.parrillas?.[kind] : undefined;
     const q: Pick<ResultRow, "id" | "classified">[] | undefined = fija ? fija.map((id) => ({ id })) : kind === "SPRINT" ? this.st.results.SQ : this.st.results.Q;
     const rawIds = q ? q.map((r) => r.id) : this.entrants().map((e) => e.id);
@@ -489,7 +516,7 @@ export class WeekendInfo {
       }
       temps.sort((a, b) => a - b);
       return { kind, rain: rainy / N, air: [temps[2], temps[N - 3]] as [number, number], track: tracks.reduce((a, b) => a + b, 0) / N };
-    });
+    }).filter((o) => !this.st.ciegas || !isRaceKind(o.kind)); // a ciegas, sin previsión de la carrera
   }
 }
 

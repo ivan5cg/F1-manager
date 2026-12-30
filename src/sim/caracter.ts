@@ -1,5 +1,6 @@
 // Carácter de cada piloto: cómo habla por radio (src/ui/voces.ts) y, con la moral baja, si obedece las órdenes del
 // muro (session.ts). Por nombre: hay abreviaturas repetidas entre épocas. Los que no están, según su nombre.
+import { sinAno } from "./sessionMeta";
 export type Caracter = "calmado" | "quejica" | "volcanico" | "cerebral" | "socarron" | "novato" | "autocritico";
 
 /** Carácter de cada piloto (por nombre: hay abreviaturas repetidas entre épocas). Los que no están, según su nombre. */
@@ -19,5 +20,5 @@ const CARACTER: Record<string, Caracter> = {
 };
 export const hash = (s: string) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 const TODOS_CARACTERES: Caracter[] = ["calmado", "quejica", "volcanico", "cerebral", "socarron", "novato", "autocritico"];
-export const caracterOf = (nombre: string): Caracter => CARACTER[nombre] ?? TODOS_CARACTERES[hash(nombre) % TODOS_CARACTERES.length];
+export const caracterOf = (nombre: string): Caracter => CARACTER[sinAno(nombre)] ?? TODOS_CARACTERES[hash(nombre) % TODOS_CARACTERES.length];
 

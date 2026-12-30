@@ -32,6 +32,7 @@ import { settlePkg } from "./tunel";
 import { claimTab } from "./pestanas";
 import type { GpPick } from "./grandPrix";
 import type { CopaPick } from "./copa";
+import { cerrarRonda } from "../sim/copaEspecial";
 import { SeasonState, driverStandings, teamStandings, pointsFor, RACE_POINTS, SPRINT_POINTS } from "../sim/season";
 import { newPreseasonWeekend, sessionsOf } from "../sim/weekendInfo";
 import type { Weekend } from "../sim/weekend";
@@ -116,9 +117,9 @@ async function finishSession(wk: Weekend, kind: SessionKind, sess: Session, simu
     s.weekend = null;
     if (s.copa) {
       const cm = await import("./copa");
+      cm.anotaRonda(s, st, sess);
       s.gridPens = sess.gridPenaltiesNext().map((g) => ({ nombre: sess.carById(g.carId).d.nombre, places: g.places, why: g.why }));
       extra = cm.trasCarreraHtml(s, gp, podiumMod.standingsHtml);
-      if (s.round >= calendarOf(s).length) anotaPalmares(cm.fichaPalmares(s));
     }
   } else if (kind === "RACE") {
     if (st.pu) s.pu = st.pu;
@@ -243,6 +244,45 @@ function empezarSuelto(slot: number, s: SeasonState) {
 const startGp = (slot: number) => (p: GpPick) => void import("./grandPrix").then((m) => empezarSuelto(slot, m.gpSeason(p)));
 const startCopa = (slot: number) => (p: CopaPick) => void import("./copa").then((m) => empezarSuelto(slot, m.copaSeason(p)));
 
+/** Lo que pasa entre carreras en un campeonato a medida (eliminados, robos, cambios de equipo), una vez y al salir de los resultados. */
+function cierraCopa(m: typeof import("./copa"), s: SeasonState) {
+  if (!s.copaEstado?.porCerrar) return;
+  cerrarRonda(s, calendarOf(s).length);
+  useSeason(s);
+  if (s.round >= calendarOf(s).length) anotaPalmares(m.fichaPalmares(s));
+  saveSeason(s);
+}
+/** Con tus dos pilotos eliminados: se corren solas las carreras que quedan. */
+function simulaResto(s: SeasonState) {
+  setBack(() => {});
+  const ov = document.createElement("div");
+  ov.className = "simov";
+  ov.innerHTML = `<div class="simbox"><span class="tab">Simulando</span><div class="bar"><b class="up">Lo que queda de campeonato</b><div id="restop" class="small"></div><div class="progress"><i id="restob" style="width:0"></i></div></div></div>`;
+  document.body.appendChild(ov);
+  void Promise.all([import("../sim/weekend"), import("./simulate"), import("./copa"), import("./salas/comun"), import("./summary")]).then(async ([wm, sm, cm, cs, sum]) => {
+    const total = calendarOf(s).length;
+    while (s.round < total && season === s) {
+      cs.crearFinDeSemana(s);
+      const st = s.weekend!, wk = new wm.Weekend(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
+      ov.querySelector("#restop")!.textContent = `${CIRCUITS[st.circuitId].gp} · carrera ${s.round + 1} de ${total}`;
+      for (let k = wk.nextKind(); k; k = wk.nextKind()) {
+        const sess = wk.build(k);
+        if (isRaceKind(k)) sess.autoPlayers = true;
+        await new Promise<void>((listo) => sm.runToEnd(sess, wk, (p) => { const b = ov.querySelector<HTMLElement>("#restob"); if (b) b.style.width = `${Math.round(p * 100)}%`; }, listo));
+        wk.finish(sess);
+        if (isRaceKind(k)) st.summaries = { ...st.summaries, [k]: sum.buildSummary(sess) };
+        if (k !== "RACE") continue;
+        s.rounds.push({ round: st.round, circuitId: st.circuitId, q: st.results.Q, sprint: st.results.SPRINT, race: st.results.RACE, raceTable: st.scoring?.RACE, sprintTable: st.scoring?.SPRINT, summary: st.summaries?.RACE, sprintSummary: st.summaries?.SPRINT });
+        s.round++;
+        s.weekend = null;
+        cm.anotaRonda(s, st, sess);
+        s.gridPens = sess.gridPenaltiesNext().map((g) => ({ nombre: sess.carById(g.carId).d.nombre, places: g.places, why: g.why }));
+        cierraCopa(cm, s);
+      }
+    }
+  }).catch((e) => console.error(e)).finally(() => { ov.remove(); clearSession(); nav.season(); });
+}
+
 /** Temporada nueva en una partida: lo que hubiera en ella se borra. */
 function newSeason(slot: number, s: SeasonState) {
   iniciarDesarrollo(s); // el dinero sale de la pista (economia.ts) y paga una mejora por periodo de túnel
@@ -284,8 +324,9 @@ const nav: Nav = {
     if (s?.copa) {
       void import("./copa").then((m) => {
         if (season !== s) return;
+        cierraCopa(m, s);
         const slot = getActiveSlot(), pick = m.copaPickOf(s);
-        m.copaScreen(nav, s, () => startCopa(slot)(pick), () => m.copaSetupScreen(nav, startCopa(slot), pick));
+        m.copaScreen(nav, s, () => startCopa(slot)(pick), () => m.copaSetupScreen(nav, startCopa(slot), pick), () => simulaResto(s));
       });
       return;
     }

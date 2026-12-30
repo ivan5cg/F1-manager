@@ -63,6 +63,9 @@ export interface DriverDef {
   academia?: string;
 }
 
+/** El nombre sin el año de las leyendas («Fernando Alonso 2012»): casco, cara, bandera y carácter son los suyos. */
+export const sinAno = (nombre: string) => nombre.replace(/ 20\d\d$/, "");
+
 export interface TeamDef {
   id: string; nombre: string; motor: string; color: string;
   agarre: number; potencia: number; resistencia: number; desgaste: number;

@@ -36,6 +36,33 @@ export interface ReglasCopa {
   lastre?: boolean;
   /** Averías, errores y accidentes (sin él, lo normal). */
   caos?: CaosId;
+  // ---- modos especiales (ver copaEspecial.ts)
+  /** Eliminación: cuántos pilotos corren la última carrera. */
+  eliminacion?: 4 | 5 | 6;
+  /** Rey de la pista: empiezas con el mejor coche y, cada vez que ganas, bajas al siguiente peor. */
+  rey?: boolean;
+  /** Si ganas, robas un piloto; si quedas último, te lo roban a ti. */
+  robo?: boolean;
+  /** Uno de tus pilotos ha firmado con un rival. */
+  traidor?: boolean;
+  /** Cada equipo, con su mejor piloto de hoy y una leyenda. */
+  leyendas?: boolean;
+  /** Antes de cada carrera, una carta a elegir de tres (ver cartas.ts). */
+  cartas?: boolean;
+  /** Las carreras se llevan sin tiempos ni previsión, solo con lo que cuentan tus pilotos. */
+  ciegas?: boolean;
+}
+
+/** Quita lo que no puede ir junto o no cabe en `n` carreras. Devuelve unas reglas nuevas. */
+export function normalizaReglas(r: ReglasCopa, n: number): ReglasCopa {
+  const c = { ...r };
+  if (!hayClasificacion(c)) delete c.pole;
+  if (n < 3 || c.eliminacion) delete c.descarte;
+  if (n < 2) { delete c.lastre; delete c.eliminacion; delete c.rey; delete c.robo; }
+  // el rey cambia de equipo: hacen falta coches distintos, y sus pilotos no son suyos mucho tiempo
+  if (c.rey) { c.coches = "reales"; delete c.robo; delete c.traidor; }
+  if (n < 3) delete c.traidor;
+  return c;
 }
 
 export const PUNTOS: Record<PuntosId, { nombre: string; que: string; carrera: number[]; sprint: number[] }> = {
@@ -53,6 +80,9 @@ export const PUNTOS: Record<PuntosId, { nombre: string; que: string; carrera: nu
 const DEL_COCHE = ["agarre", "potencia", "potenciaErs", "resistencia", "desgaste", "curvas", "energia", "aireSucio", "ritmoCarrera", "consumo", "fiabilidad"] as const;
 
 export const mejorCoche = (teams: TeamDef[]): TeamDef => teams.reduce((a, b) => (carLevel(b) > carLevel(a) ? b : a));
+
+/** Los campos del coche de un equipo. */
+export const cocheDe = (t: TeamDef): Partial<TeamDef> => Object.fromEntries(DEL_COCHE.map((k) => [k, t[k]]));
 
 /** La parrilla con todos los equipos en el mejor coche. */
 export function igualarCoches(teams: TeamDef[]): TeamDef[] {
@@ -150,4 +180,6 @@ export interface FichaPalmares {
   pos: number;
   coches: ReglasCopa["coches"];
   puntos: PuntosId;
+  /** Rey de la pista: con cuántos equipos has ganado. */
+  rey?: number;
 }

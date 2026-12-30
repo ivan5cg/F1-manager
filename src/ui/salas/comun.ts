@@ -12,6 +12,7 @@ import { saveFile, helmetSvg, reducedMotion } from "../visual";
 import { syncMood } from "../vestuario";
 import { hitosHtml } from "../ritual";
 import { prepararFindeCopa } from "../../sim/copa";
+import { prepararEspeciales } from "../../sim/copaEspecial";
 import { aplicarSetupTecnicoPaddock } from "../../sim/encuentros";
 
 export interface Nav {
@@ -135,7 +136,7 @@ export function crearFinDeSemana(s: SeasonState): boolean {
   // paquete aerodinámico nuevo: el programa de libres para probarlo (el último elegido, o equilibrado)
   if (s.dev?.aero?.pkgs.some((p) => p.ready === s.round)) s.weekend.pkgTest = s.dev.aero.pkgs.find((p) => p.ready === s.round)!.programa ?? "equilibrado";
   aplicarSetupTecnicoPaddock(s, s.weekend);
-  if (s.copa) prepararFindeCopa(s, s.weekend, TEAMS, cal.length);
+  if (s.copa) { prepararFindeCopa(s, s.weekend, TEAMS, cal.length); prepararEspeciales(s, s.weekend); }
   else syncMood(s);
   // sanciones sin cumplir de la carrera anterior: puestos en esta parrilla (por nombre: el asiento puede cambiar)
   if (s.gridPens?.length) {
@@ -227,7 +228,7 @@ export function resultsSheet(kind: SessionKind, rows: ResultRow[], playerTeam: s
 }
 
 /** Un gran premio ya corrido: carrera (con su resumen si se guardó), sprint y clasificación. */
-export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonState["hitos"]) {
+export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonState["hitos"], alCerrar?: () => void) {
   const c = CIRCUITS[r.circuitId];
   const block = (kind: SessionKind, rows: ResultRow[] | undefined, table?: number[], sum?: RaceSummary) => !rows ? "" :
     `<h2 style="margin-top:14px">${SESSION_NAMES[kind]}</h2>${resultsTable(kind, rows, playerTeam, table)}${sum ? `<div class="sumwrap" data-sumwrap="${kind}">${sum.photoCount ? `<div data-photos="${kind}"></div>` : ""}</div>` : ""}`;
@@ -236,7 +237,7 @@ export function roundSheet(r: RoundResult, playerTeam: string, hitosOf?: SeasonS
     ${r.summary ? `<div data-portada="1"></div>` : ""}
     ${block("RACE", r.race, r.raceTable, r.summary)}${block("SPRINT", r.sprint, r.sprintTable, r.sprintSummary)}${block("Q", r.q)}
     ${!r.summary ? `<div class="small dim" style="margin-top:8px">De esta carrera no se guardaron las gráficas (se corrió con una versión anterior).</div>` : ""}
-    <button data-close style="width:100%;margin-top:10px">Cerrar</button>`);
+    <button data-close style="width:100%;margin-top:10px">Cerrar</button>`, alCerrar);
   if (r.summary || r.sprintSummary) {
     void Promise.all([
       import("../summary"),

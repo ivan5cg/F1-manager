@@ -59,6 +59,25 @@ export interface Cell {
   p0?: number;
 }
 
+/** Banda de lluvia que llega al circuito (0, 0) dentro de `en` minutos y descarga unos `dura` minutos a `mmh` mm/h. */
+export function bandaLluvia(w: WeatherState, r: { en: number; mmh: number; dura: number }, rng: Rng) {
+  const ws = w.windSpeed / 60; // km/min
+  const ux = Math.cos(w.windDir), uy = Math.sin(w.windDir), px = -uy, py = ux;
+  const T = r.en;
+  const dist = ws * T;
+  // madura al llegar: GROW (0,3) < edad/vida < DECAY (0,55) mientras pasa
+  const life = 4 * (T + r.dura);
+  for (let lat = -14; lat <= 14; lat += 7) {
+    w.cells.push({
+      x: -ux * dist + px * lat + rng.gauss(0, 0.6), y: -uy * dist + py * lat + rng.gauss(0, 0.6),
+      vx: ux * ws, vy: uy * ws,
+      sigma: clamp((ws * r.dura) / 3, 1.2, 9), ax: 2.4, ang: w.windDir + Math.PI / 2 + rng.gauss(0, 0.1),
+      peak: r.mmh * rng.range(0.95, 1.2) * (Math.abs(lat) > 10 ? 0.7 : 1),
+      age: 0.42 * life - T, life, seed: rng.range(0, 1000),
+    });
+  }
+}
+
 /** Fotograma del radar: las células en un momento dado (dz: cuánto se ha desplazado la llovizna con el viento, km). */
 export interface RadarFrame { clock: number; cells: Cell[]; drizzle: number; dz?: [number, number] }
 

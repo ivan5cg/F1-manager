@@ -3,7 +3,7 @@
 import type { SeasonState } from "../sim/season";
 import { FIRST_YEAR } from "../sim/career";
 import { nextKindOf } from "../sim/weekendInfo";
-import { BASE_TEAMS as BASE_TEAMS_2026, BASE_TEAMS_2027, CIRCUITS, CALENDARIO_2027, calendarOf } from "./data";
+import { BASE_TEAMS as BASE_TEAMS_2026, BASE_TEAMS_2027, CIRCUITS, CALENDARIO_2027, DRIVERS, calendarOf } from "./data";
 import { esc, flagHtml, hayWebGL2 } from "./common";
 import { loadPrefs } from "./store";
 
@@ -12,7 +12,7 @@ export const yearOf = (s: SeasonState) => s.year ?? FIRST_YEAR;
 /** ¿Toca la reunión? Antes de la carrera de un fin de semana (no en la pretemporada), si aún no se ha hecho. */
 export function necesitaReunion(s: SeasonState | null | undefined): boolean {
   const st = s?.weekend;
-  return !!s && !!st && !st.preseason && !st.reunion && nextKindOf(st) === "RACE";
+  return !!s && !!st && !st.preseason && !st.reunion && !st.ciegas && !(s.copaEstado && !DRIVERS.some((d) => d.team.id === s.playerTeam && !st.fuera?.includes(d.id))) && nextKindOf(st) === "RACE";
 }
 
 /**
