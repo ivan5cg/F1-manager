@@ -76,7 +76,7 @@ export function previaHtml(s: SeasonState, st: WeekendState, rain: number | unde
   const mine = allTrofeos(s, at, gpOf).filter((t) => t.circuitId === st.circuitId).sort((a, b) => a.pos - b.pos)[0];
   const rec = s.records?.[st.circuitId];
   const estrenan = s.gp ? [] : estrenosDe(s);
-  return `<div class="panel previa"><div class="hd"><span class="t">📺 La previa</span><span class="small">${s.gp ? "Gran premio" : `Ronda ${st.round} de ${n}`}</span></div><div class="bd">
+  return `<div class="panel previa"><div class="hd"><span class="t">📺 La previa</span><span class="small">${s.gp && !s.copa ? "Gran premio" : `Ronda ${st.round} de ${n}`}</span></div><div class="bd">
     <div class="row" style="gap:10px;align-items:center"><span class="pflag">${flagHtml(def.bandera)}</span><div><b>${esc(def.gp)}</b><div class="small dim">${esc(def.nombre)} · ${def.vueltas} vueltas</div></div></div>
     <div class="small" style="margin-top:6px"><b>La clave:</b> ${keys.map(esc).join(" ")}</div>
     ${rain !== undefined ? `<div class="small" style="margin-top:4px"><b>El tiempo para la carrera:</b> ${rain >= 0.6 ? "lluvia casi segura" : rain >= 0.35 ? "puede llover" : rain >= 0.15 ? "alguna nube, poca lluvia" : "seco"} (${Math.round(rain * 100)} %).</div>` : ""}

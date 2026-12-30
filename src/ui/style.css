@@ -1492,3 +1492,13 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 /* contador de vueltas o de tiempo teñido con la bandera: amarilla (SC, VSC o amarilla en una zona) o roja */
 
 /* tarjetas de piloto en libres/quali: los botones no se salen en móvil; la pregunta va en su propia fila */
+
+/* campeonato a medida */
+.copa-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.copa-ideas button { padding: 9px 11px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+.copa-nombre { display: flex; align-items: center; gap: 8px; }
+.copa-nombre input { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: var(--srf2, #1e242d); border: 1px solid var(--line, #2c3440); border-radius: 8px; }
+.copa-que { margin: -4px 0 8px; }
+.copa-carr { gap: 5px; }
+.copa-carr b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-item.copa-carr button { padding: 8px 10px; }

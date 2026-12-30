@@ -41,6 +41,7 @@ export class Weekend extends WeekendInfo {
       heatHazard: this.st.heatHazard,
       coolingVest: this.st.coolingVest,
       pitLaneStart: isRaceKind(kind) ? this.st.pitLaneStart : undefined,
+      puntos: kind === "RACE" || kind === "SPRINT" ? this.st.puntos?.[kind] : undefined,
     });
     if (kind === "RACE") this.applyReunion(sess);
     if (kind === "RACE") {
@@ -112,6 +113,7 @@ export class Weekend extends WeekendInfo {
       heatHazard: this.st.heatHazard,
       coolingVest: this.st.coolingVest,
       pitLaneStart: isRaceKind(kind) ? this.st.pitLaneStart : undefined,
+      puntos: kind === "RACE" || kind === "SPRINT" ? this.st.puntos?.[kind] : undefined,
     });
     applySnapshot(sess, snap);
     return sess;
@@ -159,7 +161,7 @@ export class Weekend extends WeekendInfo {
       }
     }
     if (sess.longRuns.length) this.st.longRuns = { ...this.st.longRuns, [sess.kind]: sess.longRuns };
-    const table = sess.pointsTable();
+    const table = sess.pointsTable() ?? (sess.kind === "RACE" || sess.kind === "SPRINT" ? this.st.puntos?.[sess.kind] : undefined);
     if (table) this.st.scoring = { ...this.st.scoring, [sess.kind]: table };
     this.st.rubber = sess.rubber;
     if (sess.sessionWet) {

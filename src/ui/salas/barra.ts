@@ -182,7 +182,7 @@ export function resumenSalas(
 
   // Tablón y cronometraje
   let tabResumen = "Calendario, mundiales y rendimiento";
-  if (s.gp) {
+  if (s.gp && !s.copa) {
     const doneS = st ? Object.keys(st.results).length : 0;
     tabResumen = doneS ? `${doneS} ${doneS === 1 ? "sesión completada" : "sesiones completadas"}` : "Resultados de las sesiones";
   } else if (s.rounds.length) {
@@ -190,7 +190,7 @@ export function resumenSalas(
     const pos = ts.findIndex((x) => x.team.id === s.playerTeam) + 1;
     tabResumen = `${ord(pos)} constructores (${ts[pos - 1]?.points ?? 0} pts) · ${s.rounds.length}/${cal.length} GP`;
   } else {
-    tabResumen = `Calendario de ${cal.length} GP · mundiales y gráfica`;
+    tabResumen = `Calendario de ${cal.length} GP · ${s.copa ? "clasificación del campeonato" : "mundiales y gráfica"}`;
   }
 
   // Dirección de carrera
@@ -290,7 +290,7 @@ function ctaInfo(s: SeasonState, modo: HubModo, pending: SessionSnapshot | null)
     const next = nextKindOf(st);
     if (next) return { icono: "▶", texto: SHORT_SESSION[next], kind: "session" };
   }
-  return { icono: "🏁", texto: s.gp ? "Inicio" : "Temporada", kind: "back" };
+  return { icono: "🏁", texto: s.copa ? "Campeonato" : s.gp ? "Inicio" : "Temporada", kind: "back" };
 }
 
 /** HTML de la barra rápida fija abajo: CTA principal, Garaje, Oficina, Prensa, Tablón y «⋯». */
@@ -334,7 +334,7 @@ export function wireBarraRapida(
         const next = nextKindOf(s.weekend);
         if (next) lanzarConGuarda(() => nav.session(next));
       } else if (k === "back") {
-        if (s.gp) nav.home(); else nav.season();
+        if (s.gp && !s.copa) nav.home(); else nav.season();
       }
     };
   }

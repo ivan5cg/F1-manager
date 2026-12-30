@@ -829,6 +829,8 @@ export interface SessionOptions {
   coolingVest?: Record<number, boolean>;
   /** Coches que salen desde el pit-lane (por rotura de parque cerrado o sanción, Art. B3.5.3 / B5.3). */
   pitLaneStart?: Record<number, { why: string }>;
+  /** Campeonato a medida: puntos que reparte esta carrera (sin ellos, los del reglamento). */
+  puntos?: number[];
 }
 
 /** Puntos de moral que vale el compromiso entero con el plan a la hora de obedecer (ver `disobeys`). */
@@ -1991,8 +1993,9 @@ export class Session {
     const lateWin = rem <= (sprint ? 4 : 10);
     if (lateWin && pos >= 0) {
       if (pos < (sprint ? 3 : 4)) return true; // victoria / podio
-      if (sprint ? (pos >= 6 && pos < 9) : (pos >= 8 && pos < 12)) return true; // frontera de puntos
-      if (c.d.agresividad >= 74 && rem <= (sprint ? 3 : 6) && pos < (sprint ? 8 : 10)) return true; // top puntos, pilotos muy agresivos
+      const n = this.puestosConPuntos();
+      if (pos >= n - 2 && pos < n + (sprint ? 1 : 2)) return true; // frontera de puntos
+      if (c.d.agresividad >= 74 && rem <= (sprint ? 3 : 6) && pos < n) return true; // top puntos, pilotos muy agresivos
     }
     // 3. Relanzada tras coche de seguridad o bandera roja (las 2 vueltas antes de rehabilitar MO/DRS) en el top 10
     const afterRestart = this.leaderLap >= 2 && this.leaderLap + 1 < this.drsEnabledFromLap;
@@ -2006,8 +2009,8 @@ export class Session {
     const ord = this.lapOrder[this.leaderLap];
     const pos = ord ? ord.indexOf(c.id) : -1;
     const left = this.laps - this.lapsDone(c);
-    // últimas 10 vueltas: todo el top 10 defiende puntos
-    if (left <= 10 && pos >= 0 && pos < 10) return "defend";
+    // últimas 10 vueltas: todo el top 10 defiende puntos (o los que puntúen en un campeonato a medida)
+    if (left <= 10 && pos >= 0 && pos < (this.opt.puntos?.length ?? 10)) return "defend";
     // cabeza y podio (P1-P3): defienden la posición en pista desde que se estabiliza la salida,
     // siempre que aún tengan goma (no se inmolan con gomas muertas ante estrategias distintas)
     if (pos >= 0 && pos < 3 && this.lapsDone(c) >= 2 && c.tyres && setWear(c.tyres) < COMPOUNDS[c.tyres.c].cliff) return "defend";
@@ -2367,6 +2370,17 @@ export class Session {
 
   /** Puntos de una carrera suspendida y no reanudada (null: los normales). */
   pointsTable(): number[] | null {
+    const t = this.tablaAcortada(), p = this.opt.puntos;
+    // con otra puntuación, la misma parte que se queda el ganador con la normal
+    if (!t || !p) return t;
+    const k = (t[0] ?? 0) / (this.kind === "SPRINT" ? 8 : 25);
+    return k ? p.map((x) => Math.ceil(x * k)) : [];
+  }
+
+  /** Hasta qué puesto se puntúa en esta carrera. */
+  puestosConPuntos(): number { return this.opt.puntos?.length ?? (this.kind === "SPRINT" ? 8 : 10); }
+
+  private tablaAcortada(): number[] | null {
     if (!this.shortened) return null;
     if (this.greenLeaderLaps < 2 || this.shortened.laps < 2) return [];
     const pct = this.shortened.laps / this.laps;

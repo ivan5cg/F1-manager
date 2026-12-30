@@ -1,3 +1,4 @@
+import type { FichaPalmares } from "../sim/copa";
 import type { SeasonState } from "../sim/season";
 import { stripForSave } from "../sim/weekendInfo";
 import { parseSnapshot, SessionSnapshot, replacer, reviver } from "../sim/snapshot";
@@ -6,7 +7,7 @@ import { DEFAULT_SOUND, type SoundPrefs } from "./audio";
 import { tabBlocked } from "./pestanas";
 
 // ---------------------------------------------------------------- partidas
-// Hay SLOTS partidas guardadas, cada una con su temporada, su sesión a medias y su marca de
+// Cada modo (temporada, gran premio y campeonato a medida) tiene dos partidas guardadas (MODOS), cada una con su temporada, su sesión a medias y su marca de
 // «aparcada». La 1 usa las claves de siempre (así siguen las partidas de antes); la activa se
 // recuerda entre visitas. Todo vive en este navegador: para llevarla a otro sitio, exportar.
 //
@@ -15,17 +16,27 @@ import { tabBlocked } from "./pestanas";
 // se manda a IndexedDB sin esperar. Sin IndexedDB (algunos modos privados), todo sigue en
 // localStorage como antes. Los ajustes y la partida activa siguen siempre en localStorage: son
 // pequeños y se leen al arrancar.
-export const SLOTS = 3;
+export type Modo = "temporada" | "gp" | "copa";
+/** Las partidas de cada modo. El número es fijo (va en las claves guardadas): el 0 es el gran premio de siempre. */
+export const MODOS: Record<Modo, number[]> = { temporada: [1, 2], gp: [0, 10], copa: [20, 21] };
+/** La tercera temporada de cuando había tres: se sigue jugando hasta que se borra, y no se ofrece para partidas nuevas. */
+const TEMPORADA_VIEJA = 3;
+const TODAS = [...MODOS.temporada, TEMPORADA_VIEJA, ...MODOS.copa, ...MODOS.gp];
+export const modoDe = (n: number): Modo => (MODOS.gp.includes(n) ? "gp" : MODOS.copa.includes(n) ? "copa" : "temporada");
+/** Número de la partida dentro de su modo (1 o 2; 3, la temporada antigua). */
+export const numeroDe = (n: number): number => (n === TEMPORADA_VIEJA ? 3 : MODOS[modoDe(n)].indexOf(n) + 1);
 const ACTIVE = "muro-ranura";
-/** Modo gran premio: un fin de semana suelto, guardado aparte (no ocupa ninguna de las partidas). */
-export const GP_SLOT = 0;
-const suffix = (n: number) => (n === 1 ? "" : `-${n}`);
-const seasonKey = (n: number) => (n === GP_SLOT ? "muro-gp-temporada" : `muro-temporada-2026${suffix(n)}`);
-const sessionKey = (n: number) => (n === GP_SLOT ? "muro-gp-sesion" : `muro-sesion-2026${suffix(n)}`);
-const parkedKey = (n: number) => (n === GP_SLOT ? "muro-gp-aparcada" : `muro-sesion-aparcada${suffix(n)}`);
+const clave = (n: number, temporada: string, corta: string) => {
+  const m = modoDe(n), k = numeroDe(n);
+  return (m === "temporada" ? temporada : `muro-${m}-${corta}`) + (k === 1 ? "" : `-${k}`);
+};
+const seasonKey = (n: number) => clave(n, "muro-temporada-2026", "temporada");
+const sessionKey = (n: number) => clave(n, "muro-sesion-2026", "sesion");
+const parkedKey = (n: number) => clave(n, "muro-sesion-aparcada", "aparcada");
+const PALMARES = "muro-palmares";
 const PHOTO_PREFIX = "muro-fotos-";
 const photoKey = (n: number, round: number, kind = "RACE") => `${PHOTO_PREFIX}${n}-${round}-${kind}`;
-const SLOT_KEYS = Array.from({ length: SLOTS }, (_, i) => [seasonKey(i + 1), sessionKey(i + 1), parkedKey(i + 1)]).flat();
+const SLOT_KEYS = [...TODAS.flatMap((n) => [seasonKey(n), sessionKey(n), parkedKey(n)]), PALMARES];
 
 /** Último error de almacenamiento (cuota llena, etc.), si lo hubo. */
 let storageErr: string | null = null;
@@ -115,7 +126,7 @@ export async function storageUse(): Promise<{ used: number; persisted: boolean }
 export function getActiveSlot(): number {
   const raw = lsGet(ACTIVE);
   const n = Number(raw);
-  return raw !== null && n >= GP_SLOT && n <= SLOTS ? n : 1;
+  return raw !== null && TODAS.includes(n) ? n : 1;
 }
 export function setActiveSlot(n: number) {
   if (tabBlocked()) return;
@@ -175,13 +186,19 @@ export function deleteSlot(n: number) {
   if (cache && !tabBlocked()) db.delByPrefix(`${PHOTO_PREFIX}${n}-`).catch((e) => { console.warn("IndexedDB photos del:", e); });
 }
 
-/** Resumen de cada partida para la pantalla de inicio. */
-export function slotList(): { slot: number; season: SeasonState | null; midSession: boolean }[] {
-  return Array.from({ length: SLOTS }, (_, i) => {
-    const slot = i + 1;
-    return { slot, season: loadSeason(slot), midSession: !!get(sessionKey(slot)) };
-  });
+export interface Partida { slot: number; season: SeasonState | null; midSession: boolean }
+const partida = (slot: number): Partida => ({ slot, season: loadSeason(slot), midSession: !!get(sessionKey(slot)) });
+/** Las partidas de un modo donde puede ir una nueva (vacías o no). */
+export const huecosDe = (m: Modo): Partida[] => MODOS[m].map(partida);
+/** Todas las partidas empezadas, para la pantalla de inicio. */
+export const partidasGuardadas = (): (Partida & { season: SeasonState })[] => TODAS.map(partida).filter((x): x is Partida & { season: SeasonState } => !!x.season);
+
+// ---------------------------------------------------------------- palmarés
+/** Los campeonatos a medida terminados, del más reciente al más antiguo. */
+export function loadPalmares(): FichaPalmares[] {
+  try { const o = JSON.parse(get(PALMARES) ?? "[]"); return Array.isArray(o) ? o : []; } catch { return []; }
 }
+export function anotaPalmares(f: FichaPalmares) { put(PALMARES, JSON.stringify([f, ...loadPalmares()].slice(0, 60))); }
 
 // ---------------------------------------------------------------- avisos de copia de seguridad
 /** ¿Está instalada en la pantalla de inicio? (entonces el navegador no borra sus datos por no usarse) */

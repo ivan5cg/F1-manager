@@ -26,12 +26,12 @@ import {
   citarParaTantear,
   type Encuentro,
 } from "../sim/encuentros";
-import { yearOf, gpWhere, fueraDeTemporada3d, necesitaReunion } from "./temporadaMeta";
+import { yearOf, gpWhere, copaWhere, fueraDeTemporada3d, necesitaReunion } from "./temporadaMeta";
 import { canInstall, onInstallChange, promptInstall } from "./pwa";
 import { helmetSvg, skyGradient, lightAt, reducedMotion, forecastIcon, teamCrest } from "./visual";
 import { jefeDelJugador } from "../paddock/jefes";
 import { SESSION_NAMES, isRaceKind, type SessionKind, type ResultRow, type TeamDef } from "../sim/sessionMeta";
-import { GP_SLOT, hasSession, saveSeason, loadSeason, slotList, getActiveSlot, deleteSlot, checkImport, importInto, SLOTS, storageUse, installed, isSafariLike, exportDue, loadPrefs, savePrefs } from "./store";
+import { saveSeason, loadSeason, partidasGuardadas, huecosDe, numeroDe, modoDe, type Modo, getActiveSlot, deleteSlot, checkImport, importInto, loadPalmares, storageUse, installed, isSafariLike, exportDue, loadPrefs, savePrefs } from "./store";
 import { promesasHtml, syncMood } from "./vestuario";
 import { galaHtml, galaOf } from "./ritual";
 import { settlePkg } from "./tunel";
@@ -74,21 +74,28 @@ function seasonMark(s: SeasonState, h: number): string {
   return `<span class="teamdot" style="background:${seasonTeam(s).color};height:${h}px"></span>`;
 }
 
-/** Dónde va una partida nueva (o importada): la primera vacía o, si están todas llenas, la que elija el jugador. */
-function chooseSlot(what: string, onPick: (slot: number) => void) {
-  const list = slotList();
+/** Dónde va una partida nueva (o importada): la primera vacía de su modo o, si están llenas, la que elija el jugador. */
+function chooseSlot(modo: Modo, what: string, onPick: (slot: number) => void) {
+  const list = huecosDe(modo);
   const empty = list.find((x) => !x.season);
   if (empty) return onPick(empty.slot);
   const { el, close } = sheet(`<div class="row"><b class="up grow">${esc(what)}</b><button data-close>Cancelar</button></div>
-    <div class="small dim" style="margin:4px 0 8px">Las ${SLOTS} partidas están ocupadas. ¿Cuál sustituyes? Se borra entera (si la quieres guardar, expórtala antes).</div>
-    ${list.map(({ slot, season }) => { const t = seasonTeam(season!); return `<div class="slotrow"><span class="slotn">${slot}</span>${seasonMark(season!, 28)}<div class="grow"><b>${esc(t.name)}</b><br><span class="small dim">${slotWhere(season!)}</span></div><button data-over="${slot}">Sustituir</button></div>`; }).join("")}`);
+    <div class="small dim" style="margin:4px 0 8px">Las ${list.length} partidas de este modo están ocupadas. ¿Cuál sustituyes? Se borra entera (si la quieres guardar, expórtala antes).</div>
+    ${list.map(({ slot, season }) => { const t = seasonTeam(season!); return `<div class="slotrow"><span class="slotn">${numeroDe(slot)}</span>${seasonMark(season!, 28)}<div class="grow"><b>${esc(t.name)}</b><br><span class="small dim">${partidaWhere(season!, false)}</span></div><button data-over="${slot}">Sustituir</button></div>`; }).join("")}`);
   el.querySelectorAll<HTMLButtonElement>("[data-over]").forEach((b) => (b.onclick = async () => {
     const n = Number(b.dataset.over);
-    if (!(await confirmSheet(`¿Borrar la partida ${n} (${seasonTeam(list[n - 1].season!).name})?`, "Sustituir"))) return;
+    if (!(await confirmSheet(`¿Borrar la partida ${numeroDe(n)} (${seasonTeam(list.find((x) => x.slot === n)!.season!).name})?`, "Sustituir"))) return;
     close();
     onPick(n);
   }));
 }
+
+/** Por dónde va una partida de cualquier modo. */
+function partidaWhere(s: SeasonState, midSession: boolean): string {
+  if (s.copa) return copaWhere(s) + (midSession ? ` · <span class="yellow">sesión a medias</span>` : "");
+  return s.gp ? gpWhere(s, midSession) : slotWhere(s) + (midSession ? ` · <span class="yellow">sesión a medias</span>` : "");
+}
+const MODO_NOMBRE: Record<Modo, string> = { temporada: "Temporada", gp: "Gran premio", copa: "Campeonato" };
 
 /** Por dónde va una temporada guardada. */
 function slotWhere(s: SeasonState): string {
@@ -99,10 +106,10 @@ function slotWhere(s: SeasonState): string {
 }
 
 export function startScreen(nav: Nav, notice = "") {
-  const list = slotList();
+  const list = partidasGuardadas();
   const active = getActiveSlot();
-  const any = list.some((x) => x.season);
-  const gpSave = loadSeason(GP_SLOT);
+  const any = list.length > 0;
+  const palmares = loadPalmares(), titulos = palmares.filter((x) => x.piloto.pos === 1 || x.pos === 1).length;
   app().innerHTML = `
   <div style="padding-bottom:16px">
     <div class="hero"><canvas id="herocv" aria-hidden="true"></canvas>
@@ -113,11 +120,10 @@ export function startScreen(nav: Nav, notice = "") {
     ${any && isSafariLike() && !installed() && !loadPrefs().sinAvisoSafari ? `<div class="notice" id="safari"><div class="grow small">Instala el juego en la pantalla de inicio (Compartir → «Añadir a pantalla de inicio») o exporta la partida: Safari borra los datos de las webs que no se usan en 7 días.</div><button id="safarix" aria-label="No volver a mostrar">✕</button></div>` : ""}
     ${any ? `<div class="panel"><div class="hd"><span class="t">Tus partidas</span></div><div class="bd" style="padding:0">
       ${list.map(({ slot, season, midSession }) => {
-        if (!season) return `<div class="slotrow empty"><span class="slotn">${slot}</span><span class="grow dim small">Vacía</span></div>`;
         const t = seasonTeam(season);
-        return `<div class="slotrow${slot === active ? " on" : ""}"><span class="slotn">${slot}</span>${seasonMark(season, 34)}
-          <div class="grow" style="min-width:0"><b class="up">${esc(t.name)}</b> <span class="small dim">· ${season.equipo ? "equipo propio" : "equipo real"}</span><br><span class="small">${slotWhere(season)}${midSession ? ` · <span class="yellow">sesión a medias</span>` : ""}</span></div>
-          <button data-more="${slot}" aria-label="Más opciones de la partida ${slot}">⋯</button><button class="${slot === active ? "red" : ""}" data-open="${slot}">Seguir</button></div>`;
+        return `<div class="slotrow${slot === active ? " on" : ""}">${seasonMark(season, 34)}
+          <div class="grow" style="min-width:0"><b class="up">${esc(t.name)}</b> <span class="small dim">· ${MODO_NOMBRE[modoDe(slot)]} ${numeroDe(slot)}${season.equipo ? " · equipo propio" : ""}</span><br><span class="small">${partidaWhere(season, midSession)}</span></div>
+          <button data-more="${slot}" aria-label="Más opciones: ${MODO_NOMBRE[modoDe(slot)].toLowerCase()} ${numeroDe(slot)}">⋯</button><button class="${slot === active ? "red" : ""}" data-open="${slot}">${season.gp && season.round >= calendarOf(season).length ? "Ver" : "Seguir"}</button></div>`;
       }).join("")}
       ${notice ? `<div class="small green" style="padding:6px 10px">${notice}</div>` : ""}
       <div class="small dim" style="padding:6px 10px">Las partidas se guardan en este navegador. Para no perderlas o llevarlas a otro dispositivo, expórtalas (⋯) e impórtalas allí.<span id="stuse"></span></div>
@@ -130,16 +136,19 @@ export function startScreen(nav: Nav, notice = "") {
         <button class="newcard" id="build"><b>Crea tu equipo</b><span>Ficha pilotos, jefe, técnico y motor con 100 M de techo de gasto, y gestiona las unidades de potencia.</span></button>
       </div>
     </div></div>
+    <div class="panel"><div class="hd"><span class="t">Campeonato a medida</span></div><div class="bd">
+      <button class="newcard wide" id="copanew"><b>Monta tu campeonato</b><span>De una carrera a ${Object.keys(CIRCUITS).length}, con sprint donde quieras. Tú pones la puntuación, la parrilla y el tiempo, y si los coches son los reales o todos iguales.</span></button>
+      ${palmares.length ? `<button id="palmares" style="width:100%;margin-top:8px">🏆 Palmarés · ${titulos} ${titulos === 1 ? "título" : "títulos"} en ${palmares.length} ${palmares.length === 1 ? "campeonato" : "campeonatos"}</button>` : ""}
+    </div></div>
     <div class="panel"><div class="hd"><span class="t">Gran premio</span></div><div class="bd">
-      ${gpSave ? `<div class="slotrow${active === GP_SLOT ? " on" : ""}" style="margin:-4px -10px 8px"><span class="teamdot" style="background:${seasonTeam(gpSave).color};height:34px"></span><div class="grow" style="min-width:0"><b class="up">Tu gran premio</b><br><span class="small">${gpWhere(gpSave, hasSession(GP_SLOT))}</span></div><button class="${active === GP_SLOT ? "red" : ""}" id="gpopen">${gpSave.rounds.length ? "Ver" : "Seguir"}</button></div>` : ""}
-      <button class="newcard wide gpcard" id="gpnew"><b>${gpSave ? "Otro gran premio" : "Gran premio suelto"}</b><span>Eliges equipo, circuito y tiempo, y disputas un fin de semana entero: libres, clasificación, sprint si lo hay y carrera.${gpSave ? " Sustituye al que tienes guardado." : ""}</span></button>
+      <button class="newcard wide gpcard" id="gpnew"><b>Gran premio suelto</b><span>Eliges equipo, circuito y tiempo, y disputas un fin de semana entero: libres, clasificación, sprint si lo hay y carrera.</span></button>
     </div></div>
     <div class="panel"><div class="hd"><span class="t">Modo escenario</span></div><div class="bd">
       <button class="newcard wide" id="scen"><b>Escenarios</b><span>Once carreras reales de 2010 a 2024, a mitad de carrera y con la parrilla de aquel año. Te toca decidir en el muro: Abu Dabi 2010, Canadá 2011, Mónaco 2016, Abu Dabi 2021...</span></button>
     </div></div>
     <div style="padding:0 10px"><button id="import" style="width:100%">Importar partida desde un archivo</button><input type="file" id="importf" accept=".json,application/json" hidden></div>
   </div>`;
-  $("#real").onclick = () => chooseSlot("Nueva temporada", (slot) => nav.pickTeam(slot));
+  $("#real").onclick = () => chooseSlot("temporada", "Nueva temporada", (slot) => nav.pickTeam(slot));
   document.querySelectorAll<HTMLButtonElement>("[data-cal]").forEach((b) => (b.onclick = () => {
     const p = loadPrefs(); p.calendario = b.dataset.cal as "corta" | "completa"; savePrefs(p);
     document.querySelectorAll<HTMLElement>("[data-cal]").forEach((x) => x.classList.toggle("on", x === b));
@@ -157,12 +166,14 @@ export function startScreen(nav: Nav, notice = "") {
   };
   renderInstall();
   const offInstall = onInstallChange(() => { if (!renderInstall()) offInstall(); });
-  $("#build").onclick = () => chooseSlot("Nueva temporada", (slot) => nav.build(slot));
+  $("#build").onclick = () => chooseSlot("temporada", "Nueva temporada", (slot) => nav.build(slot));
   $("#scen").onclick = () => nav.scenarios();
-  $("#gpnew").onclick = async () => { if (gpSave && !gpSave.rounds.length && !(await confirmSheet("¿Empezar otro gran premio? El que tienes a medias se borra.", "Empezar otro"))) return; nav.gp(); };
-  const gpo = document.getElementById("gpopen");
-  if (gpo && !gpSave?.rounds.length) prepararEntradaPaddock(gpo);
-  if (gpo) gpo.onclick = () => nav.openGp();
+  $("#gpnew").onclick = () => chooseSlot("gp", "Gran premio suelto", (slot) => nav.gp(slot));
+  $("#copanew").onclick = () => chooseSlot("copa", "Campeonato a medida", (slot) => nav.copa(slot));
+  const pal = document.getElementById("palmares");
+  if (pal) pal.onclick = () => void import("./copa").then((m) => m.palmaresSheet());
+  const gpo = list.find((x) => x.slot === active && x.season.gp && !x.season.copa && !x.season.rounds.length);
+  if (gpo) prepararEntradaPaddock($(`[data-open="${active}"]`));
   document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => (b.onclick = () => nav.open(Number(b.dataset.open))));
   document.querySelectorAll<HTMLElement>("[data-more]").forEach((b) => (b.onclick = () => slotSheet(nav, Number(b.dataset.more))));
   const inp = $<HTMLInputElement>("#importf");
@@ -174,9 +185,9 @@ export function startScreen(nav: Nav, notice = "") {
     const chk = checkImport(await f.text());
     if (!chk.ok) { void alertSheet(chk.why); return; }
     const t = seasonTeam(chk.season);
-    chooseSlot("Importar partida", (slot) => {
+    chooseSlot(chk.season.copa ? "copa" : chk.season.gp ? "gp" : "temporada", "Importar partida", (slot) => {
       if (!importInto(slot, chk.file)) { void alertSheet("No se ha podido guardar: el navegador no deja más espacio."); return; }
-      startScreen(nav, `Importada en la partida ${slot}: ${esc(t.name)}, ${slotWhere(chk.season)}.`);
+      startScreen(nav, `Importada: ${esc(t.name)}, ${partidaWhere(chk.season, false)}.`);
     });
   };
   // espacio que ocupa el juego (se sabe un poco después)
@@ -186,7 +197,7 @@ export function startScreen(nav: Nav, notice = "") {
     const mb = u.used / 1048576;
     el.textContent = ` Ocupan ${mb < 0.1 ? "menos de 0,1" : mb.toFixed(1).replace(".", ",")} MB${u.persisted ? "; el navegador no las borrará por su cuenta" : ""}.`;
   });
-  const cur = active === GP_SLOT ? gpSave : list[active - 1]?.season;
+  const cur = list.find((x) => x.slot === active);
   setBack(cur ? () => nav.open(active) : null);
   // la carrera de fondo se monta después de pintar la pantalla (tarda unas décimas)
   setTimeout(() => {
@@ -200,15 +211,15 @@ function slotSheet(nav: Nav, slot: number) {
   const s = loadSeason(slot);
   if (!s) return;
   const t = seasonTeam(s);
-  const { el, close } = sheet(`<div class="row"><b class="up grow">Partida ${slot} · ${esc(t.name)}</b><button data-close>Cerrar</button></div>
-    <div class="small dim" style="margin:2px 0 8px">${slotWhere(s)}</div>
+  const { el, close } = sheet(`<div class="row"><b class="up grow">${MODO_NOMBRE[modoDe(slot)]} ${numeroDe(slot)} · ${esc(t.name)}</b><button data-close>Cerrar</button></div>
+    <div class="small dim" style="margin:2px 0 8px">${partidaWhere(s, false)}</div>
     <div class="menulist">
       <button data-m="export"><b>Exportar a un archivo</b><span>Una copia de seguridad, o para seguirla en otro dispositivo con «Importar partida»</span></button>
       <button data-m="delete"><b>Borrar partida</b><span>No se puede deshacer</span></button>
     </div>`);
   el.querySelector<HTMLButtonElement>('[data-m="export"]')!.onclick = () => { exportarPartida(slot); close(); };
   el.querySelector<HTMLButtonElement>('[data-m="delete"]')!.onclick = async () => {
-    if (!(await confirmSheet(`¿Borrar la partida ${slot} (${t.name})? No se puede deshacer.`, "Borrar"))) return;
+    if (!(await confirmSheet(`¿Borrar esta partida (${MODO_NOMBRE[modoDe(slot)].toLowerCase()} ${numeroDe(slot)}, ${t.name})? No se puede deshacer.`, "Borrar"))) return;
     deleteSlot(slot);
     close();
     nav.home();
@@ -653,7 +664,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
 
   app().innerHTML = `
   <div class="has-qbar">
-    <div class="panel"><div class="hd"><span class="t">${s.gp ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-aj" title="Ajustes">⚙️</button><button id="wk-pdk3d" title="Abrir el paddock 3D" style="margin-left:4px">Paddock 3D</button><button id="back" style="margin-left:4px">${s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
+    <div class="panel"><div class="hd"><span class="t">${s.gp && !s.copa ? "Gran premio" : `Ronda ${st.round}`} · ${flagHtml(def.bandera)} ${esc(def.pais)}</span><button id="wk-aj" title="Ajustes">⚙️</button><button id="wk-pdk3d" title="Abrir el paddock 3D" style="margin-left:4px">Paddock 3D</button><button id="back" style="margin-left:4px">${s.copa ? "Campeonato" : s.gp ? "Inicio" : "Temporada"}</button></div><div class="bd gphero${lightAt(heroClock) === "noche" ? " night" : ""}" style="background:${skyGradient(heroClock, heroGloom)}">
       <canvas id="mini"></canvas>
       <div class="gpt"><h1>${esc(def.gp)}</h1>
       <div>${esc(def.nombre)} · ${(track.length / 1000).toFixed(3)} km · ${def.vueltas} vueltas${st.sprint ? ` · <span class="yellow">sprint (${sprintLapsOf(def, track.length)} v)</span>` : ""} · ${fmtDate(circuitOf(s, st.circuitId).fecha)}</div></div>
@@ -740,7 +751,7 @@ export function weekendScreen(nav: Nav, s: SeasonState, pending: SessionSnapshot
   refreshHub();
 
   avisarCharlasPendientes(charlas2d);
-  const volver = () => { fijarGuardaSesion(null); if (s.gp) nav.home(); else nav.season(); };
+  const volver = () => { fijarGuardaSesion(null); if (s.gp && !s.copa) nav.home(); else nav.season(); };
   setBack(volver);
   preparar();
   $("#back").onclick = volver;

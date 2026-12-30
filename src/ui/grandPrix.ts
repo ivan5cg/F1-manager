@@ -1,5 +1,5 @@
 // Modo gran premio: eliges equipo (parrilla 2027), circuito, formato y tiempo, y disputas ese fin de semana
-// entero (libres, clasificación, sprint si lo hay y carrera). Se guarda aparte (GP_SLOT), sin tocar las partidas.
+// entero (libres, clasificación, sprint si lo hay y carrera). Tiene sus propias partidas guardadas.
 import { BASE_TEAMS as BASE_TEAMS_2026, BASE_TEAMS_2027, CIRCUITS, CALENDARIO_2027, TEAMS, circuitOf } from "./data";
 import { $, esc, flagHtml, fmtDate, setBack } from "./common";
 import { helmetSvg, circuitSvg } from "./visual";
@@ -9,7 +9,7 @@ import { raceSummaryHtml, drawRaceSummary, photosHtml } from "./summary";
 import { headlines, portadaHtml } from "./prensa";
 import { newWeekend, type WeekendState } from "../sim/weekend";
 import type { SeasonState, GpWeather } from "../sim/season";
-import type { Scenario } from "../sim/weather";
+import { applyDaysWeather } from "../sim/climaElegido";
 
 const app = () => document.getElementById("app")!;
 const short = (gp: string) => gp.replace("Gran Premio de ", "").replace(/^(los|la) /, "");
@@ -26,7 +26,7 @@ export const GP_WEATHER: Record<GpWeather, { name: string; what: string }> = {
 export interface GpPick { team: string; circuit: string; sprint: boolean; tiempo: GpWeather; year?: 2026 | 2027; startAt?: "libres" | "Q" | "RACE"; /** La que ya se ha usado para adelantar el paddock. */ semilla?: number }
 
 /** Circuitos ordenados por su fecha del calendario. */
-const circuitIds = () => Object.keys(CIRCUITS).sort((a, b) => String(CIRCUITS[a].fecha).localeCompare(String(CIRCUITS[b].fecha)));
+export const circuitIds = () => Object.keys(CIRCUITS).sort((a, b) => String(CIRCUITS[a].fecha).localeCompare(String(CIRCUITS[b].fecha)));
 
 /** Temporada de un solo gran premio (2026 o 2027), lista para empezar. */
 export function gpSeason(p: GpPick): SeasonState {
@@ -49,22 +49,11 @@ export function gpSeason(p: GpPick): SeasonState {
   return s;
 }
 
-/** El tiempo elegido sustituye al que había salido para cada día (las semillas de cada día se mantienen). */
-export function applyGpWeather(st: WeekendState, tiempo: GpWeather) {
-  const plan: Record<Exclude<GpWeather, "clima">, Scenario[]> = {
-    seco: ["seco", "seco", "seco"],
-    variable: ["chubascos", "chubascos", "chubascos"],
-    lluvia: ["llovizna", "llovizna", "llovizna"],
-  };
-  if (tiempo === "clima") return;
-  st.days.forEach((d, i) => (d.scenario = plan[tiempo][i]));
-}
-
 /** Fin de semana del gran premio (el único de su «temporada»). */
 export function gpWeekend(s: SeasonState, def: any, teams: Parameters<typeof newWeekend>[2]): WeekendState {
   const st = newWeekend(1, def, teams, s.seed * 1000 + 1);
   st.year = s.year ?? 2027;
-  applyGpWeather(st, s.gp?.tiempo ?? "clima");
+  applyDaysWeather(st, s.gp?.tiempo ?? "clima");
   const startAt = (s.gp as { startAt?: "libres" | "Q" | "RACE" } | undefined)?.startAt;
   if (startAt === "Q" || startAt === "RACE") {
     const seq = st.sprint ? ["FP1", "SQ", "SPRINT", "Q", "RACE"] : ["FP1", "FP2", "FP3", "Q", "RACE"];
@@ -96,7 +85,7 @@ export function gpWeekend(s: SeasonState, def: any, teams: Parameters<typeof new
 }
 
 /** Formato oficial de 2027 del circuito (o el de su ficha si no está en el calendario 2027). */
-const defaultSprint = (id: string, year: 2026 | 2027 = 2027) =>
+export const defaultSprint = (id: string, year: 2026 | 2027 = 2027) =>
   year === 2026
     ? CIRCUITS[id].formato === "sprint"
     : (CALENDARIO_2027.formatos[id] ? CALENDARIO_2027.formatos[id] === "sprint" : CIRCUITS[id].formato === "sprint");

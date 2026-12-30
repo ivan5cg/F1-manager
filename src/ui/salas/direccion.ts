@@ -24,8 +24,8 @@ export function abrir(_nav: Nav, s: SeasonState, opts: SalaOpciones = {}): SalaH
     let startingGridHtml = "";
     if (st) {
       const wk = new WeekendInfo(st, getTrack(st.circuitId), TEAMS, s.playerTeam);
-      const hasRaceGrid = !!st.results.Q?.length;
-      const hasSprintGrid = !hasRaceGrid && !!st.results.SQ?.length;
+      const hasRaceGrid = !!st.results.Q?.length || (!!st.parrillas?.RACE && wk.nextKind() === "RACE");
+      const hasSprintGrid = !hasRaceGrid && (!!st.results.SQ?.length || !!st.parrillas?.SPRINT);
       if (hasRaceGrid || hasSprintGrid) {
         const kind = hasRaceGrid ? "RACE" : "SPRINT";
         const order = wk.grid(kind);

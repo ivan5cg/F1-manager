@@ -159,7 +159,7 @@ En la realidad, en 2026 el GP de Baréin no se corrió en Sakhir: se trasladó a
     correr las carreras (resultados por ritmo) para ver cómo evolucionan pilotos, coches y presupuesto.
 - **Puntos:** 25-18-15-12-10-8-6-4-2-1 en carrera; 8-7-6-5-4-3-2-1 en la sprint. Mundial de pilotos y de constructores.
 - La partida se guarda sola al terminar cada sesión y también a mitad de una: cada pocos segundos y al salir de la app. Si se cierra el navegador o entra una llamada, al volver la sesión sigue exactamente donde estaba.
-- Hay **3 partidas** (en el inicio: seguir, exportar o borrar cada una). Todo se guarda en el navegador del dispositivo, sin cuenta ni servidor: para hacer una copia de seguridad o seguir en otro dispositivo, «Exportar a un archivo» y luego «Importar partida» allí.
+- Hay **2 partidas** por modo: temporada, gran premio y campeonato a medida (en el inicio: seguir, exportar o borrar cada una). Todo se guarda en el navegador del dispositivo, sin cuenta ni servidor: para hacer una copia de seguridad o seguir en otro dispositivo, «Exportar a un archivo» y luego «Importar partida» allí.
 - Las partidas van en IndexedDB (sin el límite de unos 5 MB de localStorage). Al arrancar se cargan a memoria y cada cambio se escribe sin esperar. Las partidas de versiones anteriores, que estaban en localStorage, se copian solas la primera vez y solo entonces se borran de allí. Si el navegador no tiene IndexedDB (algunos modos privados), todo sigue en localStorage como antes. Al crear la primera partida se pide al navegador que no borre los datos por su cuenta, y en el inicio se ve cuánto ocupan. Los ajustes y la partida activa siguen en localStorage.
 - Solo juega una pestaña a la vez (`src/ui/pestanas.ts`, con el candado Web Locks del navegador). Si el juego ya está abierto en otra pestaña, la nueva avisa antes de cargar nada y ofrece «Jugar aquí»: la otra deja de guardar y se queda en ese mismo aviso. Así una pestaña antigua no pisa la partida que se ha jugado en la otra. En navegadores sin Web Locks, todo sigue como antes.
 - Copias de seguridad: en Safari (y en cualquier navegador de iPhone o iPad) sin instalar el juego, el inicio avisa de
@@ -231,9 +231,28 @@ Desde el inicio, «Gran premio suelto»: un solo fin de semana, sin temporada. E
 
 Y lo disputas entero, igual que en una temporada: libres (o libres y sprint), clasificación y carrera, con reglajes,
 juegos de neumáticos y lo que saben tus ingenieros. Cada sesión se puede jugar o simular. Al acabar salen el podio, la
-carrera y su resumen, y puedes repetirlo (otra semilla, mismas elecciones) o elegir otro. Se guarda aparte, sin ocupar
-ninguna de las tres partidas: si cierras la app a mitad, se retoma desde el inicio («Tu gran premio»). Solo hay uno
-guardado: empezar otro lo sustituye.
+carrera y su resumen, y puedes repetirlo (otra semilla, mismas elecciones) o elegir otro. Tiene sus dos partidas
+guardadas: si cierras la app a mitad, se retoma desde el inicio («Tus partidas»).
+
+## Campeonato a medida
+
+Desde el inicio, «Monta tu campeonato» (`src/sim/copa.ts` las reglas, `src/ui/copa.ts` las pantallas). Sin desarrollo,
+dinero ni fichajes: solo pista y clasificación. Eliges:
+
+- **Carreras:** de una a 31, en el orden que quieras y sin repetir circuito, con sprint o sin ella en cada una.
+- **Coches:** el rendimiento real de fin de 2026, o todos con el mejor (el del Mercedes, copiado entero). Las paradas,
+  la estrategia y los pilotos siguen siendo los de cada equipo.
+- **Puntuación:** la actual, la de 2003-2009, la de los 90, puntos para todos o solo por ganar. Aparte, un punto por la
+  pole o la vuelta rápida, final con puntos dobles y descartar el peor fin de semana (solo pilotos). Los rivales
+  arriesgan y defienden según los puestos que puntúan. Una carrera acortada reparte la misma parte que con los normales.
+- **Parrilla:** por clasificación, al revés que el campeonato o por sorteo. En las dos últimas no hay clasificación; la
+  sprint mantiene la suya, salvo en «Solo carrera».
+- **Fin de semana:** completo, sin libres o solo la carrera. Y el tiempo, como en el gran premio suelto.
+
+Hay plantillas para empezar con un toque, y los campeonatos terminados se apuntan en el palmarés.
+
+**Partidas guardadas** (`MODOS` en `src/ui/store.ts`): dos de temporada, dos de gran premio y dos de campeonato. Antes
+había tres de temporada: quien tuviera la tercera la conserva hasta que la borre.
 
 ## Modo escenario
 
