@@ -1,5 +1,6 @@
 // Gráficos compartidos por varias pantallas: cascos de los pilotos, siluetas de los circuitos, luz
 // del día (noche, tarde, día), guardar o compartir un archivo y si el sistema pide menos movimiento.
+import { sinAno } from "../sim/sessionMeta";
 
 /** El sistema pide reducir el movimiento (ajuste de accesibilidad): sin confeti, estelas ni lluvia animada. */
 export const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -41,7 +42,8 @@ const HELMET_PALETTE = ["#f2c500", "#e8452c", "#1f6fd1", "#16a37a", "#7a3fd1", "
 
 /** Diseño del casco de un piloto: tres colores y un motivo, siempre los mismos para él (sale de su nombre). */
 export interface HelmetDesign { base: string; c2: string; c3: string; pat: number }
-export function helmetDesign(nombre: string): HelmetDesign {
+export function helmetDesign(quien: string): HelmetDesign {
+  const nombre = sinAno(quien);
   const h = hashStr(nombre);
   const flag = FLAG_COLORS[driverFlag(nombre)];
   let cols: string[];
@@ -298,4 +300,4 @@ const DRIVER_FLAG: Record<string, string> = {
   "Richard Verschoor": "🇳🇱", "Alex Dunne": "🇮🇪", "Gabriele Minì": "🇮🇹", "Dino Beganovic": "🇸🇪", "Victor Martins": "🇫🇷", "Sebastián Montoya": "🇨🇴", "Kush Maini": "🇮🇳",
 };
 /** Bandera del país del piloto (cadena vacía si no se conoce). */
-export const driverFlag = (nombre: string): string => DRIVER_FLAG[nombre] ?? "";
+export const driverFlag = (nombre: string): string => DRIVER_FLAG[sinAno(nombre)] ?? "";

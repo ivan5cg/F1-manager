@@ -255,6 +255,21 @@ dinero ni fichajes: solo pista y clasificación. Eliges:
   (10 kg cuestan entre 0,15 y 0,27 s por vuelta).
 - **Averías y accidentes:** poco, normal o mucho. En 10 a 30 carreras simuladas, 0,4, 1,7 y 5,6 abandonos de media.
 
+**Modos especiales** (`src/sim/copaEspecial.ts` y `src/sim/cartas.ts`), que se pueden mezclar:
+
+- **Eliminación:** tras cada carrera caen los últimos de la general, repartidos para que la última la corran 4, 5 o 6. Los
+  puntos se conservan. Si caen tus dos pilotos, el resto se simula.
+- **Rey de la pista:** empiezas con el mejor coche y cada victoria te baja al siguiente peor. No va con el robo ni con el traidor.
+- **Robo de pilotos:** si ganas, cambias uno tuyo por el que quieras. Si tu equipo queda último, te quita al mejor el equipo
+  mejor clasificado que salga ganando con el cambio. Los puntos de pilotos se van con el piloto y los de constructores se quedan.
+- **El traidor:** uno de tus pilotos ha firmado con un equipo de los buenos. Se cuela en las frenadas y desobedece. Tienes una
+  acusación: si aciertas, se va y te quedas con el mejor de allí. Si no, se va él hacia el 60 % del campeonato y te toca el peor.
+- **Leyendas:** en cada equipo, su mejor piloto de hoy y uno de los de los escenarios, con el nivel de su año.
+- **Cartas de caos:** antes de cada carrera eliges una de tres, de 34. Solo cambian el estado del fin de semana (coches,
+  parrilla, puntos, tiempo o un guion con lluvia y banderas a una vuelta dada).
+- **Muro a ciegas:** en carrera y sprint no hay tiempos, puestos, radar ni comentaristas. Cada tres vueltas, tus pilotos
+  cuentan por radio cómo van. No cambia el resultado.
+
 Hay plantillas para empezar con un toque, y los campeonatos terminados se apuntan en el palmarés.
 
 **Partidas guardadas** (`MODOS` en `src/ui/store.ts`): dos de temporada, dos de gran premio y dos de campeonato. Antes

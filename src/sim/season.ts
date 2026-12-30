@@ -38,6 +38,14 @@ export interface RoundResult {
   sprintTable?: number[];
   summary?: RaceSummary;
   sprintSummary?: RaceSummary;
+  /** Campeonato a medida: quién llevaba cada asiento (abreviaturas) y para qué equipo jugabas, si han cambiado luego. */
+  asientos?: string[];
+  miEquipo?: string;
+  /** Cartas: por cuánto se multiplican los puntos de la carrera de cada asiento, y puntos sueltos. */
+  multi?: Record<number, number>;
+  bonus?: Record<number, number>;
+  /** Modo traidor: órdenes desobedecidas y frenadas pasadas de largo de tus pilotos. */
+  sospechas?: Record<number, { no: number; fallos: number }>;
 }
 
 export interface SeasonState {
@@ -98,6 +106,8 @@ export interface SeasonState {
   gp?: { tiempo: GpWeather };
   /** Campeonato a medida: sus reglas (ver copa.ts). Lleva también `gp`, que apaga desarrollo, dinero y fichajes. */
   copa?: import("./copa").ReglasCopa;
+  /** Lo que ha ido pasando en los modos especiales del campeonato a medida (ver copaEspecial.ts). */
+  copaEstado?: import("./copaEspecial").CopaEstado;
   /** Test de pretemporada de 8 horas en Barcelona (marzo), antes de la Ronda 1 de cada temporada. */
   /** Librea retocada en la presentación del coche (equipos reales; en «crear equipo» va en equipo.librea). Solo se
    *  usa para dibujar el coche: no cambia nada de la simulación. */
@@ -131,6 +141,13 @@ export interface SeatSwap { round: number; seat: number; in: DriverDef; out: Dri
 /** Id de la persona que llevaba un asiento en una ronda: el del asiento si es quien lo lleva ahora; si no, 1000 + el
  *  índice del cambio en el que salió (así el mundial cuenta por piloto aunque haya cambios). */
 export function personId(s: SeasonState, round: number, seat: number): number {
+  // campeonato a medida: los pilotos se cambian entre ellos, así que cada uno es el asiento que ocupa ahora
+  const de = s.copa ? s.rounds[round]?.asientos?.[seat] : undefined;
+  if (de) {
+    let id = 0;
+    for (const t of s.grid ?? []) for (const d of t.pilotos) { if (d.abrev === de) return id; id++; }
+    return seat;
+  }
   const sw = (s.swaps ?? []).filter((x) => x.seat === seat);
   if (!sw.length) return seat;
   let holder = sw[0].out;
@@ -173,7 +190,8 @@ export function driverStandings(s: SeasonState, nDrivers: number): Standing[] {
   const peor = new Map<number, number>();
   s.rounds.forEach((r, ri) => {
     const antes = descarta ? new Map([...by].map(([k, x]) => [k, x.points])) : undefined;
-    for (const [id, p] of pointsFor(r.race, r.raceTable ?? RACE_POINTS)) at(ri, id).points += p;
+    for (const [id, p] of pointsFor(r.race, r.raceTable ?? RACE_POINTS)) at(ri, id).points += p * (r.multi?.[id] ?? 1);
+    for (const [id, p] of Object.entries(r.bonus ?? {})) at(ri, Number(id)).points += p;
     for (const [id, p] of pointsFor(r.sprint, r.sprintTable ?? SPRINT_POINTS)) at(ri, id).points += p;
     for (const x of puntosExtra(s, r)) at(ri, x.id).points++;
     if (antes) for (const [k, x] of by) peor.set(k, Math.min(peor.get(k) ?? Infinity, x.points - (antes.get(k) ?? 0)));
@@ -184,14 +202,19 @@ export function driverStandings(s: SeasonState, nDrivers: number): Standing[] {
     });
   });
   for (const [k, p] of peor) by.get(k)!.points -= p;
-  return [...by.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best);
+  // los eliminados, detrás de los que siguen: el último en caer, el primero de ellos
+  const caidos = s.copaEstado?.eliminados;
+  const abrevs = caidos?.length ? (s.grid ?? []).flatMap((t) => t.pilotos.map((d) => d.abrev)) : [];
+  const vida = (id: number) => { const i = caidos?.length ? caidos.indexOf(abrevs[id]) : -1; return i < 0 ? Infinity : i; };
+  return [...by.values()].sort((a, b) => (vida(a.id) === vida(b.id) ? 0 : vida(b.id) - vida(a.id)) || b.points - a.points || b.wins - a.wins || a.best - b.best);
 }
 
 /** Puntos de cada asiento (para constructores: el coche suma aunque cambie el piloto). */
 function seatPoints(s: SeasonState): Map<number, number> {
   const m = new Map<number, number>();
   for (const r of s.rounds) {
-    for (const [id, p] of pointsFor(r.race, r.raceTable ?? RACE_POINTS)) m.set(id, (m.get(id) ?? 0) + p);
+    for (const [id, p] of pointsFor(r.race, r.raceTable ?? RACE_POINTS)) m.set(id, (m.get(id) ?? 0) + p * (r.multi?.[id] ?? 1));
+    for (const [id, p] of Object.entries(r.bonus ?? {})) m.set(Number(id), (m.get(Number(id)) ?? 0) + p);
     for (const [id, p] of pointsFor(r.sprint, r.sprintTable ?? SPRINT_POINTS)) m.set(id, (m.get(id) ?? 0) + p);
     for (const x of puntosExtra(s, r)) m.set(x.id, (m.get(x.id) ?? 0) + 1);
   }

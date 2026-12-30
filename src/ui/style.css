@@ -1507,3 +1507,23 @@ html[data-tema] .minitower .mt-sep { height: 2px; background: var(--fom-silver);
 .copa-asientos .small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copa-asientos button { flex: 0 0 64px; min-height: 38px; padding: 0; }
 .copa-seg3 button { flex: 1 1 30%; }
+.copa-nota { display: flex; gap: 8px; padding: 4px 0; }
+.copa-caido { opacity: .45; }
+.copa-cartas { display: grid; gap: 8px; padding: 0 10px 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.copa-cartas button { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; text-align: left; text-transform: none; letter-spacing: 0; padding: 14px 12px; min-height: 84px; }
+.copa-cartas .ci { grid-row: 1 / 3; font-size: 34px; }
+.copa-cartas b { font-size: 15px; align-self: end; }
+.copa-cartas button > span:last-child { font-size: 12.5px; font-weight: 600; color: var(--dim); line-height: 1.35; align-self: start; }
+.copa-robo { display: grid; gap: 6px; grid-template-columns: 1fr 1fr; max-height: 340px; overflow-y: auto; }
+.copa-robo button { display: flex; align-items: center; gap: 8px; text-align: left; text-transform: none; letter-spacing: 0; padding: 8px; }
+.copa-robo i, .copa-rey i { flex: none; width: 5px; height: 26px; border-radius: 2px; }
+.copa-robo small { display: block; color: var(--dim); }
+.copa-rey { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 6px; }
+.copa-rey span { display: flex; align-items: center; gap: 5px; padding: 3px 7px; font-size: 11px; font-weight: 700; border-radius: 6px; background: var(--srf2, #1e242d); color: var(--dim); }
+.copa-rey i { height: 12px; width: 4px; }
+.copa-rey .yo { background: var(--gold1, #f5c518); color: #0d1015; }
+.copa-rey .ok { color: var(--green); }
+/* carrera a ciegas y sin radio */
+#sess.aciegas :is(.leftcol, .lbl3d, .gapline, .wxbox, .bighud, .tvg, .flyov, .obmini, .hudial, .selchip, .bigb, .drvchips, .cnav [data-s="muro"], .cnav [data-s="tiempo"]) { display: none !important; }
+.kciega { padding: 8px 10px; min-height: 58px; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+#sess.mudo .drivers button { pointer-events: none; }

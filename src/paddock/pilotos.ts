@@ -2,6 +2,7 @@
 // mono, la gorra y los colores de SU equipo. Es pura (sin Three.js). Los pilotos que no están en
 // data/pilotos-aspecto.json (cantera, mercado, equipo propio) salen de un cálculo determinista por nombre.
 // Los rasgos de los titulares se definen en retratos.ts.
+import { sinAno } from "../sim/sessionMeta";
 import equiposJson from "../../data/equipos-2027.json";
 import aspectosJson from "../../data/pilotos-aspecto.json";
 import { COMPLEXIONES, hashNombre, type ComplexionJefe } from "./jefes";
@@ -23,7 +24,8 @@ const PIELES = ["#f2c9a5", "#e3b28b", "#c99268", "#9c6b49", "#f6d7bd"];
 const PELOS = ["#1f1916", "#3d2a1d", "#6e4c2e", "#b58b4c", "#1f1916", "#3d2a1d"];
 
 /** Aspecto de un piloto: el de la ficha si existe y, si no, uno determinista por nombre. */
-export function aspectoDePiloto(nombre: string): AspectoPiloto {
+export function aspectoDePiloto(quien: string): AspectoPiloto {
+  const nombre = sinAno(quien);
   const h = hashNombre(`piloto:${nombre}`);
   const base: AspectoPiloto = {
     complexion: COMPLEXIONES[h % COMPLEXIONES.length],

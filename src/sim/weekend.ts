@@ -42,6 +42,9 @@ export class Weekend extends WeekendInfo {
       puntos: kind === "RACE" || kind === "SPRINT" ? this.st.puntos?.[kind] : undefined,
       lastre: this.st.lastre,
       caos: this.st.caos,
+      guion: kind === "RACE" ? this.st.guion : undefined,
+      ciegas: isRaceKind(kind) && this.st.ciegas,
+      traidor: isRaceKind(kind) ? this.st.traidor : undefined,
       sinRegla: (this.st.distancia ?? 1) < 0.5,
     });
     if (kind === "RACE") this.applyReunion(sess);
@@ -117,6 +120,9 @@ export class Weekend extends WeekendInfo {
       puntos: kind === "RACE" || kind === "SPRINT" ? this.st.puntos?.[kind] : undefined,
       lastre: this.st.lastre,
       caos: this.st.caos,
+      guion: kind === "RACE" ? this.st.guion : undefined,
+      ciegas: isRaceKind(kind) && this.st.ciegas,
+      traidor: isRaceKind(kind) ? this.st.traidor : undefined,
       sinRegla: (this.st.distancia ?? 1) < 0.5,
     });
     applySnapshot(sess, snap);
