@@ -63,7 +63,7 @@ export function abrirAjustes(onChange?: () => void) {
       </div>
       <div class="row" style="gap:8px;margin-bottom:6px">
         <span class="small grow">Libres / Clasi</span>
-        <div class="seg">${[4, 8, 16, 30].map((v) => `<button type="button" data-vel-s="${v}" class="${p.velSesion === v ? "on" : ""}">×${v}</button>`).join("")}</div>
+        <div class="seg">${[4, 8, 16, 64].map((v) => `<button type="button" data-vel-s="${v}" class="${p.velSesion === v ? "on" : ""}">×${v}</button>`).join("")}</div>
       </div>
     `;
 
