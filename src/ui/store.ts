@@ -396,6 +396,7 @@ export function loadPrefs(): Prefs {
       if (o.pelea === false) p.pelea = false;
       if ([0, 1, 2, 3].includes(o.calidad3d as number)) p.calidad3d = o.calidad3d;
       if (o.ahorro3d === true) p.ahorro3d = true;
+      if (o.modoRapido === true) p.modoRapido = true;
       if (o.reconstruidos === false) p.reconstruidos = false;
       if (o.autoTv === false) p.autoTv = false;
       if (o.haptica === false) p.haptica = false;
