@@ -1,0 +1,13 @@
+{
+  "fuji-01": { "fin": 414, "zoom": 19, "titulo": "Recta de meta y salida de boxes", "camara": 150, "anchoMax": 26 },
+  "fuji-02": { "fin": 780, "zoom": 19, "titulo": "Recta de meta hacia TGR", "camara": 726 },
+  "fuji-03": { "fin": 1245, "zoom": 19, "titulo": "TGR (1) y curva 2", "camara": 852 },
+  "fuji-04": { "fin": 1644, "zoom": 19, "titulo": "Coca-Cola (3) y entrada a 100R", "camara": 1416 },
+  "fuji-05": { "fin": 2070, "zoom": 19, "titulo": "100R (4 y 5)", "camara": 1800 },
+  "fuji-06": { "fin": 2490, "zoom": 19, "titulo": "Horquilla ADVAN (6)", "camara": 2124 },
+  "fuji-07": { "fin": 2904, "zoom": 19, "titulo": "300R", "camara": 2676 },
+  "fuji-08": { "fin": 3324, "zoom": 19, "titulo": "Chicane Dunlop (10 a 12)", "camara": 2958 },
+  "fuji-09": { "fin": 3666, "zoom": 19, "titulo": "Curvas 13 y GR Supra (14)", "camara": 3534 },
+  "fuji-10": { "fin": 4149, "zoom": 19, "titulo": "Panasonic (15 y 16)", "camara": 3837 },
+  "fuji-11": { "fin": 4563, "zoom": 19, "titulo": "Recta de meta y entrada a boxes", "camara": 4440, "anchoMax": 26 }
+}

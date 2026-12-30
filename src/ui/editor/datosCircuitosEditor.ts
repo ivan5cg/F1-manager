@@ -48,7 +48,7 @@ export const GEOREF_BASE: Record<string, { lat: number; lon: number; rot?: numbe
   imola: { lat: 44.340781, lon: 11.713593, rot: -0.03, scale: 1.0012 },
   nurburgring: { lat: 50.330842, lon: 6.942082, rot: -1.65, scale: 1.0027 },
   mugello: { lat: 43.997405, lon: 11.371522, rot: -0.04, scale: 0.9994 },
-  fuji: { lat: 35.370533, lon: 138.92691, rot: 0.12, scale: 1.001 },
+  fuji: { lat: 35.370512, lon: 138.926931, rot: 0.10, scale: 1.0015 },
 };
 
 const FUENTE_OSM: FuenteFondo2D = {
