@@ -1,6 +1,6 @@
 # Reconstrucción de Montreal
 
-Vuelta completa en 11 tramos, con dos fotos. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=montreal`. Sin ese parámetro solo cambian los puentes y cuatro zonas sin árboles, de `data/visuales/montreal.json`.
+Vuelta completa en 11 tramos, con dos fotos. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=montreal`. Sin ese parámetro cambian los puentes, las zonas sin árboles y las gradas y escapatoria de la horquilla, de `data/visuales/montreal.json`.
 
 ![Curvas 1 y 2, 6, 8 y 9, horquilla y chicane final, antes y ahora](visuales/montreal/antes-despues.webp)
 
@@ -72,7 +72,7 @@ No llega al 10 % acordado para corregirlo, así que los resultados de Montreal s
 
 ## Superficies
 
-- **No hay grava** en ninguna de las dos fotos. En el juego normal **sobran** las dos zonas (295–420 y 2640–2780 m, izquierda): la primera es hierba y la segunda, asfalto.
+- **No hay grava** en ninguna de las dos fotos. En el juego normal **sobraba** la zona de 295–420 m (izquierda), que es hierba. La de 2640–2780 m, de 34 m, se quitó el 31-12-2026 (ver «Gradas de la horquilla»).
 - **Escapatorias de asfalto**: dentro de las curvas 1 y 2, fuera de la 6, fuera de la 8, tras la horquilla y la isla de la chicane final. El juego normal pone una por la izquierda en 295–425 m que no existe.
 - **Curva 9**: la parte de dentro era un aparcamiento asfaltado en 2022 y es hierba en 2025. Se ha puesto hierba.
 - **Franjas junto al muro**: el color dice cuáles son asfalto (511–760, 970–1141, 1911–2022, 3204–3495 y la recta de meta por la izquierda; 1396–1509, 1874–2010, 2937–2986 y 3090–3291 m por la derecha). Las demás son hierba.
@@ -87,7 +87,7 @@ En metros de vuelta del juego. No se ha tocado el del juego.
 - **Salida**: por detrás de la curva 1, y se une a la pista entre 315 y 370 m, por fuera de la 2.
 - **En el juego**: la entrada (3898 m) coincide con la real. El carril sale de la isla antes de rodearla, y el muro dibujado y los garajes llegan a 145 m, unos 65 m más que el muro real: pisan la zona pintada de rojo.
 
-## Puentes y árboles
+## Puentes, árboles y gradas
 
 Lo ven todos los jugadores. Sustituyen a los de 1960 y 3320 m; este último no existe.
 
@@ -103,8 +103,24 @@ Lo ven todos los jugadores. Sustituyen a los de 1960 y 3320 m; este último no e
 | 4071 | Pórtico. Se dibuja en voladizo: el pilar izquierdo, sobre el muro de boxes, invadía el carril | 23 / 7,8 (sin pilar) |
 
 - Los 12 se dibujan con y sin la reconstrucción. El pórtico de meta (9 m) no se ha puesto porque el juego ya pone el suyo.
-- **Árboles**: cuatro `noTreeZones` donde el motor los sembraba dentro de las escapatorias (715–800 y 2015–2150 m, izquierda; 1240–1395 m, derecha) y en la isla de la chicane.
-- **Gradas**, sin tocar: en la foto hay además a los dos lados de la horquilla y por la izquierda de 2780 a 3010 m. El juego pone las suyas en otros sitios. Se probó a ponerlas donde la foto (24-12-2026) y acaban en el agua: el río del juego está más cerca de la pista que el real.
+- **Árboles**: `noTreeZones` donde el motor los sembraba dentro de las escapatorias (715–800 y 2015–2150 m, izquierda; 1240–1395 m, derecha), en la isla de la chicane y en el interior de la horquilla (2575–2605 m, derecha).
+- **Gradas**: fuera de la horquilla, el juego pone las suyas (OpenStreetMap y `grandstands`).
+
+## Gradas de la horquilla (31-12-2026)
+
+![Vista cenital y dos aéreas sin reconstrucción, antes y ahora](visuales/montreal/horquilla-gradas.webp)
+
+Medidas en la foto de 2022 (0,1 m por píxel en origen, leída a zoom 19) y contrastadas con la de 2025. La separación es desde el eje del juego.
+
+| Grada | En la foto | En el juego | Antes |
+|---|---|---|---|
+| Oeste, junto a la entrada | 2637–2691 m, 62 × 9–13 m, de 10 a 23 m | 48 × 12 m, 2636–2681 m, de 11 a 24 m | No estaba |
+| Este, junto a la salida | hasta 2825 m, 136 × 29 m, delante de 11 a 17 m | 92 × 29 m, 2732–2819 m, delante de 13 a 19 m | 113 × 24 m, delante a 47–60 m y con la trasera en el agua |
+
+- **La causa no era el río.** El del juego sí está más cerca que el de OpenStreetMap (hasta unos 40 m a los lados de la horquilla, porque su rejilla es de 53 m), pero en su sitio ninguna de las dos gradas toca agua: la trasera queda a 59 m como mucho y la orilla del juego, ahí, a 75 m. Lo que las echaba al río era la escapatoria de 34 m de `runoffZones`, que obliga al motor a retirar 32 m la grada. No se ha tocado el agua ni el terreno.
+- **Escapatoria**: en 2600–2840 m por la izquierda pasa a 0, salvo 4 en 2700–2710 m. Las defensas calcadas en los tramos están a 7,6–12 m del eje. Sin reconstrucción, la defensa de fuera queda ahora junto a la pista, y en el vértice se ve hierba donde en la realidad hay una plaza asfaltada.
+- **Lo que falta de largo**: unos 40 m del extremo norte de la grada este y 14 m de la oeste. El motor descarta sin avisar una grada recta que comparta metros con otra del mismo lado, y la grada del norte (la de 2705 m, a 97 m) ocupa 2682–2729 m.
+- El juego las dibuja con cubierta y la del oeste es descubierta.
 
 ## El río
 
