@@ -57,7 +57,8 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 - Diferencia entre el terreno en el eje y el perfil de la pista, quitando el desfase común: mediana de 1,66 a 0,25 m, p95 de 5,64 a 1,53 m y peor de 9,2 a 8,1 m.
 - Los tramos siguen la cota del eje y el suelo real sube más por fuera: tapaba la punta de la grava de la Goodyear Kehre, barreras y vallas. Con `terrenoBajoTramos` (`data/visuales/`) el terreno se hunde bajo las superficies de los tramos. Solo está activado aquí.
 - Ahí, por tanto, el dibujo no enseña el talud real: las escapatorias siguen planas a lo ancho.
-- Cerca de la pista apenas se nota; cambia sobre todo el suelo lejano y el horizonte. Sin medir en el móvil.
+- Cerca de la pista apenas se nota; cambia sobre todo el suelo lejano y el horizonte.
+- Coste al abrir el 3D (2,1 millones de vértices, Chrome en el PC): unos 26 ms; con la CPU ralentizada ×4, de 85 a 160 ms. Sin medir en un móvil real.
 
 ## Qué se ha dibujado
 
