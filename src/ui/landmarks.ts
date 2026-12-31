@@ -40,6 +40,8 @@ export interface LandmarkSpec {
   closeTrack?: boolean;
   /** Coordenadas exactas [gx, gy] del juego (extraídas de OSM) para clavar hitos reales en su sitio exacto. */
   gameXY?: [number, number];
+  /** Si es true, solo se ve de fondo en el paddock: en el circuito ya hacen de él las gradas medidas sobre la foto. */
+  soloFondo?: boolean;
   /** Si es true (circuitos urbanos), la calle deja libre su tramo: no se levantan edificios entre él y la pista. */
   plaza?: boolean;
   /** Giro adicional en radianes respecto a la tangente del tramo. */
@@ -136,7 +138,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "torre_yas", nombre: "Torre del Puerto Yas", sFrac: 0.05, side: 1, dist: 76, height: 52, shape: "spire", color: 0xe4ebf2, accent: 0x1284cf, glow: 0x38c8ff, prompt: "Stylized low-poly Yas Marina Shams observation spire illuminated in cyan blue at night" },
   ],
   sepang: [
-    { id: "cubierta_sepang", nombre: "Cubierta Hibisco de Sepang", sFrac: 0.02, side: -1, dist: 57, height: 28, shape: "canopy", color: 0xf0f2f4, accent: 0xc21f24, prompt: "Stylized low-poly Sepang International Circuit iconic giant white undulating twin hibiscus-petal grandstand roof" },
+    { id: "cubierta_sepang", nombre: "Cubierta Hibisco de Sepang", sFrac: 0.02, side: -1, dist: 57, height: 28, soloFondo: true, shape: "canopy", color: 0xf0f2f4, accent: 0xc21f24, prompt: "Stylized low-poly Sepang International Circuit iconic giant white undulating twin hibiscus-petal grandstand roof" },
   ],
 };
 

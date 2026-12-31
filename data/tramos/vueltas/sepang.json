@@ -1,0 +1,114 @@
+{
+  "sepang-01": {
+    "fin": 396,
+    "zoom": 19,
+    "titulo": "Recta de meta",
+    "camara": 300,
+    "anchoMax": 17
+  },
+  "sepang-02": {
+    "fin": 852,
+    "zoom": 19,
+    "titulo": "Curvas 1 y 2 (Pangkor Laut)",
+    "camara": 600,
+    "anchoMax": 19
+  },
+  "sepang-03": {
+    "fin": 1227,
+    "zoom": 19,
+    "titulo": "Curva 3",
+    "camara": 1050,
+    "anchoMax": 17
+  },
+  "sepang-04": {
+    "fin": 1773,
+    "zoom": 19,
+    "titulo": "Curva 4 (Langkawi)",
+    "camara": 1563,
+    "anchoMax": 18
+  },
+  "sepang-05": {
+    "fin": 2103,
+    "zoom": 19,
+    "titulo": "Curva 5 (Genting)",
+    "camara": 1863,
+    "anchoMax": 18
+  },
+  "sepang-06": {
+    "fin": 2442,
+    "zoom": 19,
+    "titulo": "Curva 6 (Genting)",
+    "camara": 2118,
+    "anchoMax": 17
+  },
+  "sepang-07": {
+    "fin": 2820,
+    "zoom": 19,
+    "titulo": "Curvas 7 y 8 (KLIA)",
+    "camara": 2526,
+    "anchoMax": 17
+  },
+  "sepang-08": {
+    "fin": 3093,
+    "zoom": 19,
+    "titulo": "Recta hacia la curva 9",
+    "camara": 2976,
+    "anchoMax": 17
+  },
+  "sepang-09": {
+    "fin": 3450,
+    "zoom": 19,
+    "titulo": "Curvas 9 y 10 (Berjaya Tioman)",
+    "camara": 3129,
+    "anchoMax": 17
+  },
+  "sepang-10": {
+    "fin": 3741,
+    "zoom": 19,
+    "titulo": "Curva 11",
+    "camara": 3483,
+    "anchoMax": 17
+  },
+  "sepang-11": {
+    "fin": 3969,
+    "zoom": 19,
+    "titulo": "Curva 12",
+    "camara": 3807,
+    "anchoMax": 17
+  },
+  "sepang-12": {
+    "fin": 4422,
+    "zoom": 19,
+    "titulo": "Curvas 13 y 14 (Sunway Lagoon)",
+    "camara": 4032,
+    "anchoMax": 17
+  },
+  "sepang-13": {
+    "fin": 4767,
+    "zoom": 19,
+    "titulo": "Recta trasera, principio",
+    "camara": 4542,
+    "anchoMax": 18
+  },
+  "sepang-14": {
+    "fin": 5046,
+    "zoom": 19,
+    "titulo": "Recta trasera, final",
+    "camara": 4977,
+    "anchoMax": 18
+  },
+  "sepang-15": {
+    "fin": 5277,
+    "zoom": 19,
+    "titulo": "Curva 15",
+    "camara": 5094,
+    "anchoMax": 19
+  },
+  "sepang-16": {
+    "fin": 5532,
+    "zoom": 19,
+    "titulo": "Recta de meta, principio",
+    "camara": 5331,
+    "anchoMax": 17
+  }
+}
