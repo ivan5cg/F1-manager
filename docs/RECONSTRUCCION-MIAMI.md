@@ -28,14 +28,18 @@ Vuelta completa en 14 tramos sobre la ortofoto del condado, repasada el 24-12-20
 |---|---|---|
 | Eje, muestra a muestra | | 15 mm de lado y 0,12 m a lo largo, como mucho |
 | Bordes / ancho / alturas | | 0,052 / 0,088 / 0,077 m como mucho |
-| Pole simulada, mediana de 34 semillas en seco (real: 87,798 s) | 87,728 s | 87,507 s |
-| La misma, media | 87,770 s (± 0,08) | 87,602 s (± 0,09) |
-| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 45,5 (± 1,2) | 52,3 (± 1,7) |
-| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 2,08) | 2,6 (daría 35,7) | 2,6 (daría 42,4) |
+| Agarre de referencia (`car.mu`) y curvas detectadas | 2,367 y 13 | 2,367 y 13 |
+| Curvatura, muestra a muestra | | 0,0003 1/m como mucho |
+| Pole simulada, mediana de las semillas 1–34 en seco (real: 87,798 s) | 87,728 s | 87,743 s |
+| La misma, media | 87,757 s (± 0,09) | 87,756 s (± 0,09) |
+| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 45,5 (± 1,6) | 53,4 (± 1,7) |
+| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 2,08; busca 37,5) | 2,6 (daría 35,7) | 2,69 (daría 39,7) |
 | Boxes: entrada antes de la meta / salida | 400 / 225 m | 244 / 381 m |
-| Con parada doble y bandera roja, semillas 42 y 7 | 83 paradas, 0 contactos con muros | 78 paradas, 0 contactos con muros |
+| Con parada doble y bandera roja, semillas 42 y 7 | 83 paradas, 0 contactos con muros | 77 paradas, 0 contactos con muros |
 
-- **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** Los adelantamientos suben unos 7 por carrera (± 2). Ya se pasaba antes del objetivo (30 × 1,25 = 37,5), así que la recalibración queda pendiente. La pole sale unas dos décimas más rápida; con esa dispersión puede ser azar en parte.
+- **`suavizado` en `data/circuitos/miami.json`**: el eje se guardaba con 102 puntos y ahora con 1807. A los trazados densos el motor les suaviza la curvatura en 22 m a cada lado, en vez de 12. La primera versión de este cambio no lo tenía en cuenta: las curvas salían más abiertas, y como el agarre de referencia se ajusta para clavar la pole, bajaba de 2,37 a 2,13. Con `suavizado` a 12 m la física es la de antes. Lo escribe `trasladar-meta.ts`, que se para si la física cambia, y lo vigila `tests/trasladar-meta.test.ts` contra el eje original.
+- **Limitación: los adelantamientos suben unos 8 por carrera (± 2), y no es por la física.** Los minisectores se cuentan desde la meta, y al moverla se desplazan las zonas de adelantamiento: la frenada de 2863 m queda contada dos veces. Se corrige aparte, para todos los circuitos con la meta movida.
+- **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** Ya se pasaba antes del objetivo (30 × 1,25 = 37,5), así que la recalibración queda pendiente.
 - **Las partidas a medias se conservan** (`src/sim/origen.ts`), las de la versión anterior y las que ya guardaban dónde estaba la meta. Cada coche sigue en el mismo punto de la pista. Al volver a medir el eje, la vuelta sale 0,4 m más corta y los metros acumulados se pasan en proporción. El que está parado justo encima de la meta nueva, tras una bandera roja, la pasó al colocarse la parrilla, y esa hora se conoce. Las demás horas de paso se estiman: en Miami, con hasta 0,5 s de error en la parrilla tras la roja, y con menos de 2,5 s en todas las partidas de prueba. Tras abrirla, la carrera no sigue igual que en la versión anterior.
 
 ## Cómo verla

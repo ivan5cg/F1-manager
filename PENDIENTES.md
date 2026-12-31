@@ -52,7 +52,6 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 ### Lo que cambia resultados, por orden
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
-- [ ] **Física de Miami y Mónaco tras mover la meta**: al guardar su eje con puntos cada 3 m, el motor suaviza más la curvatura y el agarre del coche baja (Miami, de 2,37 a 2,14; Mónaco, de 2,35 a 1,99). En Yeda se evita con `suavizado`, que ahora escribe `trasladar-meta.ts`. En esos dos falta añadir `"suavizado":12` y volver a medir la pole y los adelantamientos.
 - [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40).
 - [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México, Bakú y Miami. `calibra.ts` busca el dato del circuito por 1,25, sin contar la primera vuelta: 32,5, 60, 37,5, 47,5 y 37,5. El 31-12-2026 salían 26, 92, 62, 43 y 52 (18 carreras cada uno; Melbourne, México y Miami, 144). Los que se alejan son Shanghái, México y Miami. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
 
