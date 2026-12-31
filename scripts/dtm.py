@@ -27,6 +27,8 @@ Fuentes que se descargan solas:
   - Francia y Mónaco, RGE ALTI 1 m del IGN (WMS-R de la Géoplateforme, Licence Ouverte 2.0): monaco.
   - Bélgica (Valonia), MNT 2021-2022 del SPW (LIDAR de 0,5 m, CC BY 4.0): spa. No hay descarga por recorte: se pide
     la cota de cada nodo de la rejilla de entorno a su MapServer y sale dtm-spa-malla.json, sin ráster.
+  - Australia, DEM de LIDAR de 5 m de Geoscience Australia (CC BY 4.0): melbourne. Como en Spa, solo se pide la
+    cota de cada nodo, a su servicio público (no al portal ELVIS), y sale dtm-melbourne-malla.json.
   - Brasil, LIDAR 2017 de la Prefeitura de São Paulo (GeoSampa, nube de puntos EPT en AWS, GPL v3): interlagos.
     Media de los puntos de suelo (clases 2 y 20) en celdas de 1 m, con rejilla_ept de reconstruccion/alturas.py;
     la dirección, el CRS y las clases salen de reconstruccion/fuentes.json. Necesita laspy y lazrs.
@@ -49,9 +51,16 @@ FUENTES = {
     "zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep",
     "barcelona": "cnig", "madrid": "cnig", "silverstone": "defra", "suzuka": "gsi", "fuji": "gsi",
     "montreal": "nrcan", "spielberg": "bev", "monza": "tinitaly", "imola": "tinitaly", "mugello": "tinitaly",
-    "monaco": "ign", "interlagos": "ept", "spa": "spw",
+    "monaco": "ign", "interlagos": "ept", "spa": "spw", "melbourne": "ga",
 }
+# Fuentes sin ráster: se pide la cota de cada nodo de la rejilla con «identify», en este sistema de coordenadas
+EPSG_NODOS = {"spw": 3812, "ga": 4283}
 INFO = {
+    "ga": {
+        "fuente": "Geoscience Australia, DEM de LIDAR de 5 m, un punto por nodo de la rejilla",
+        "licencia": "CC BY 4.0",
+        "datum": "AHD",
+    },
     "spw": {
         "fuente": "SPW, Relief de la Wallonie, MNT 2021-2022 (LIDAR de 0,5 m), un punto por nodo de la rejilla",
         "licencia": "CC BY 4.0",
@@ -475,31 +484,34 @@ def ept(cid, bbox, tr, W, H):
     ]
 
 
-def spw(cid):
-    """Valonia no deja recortar su modelo: solo se pide la cota de cada nodo de la rejilla de entorno que ya tiene el
+def nodos(cid):
+    """Sin recorte del modelo: solo se pide la cota de cada nodo de la rejilla de entorno que ya tiene el
     juego, con «identify», de 300 en 300 y en serie (18 consultas). No sale un ráster, sino dtm-<id>-malla.json, que
     lee entorno.py. Lo que ya está en la caché no se vuelve a pedir."""
     from pyproj import Transformer
     env = json.load(open(os.path.join(ROOT, "..", "..", "public", "assets", "env-tracks", cid + ".json"), encoding="utf8"))
     malla = {k: env[k] for k in ("n", "x0", "y0", "paso")}
+    tipo = FUENTES[cid]
+    epsg = EPSG_NODOS[tipo]
     out = os.path.join(CACHE, f"dtm-{cid}-malla.json")
     if os.path.exists(out) and {k: v for k, v in json.load(open(out, encoding="utf8")).items() if k in malla} == malla:
-        print(f"{cid:12s} spw   ya está en la caché: {out}", flush=True)
+        print(f"{cid:12s} {tipo:5s} ya está en la caché: {out}", flush=True)
         return
     url = json.load(open(os.path.join(ROOT, "..", "..", "scripts", "reconstruccion", "fuentes.json"),
                          encoding="utf8"))[cid]["suelo"]["identify"]
     _, to_map, lat0, lon0, mlat, mlon = georef(cid)
     m = to_map(np.array([[env["x0"] + i * env["paso"], env["y0"] + j * env["paso"]]
                          for j in range(env["n"]) for i in range(env["n"])]))
-    t = Transformer.from_crs("EPSG:4326", "EPSG:3812", always_xy=True)
-    p = np.column_stack(t.transform(lon0 + m[:, 0] / mlon, lat0 + m[:, 1] / mlat)).round(2)
+    t = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    p = np.column_stack(t.transform(lon0 + m[:, 0] / mlon, lat0 + m[:, 1] / mlat)).round(7 if epsg == 4283 else 2)
     h = []
     for i in range(0, len(p), 300):
         q = p[i:i + 300]
-        caja_q = ",".join(map(str, (*(q.min(0) - 50), *(q.max(0) + 50))))
+        margen = 0.0005 if epsg == 4283 else 50  # unos 50 m, en grados o en metros
+        caja_q = ",".join(map(str, (*(q.min(0) - margen), *(q.max(0) + margen))))
         datos = urllib.parse.urlencode(dict(
-            f="json", geometry=json.dumps(dict(points=q.tolist(), spatialReference=dict(wkid=3812))),
-            geometryType="esriGeometryMultipoint", sr=3812, layers="all", tolerance=0, mapExtent=caja_q,
+            f="json", geometry=json.dumps(dict(points=q.tolist(), spatialReference=dict(wkid=epsg))),
+            geometryType="esriGeometryMultipoint", sr=epsg, layers="all", tolerance=0, mapExtent=caja_q,
             imageDisplay="400,400,96", returnGeometry="false")).encode()
         r = json.loads(urllib.request.urlopen(urllib.request.Request(url, datos, UA), timeout=90).read())["results"]
         if len(r) != len(q):
@@ -508,8 +520,8 @@ def spw(cid):
             v = k["attributes"]["Stretch.Pixel Value"]
             h.append(None if v == "NoData" else round(float(v), 2))
         time.sleep(1)
-    json.dump(dict(INFO["spw"], **malla, h=h), open(out, "w", encoding="utf8"), ensure_ascii=False)
-    print(f"{cid:12s} spw   {len(h)} nodos, con dato {sum(v is not None for v in h)} -> {out}", flush=True)
+    json.dump(dict(INFO[tipo], **malla, h=h), open(out, "w", encoding="utf8"), ensure_ascii=False)
+    print(f"{cid:12s} {tipo:5s} {len(h)} nodos, con dato {sum(v is not None for v in h)} -> {out}", flush=True)
 
 
 def main():
@@ -523,8 +535,8 @@ def main():
         if not tipo:
             print(f"{cid:12s} sin fuente DTM conocida: sigue con terrarium", flush=True)
             continue
-        if tipo == "spw":
-            spw(cid)
+        if tipo in EPSG_NODOS:
+            nodos(cid)
             continue
         bbox = caja(cid)
         tr, W, H = rejilla(bbox)

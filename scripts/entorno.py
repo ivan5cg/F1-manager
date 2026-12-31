@@ -5,7 +5,7 @@
   python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-edificios
   python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-relieve
 
-Si en la caché hay un DTM del circuito (dtm-<id>.tif o, en Spa, dtm-<id>-malla.json, de scripts/dtm.py), la altitud sale de él y, donde no
+Si en la caché hay un DTM del circuito (dtm-<id>.tif o, en Spa y Melbourne, dtm-<id>-malla.json, de scripts/dtm.py), la altitud sale de él y, donde no
 tiene dato, de terrarium; el JSON lleva entonces "suelo": "dtm". --solo-relieve recalcula solo "h" (y
 "aguaNivel" si hay agua) con ese DTM, sin tocar el resto de claves.
 
@@ -271,7 +271,7 @@ def fuente_relieve(info, n_dtm, n_tot):
 
 
 def leer_malla(cid, x0, y0, paso, n):
-    """Cotas del DTM medidas solo en los nodos de la rejilla (scripts/dtm.py, Spa), o None."""
+    """Cotas del DTM medidas solo en los nodos de la rejilla (scripts/dtm.py), o None."""
     ruta = os.path.join(CACHE, f"dtm-{cid}-malla.json")
     if not os.path.exists(ruta):
         return None
@@ -282,10 +282,19 @@ def leer_malla(cid, x0, y0, paso, n):
 
 
 def alturas_malla(malla, lats, lons):
-    """Altitud de cada nodo y cuántos salen del DTM: con «malla» (leer_malla) mandan sus cotas."""
+    """Altitud de cada nodo y cuántos salen del DTM: con «malla» (leer_malla) mandan sus cotas.
+
+    El LIDAR no da cota en las láminas de agua y ahí terrarium trae montículos de varios metros que levantan la
+    orilla: un nodo de la malla sin dato nunca queda por encima del nodo medido más cercano."""
     medidas = malla["h"] if malla else [dtm_at(la, lo) for la, lo in zip(lats, lons)]
-    h = [v if malla and v is not None else elevation(la, lo) for v, la, lo in zip(medidas, lats, lons)]
-    return np.array(h), sum(v is not None for v in medidas)
+    h = np.array([v if malla and v is not None else elevation(la, lo) for v, la, lo in zip(medidas, lats, lons)], float)
+    hay = np.array([v is not None for v in medidas])
+    if malla and hay.any() and not hay.all():
+        from scipy.ndimage import distance_transform_edt
+        n = malla["n"]
+        j, i = distance_transform_edt(~hay.reshape(n, n), return_distances=False, return_indices=True)
+        h = np.where(hay, h, np.minimum(h, h.reshape(n, n)[j, i].ravel()))
+    return h, int(hay.sum())
 
 
 def fetch_osm_xml(cid, s, w, n, e):

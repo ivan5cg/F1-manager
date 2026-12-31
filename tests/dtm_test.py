@@ -119,8 +119,8 @@ class Dtm(unittest.TestCase):
             env = json.loads((RAIZ / "public/assets/env-tracks/spa.json").read_text(encoding="utf8"))
             rejilla = env["x0"], env["y0"], env["paso"], env["n"]
             self.assertIsNone(entorno["leer_malla"]("spa", *rejilla))
-            dtm["spw"]("spa")
-            dtm["spw"]("spa")  # lo que ya está en la caché no se vuelve a pedir
+            dtm["nodos"]("spa")
+            dtm["nodos"]("spa")  # lo que ya está en la caché no se vuelve a pedir
             self.assertEqual(lotes, [300] * 17 + [84])
             m = entorno["leer_malla"]("spa", *rejilla)
             self.assertEqual((m["h"][0], m["h"][1], m["h"][-1], m["licencia"]), (0.0, None, 5183.0, "CC BY 4.0"))
@@ -128,6 +128,21 @@ class Dtm(unittest.TestCase):
             entorno["elevation"] = lambda la, lo: -7.0
             h, medidos = entorno["alturas_malla"](m, [0] * 5184, [0] * 5184)
             self.assertEqual((h[1], h[2], medidos), (-7.0, 2.0, 5183))
+            # sobre el agua no hay dato: un montículo de terrarium no pasa de la orilla medida
+            entorno["elevation"] = lambda la, lo: 40.0
+            h, _ = entorno["alturas_malla"](m, [0] * 5184, [0] * 5184)
+            self.assertIn(h[1], (0.0, 2.0, 73.0))
+            self.assertLess(h[1], 40.0)
+
+            # Melbourne usa el mismo camino, en GDA94 y con los nodos en grados
+            pedidos = []
+            responde = dtm["urllib"].request.urlopen
+            dtm["urllib"].request.urlopen = lambda req, timeout: (pedidos.append(parse_qs(req.data.decode())), responde(req, timeout))[1]
+            dtm["georef"] = lambda cid: (None, lambda xy: xy, -37.85, 144.97, 111132.0, 87900.0)
+            lotes.clear()
+            dtm["nodos"]("melbourne")
+            self.assertEqual((len(pedidos), pedidos[0]["sr"]), (18, ["4283"]))
+            self.assertLess(json.loads(pedidos[0]["geometry"][0])["points"][0][1], -37)
             with self.assertRaises(SystemExit):
                 entorno["leer_malla"]("spa", env["x0"] + 20, *rejilla[1:])
 
