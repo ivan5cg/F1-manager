@@ -6,6 +6,23 @@ Trazado de Gran Premio con el Mercedes Arena: vuelta completa en 14 tramos sobre
 
 ![A bordo](visuales/nurburgring/a-bordo.webp)
 
+## La chicane
+
+El trazado del juego venía de una base de datos que pasa por el lado rápido de la Veedol-Schikane. Los Fórmula 1 usan el cerrado, a la izquierda de la isleta. El 31-12-2026 se cambió el eje por el centro de ese paso, calcado sobre la foto (`recentrar.ts --variante`). **Cambia los resultados.** El resto del eje y del ancho no se toca.
+
+| | Paso rápido | Chicane |
+|---|---|---|
+| Vuelta (oficial: 5148 m) | 5144 m | 5155 m |
+| Velocidad mínima | 127 km/h | 95 km/h |
+| Pole simulada, 8 semillas (objetivo: 87,57 s) | error +0,07 s | error +0,03 s (`poleAjuste` 0,869) |
+| Adelantamientos por carrera, 40 carreras (objetivo: 34), sin calibrar | 74,6 | 72,3 |
+
+- El paso rápido va ahora como escapatoria, con sus pianos sueltos. Se han quitado los árboles que el juego sembraba a la izquierda.
+- Desde 4300 m, los metros de este informe que no estén en la tabla de tramos son los anteriores: hay que sumarles unos 11.
+- **Coches dibujados**, cuatro carreras: los saltos suben de 28 a 39, en parte en la chicane (4294 y 4321 m), y los choques entre coches de 9 a 22, casi todos en boxes entre dos que paran a la vez. Ninguno toca un muro.
+
+![La chicane, desde arriba y a bordo](visuales/nurburgring/chicane.webp)
+
 ## Cómo verlo
 
 Con `npm run dev`: `/vuelta.html?circuito=nurburgring&metro=400` (con `&original`, la versión anterior) o `/?tramos=nurburgring` dentro del juego. Las fotos son locales; `npm run circuito -- preparar nurburgring` las descarga.
@@ -42,9 +59,9 @@ No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambi
 | 09 | 2865–3099 | Recta hacia la curva 10 |
 | 10 | 3099–3510 | Xiaomi y BILSTEIN (10 y 11) |
 | 11 | 3510–3993 | Falkenbogen (12) y recta |
-| 12 | 3993–4461 | Veedol-Schikane (13 y 14) |
-| 13 | 4461–4758 | Hyundai N (15) |
-| 14 | 4758–5145 | Recta de meta (primera parte) |
+| 12 | 3993–4470 | Veedol-Schikane (13 y 14) |
+| 13 | 4470–4767 | Hyundai N (15) |
+| 14 | 4767–5154 | Recta de meta (primera parte) |
 
 - **Gravas, asfaltos, pintura y pianos de los trazados antiguos**: calcados a mano sobre la ortofoto. La detección por color dejaba bordes dentados y manchas de asfalto entre la hierba, y no se usa: en `colores-nurburgring.json` los colores no casan con nada y todo sale de `forzadas` y `bloques`.
 - **Contornos**: las curvas llevan puntos cada 4 px de foto (0,8 m) y `"redondeo": 2` les quita las esquinas al dibujar (opción nueva de `colores.py`; sin ella, los demás circuitos salen igual). Lo calcado que desde la pista quedaba detrás de una defensa se recorta con polígonos `fondo`, para que ninguna superficie asome por detrás.

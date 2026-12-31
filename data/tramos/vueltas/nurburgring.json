@@ -69,21 +69,22 @@
     "camara": 3840
   },
   "nurburgring-12": {
-    "fin": 4461,
+    "fin": 4470,
     "zoom": 19,
     "titulo": "Veedol-Schikane (13 y 14)",
-    "camara": 4320
+    "camara": 4302,
+    "anchoMax": 21
   },
   "nurburgring-13": {
-    "fin": 4758,
+    "fin": 4767,
     "zoom": 19,
     "titulo": "Hyundai N (15)",
-    "camara": 4578
+    "camara": 4587
   },
   "nurburgring-14": {
-    "fin": 5145,
+    "fin": 5154,
     "zoom": 19,
     "titulo": "Recta de meta (primera parte)",
-    "camara": 4950
+    "camara": 4959
   }
 }
