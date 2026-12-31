@@ -15,11 +15,25 @@ El juego los tenía a la izquierda de la recta. En la foto están a la derecha, 
 | | En la foto | En el juego, ahora |
 |---|---|---|
 | Entrada | Por la derecha: una línea separa el carril en 4925 m y la isla empieza en 4977 m | Por la derecha. El carril se separa en 4921 m; la simulación sigue entrando en 4865 m |
-| Garajes | Desde unos 5135 m hasta el final de la recta | De 5065 a 195 m, sin cambios |
+| Garajes | Desde unos 5135 m hasta el final de la recta | De 5135 a 195 m desde el 31-12-2026 (antes, desde 5065) |
 | Túnel | Baja por la derecha pasada la recta, cruza bajo la curva 1 y reaparece a la izquierda | Baja en 226–249 m, cruza bajo la pista y sale en 329–352 m |
 | Unión con la pista | Por la izquierda, en 620 m | Por la izquierda, en 620 m |
 
-- Tras el túnel, el carril se abre 6,5 m para pasar por detrás de la defensa y vuelve a pista en los últimos 57 m. La simulación conserva los tiempos anteriores.
+- Tras el túnel, el carril se abre 6,5 m para pasar por detrás de la defensa y vuelve a pista en los últimos 57 m.
+- **La simulación también sale en 620 m desde el 31-12-2026 (cambia los resultados)**. Antes salía en 300. En la foto, la punta de la isla pintada que separa el carril acaba en unos 617 m. El tiempo perdido por parada (`perdida`) no cambia: el motor alarga lo que dura la calle.
+  - `boxes.salidaLenta`, 1,5 s: el motor supone que tras los garajes se acelera en recta. Por el túnel, el coche dibujado tarda como poco 11,9 s desde el último cajón, y el reparto le daba 10,6. Ese tiempo se quita de la entrada, donde sobraba.
+  - `boxes.fila`, 430 m antes de la salida (190 m): la bandera roja formaba la fila junto a la salida. Con la salida en 620 m quedaba dentro del túnel y del carril estrecho, con hasta 87 choques dibujados. Ahora para en la línea de fin de límite, antes del túnel.
+- **Los garajes empiezan en 5135 m, como el edificio en la foto (5133), desde el 31-12-2026.** Siguen acabando en 195 m, aunque el tejado llega a 207: debajo no se ven los cajones, y el túnel empieza en 226.
+
+| Garajes y salida | Antes | Ahora |
+|---|---|---|
+| Pole simulada, mediana de 6 semillas (objetivo: 84,43 s) | 84,42 s | 84,43 s |
+| Adelantamientos por carrera, 96 carreras (semillas 101–196) | 17,6 | 16,9 |
+| Tiempo perdido por parada, con 2,4 s parado | 22,0 s | 22,0 s |
+| De la entrada al cajón, primer y último equipo | 9,9 y 26,9 s | 12,7 y 26,8 s |
+| Carreras en 3D con parada doble y bandera roja, 14 semillas: choques dibujados, media | 9,9 | 7,0 |
+| Contactos con muros en esas carreras | 0 | 0 |
+
 - **El túnel cruza de verdad.** Es `pitTunnel.cruce` en `data/visuales/yasmarina.json`: los metros entre los que el carril pasa de un lado al otro. Bajo la calzada va siempre a más de 1,9 m de profundidad, y lo comprueba un test.
 - **Simulación**: `boxes.lado` es «derecha» y hay un campo nuevo, `boxes.ladoSalida`, «izquierda». Los coches se colocan a la derecha antes de entrar y salen por la izquierda.
 - **Los resultados de Yas Marina cambian con la misma semilla**, pero la media casi no se mueve:

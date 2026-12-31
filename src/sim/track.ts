@@ -75,7 +75,7 @@ export interface Track {
    * Boxes. `zona`: dónde están los garajes (null en un circuito sin datos). `boca`: metros antes de la entrada en los que
    * el carril ya va separado de la pista, y desde ella no se puede entrar (0 si se separan en la propia entrada).
    * `fila`: metros antes de la salida en los que se para el primero de la fila con bandera roja (25). Hace falta donde la
-   * línea de salida acaba mucho después del semáforo: sin ella, la fila esperaría sobre la pista.
+   * línea de salida acaba mucho después del semáforo: sin ella, la fila esperaría sobre la pista o dentro del túnel (Yas Marina).
    */
   pit: { entry: number; exit: number; boca: number; fila: number; laneLength: number; limit: number; zona: ZonaGarajes | null };
   abrasiveness: number;
@@ -708,7 +708,7 @@ export function buildTrack(def: any): Track {
     msOfPoint,
     celdas: N,
     rejilla: ancla * ds,
-    pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, boca: def.boxes.boca ?? 0, fila: def.boxes.fila ?? 25, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida) },
+    pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, boca: def.boxes.boca ?? 0, fila: def.boxes.fila ?? 25, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida, def.boxes.salidaLenta) },
     abrasiveness: def.abrasividad,
     refLap: base.time,
     street, urban, wReal, wr,

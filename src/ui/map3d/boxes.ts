@@ -48,8 +48,8 @@ export interface Recorrido {
   posterior: number;
   /** Líneas de limitación de velocidad en la calle dibujada. */
   lineaEntrada: number; lineaSalida: number;
-  /** Dónde quedan en el recorrido la entrada y la salida de la simulación, y el principio y el fin de los garajes. */
-  dEntrada: number; dSalida: number; dA: number; dB: number;
+  /** Dónde quedan en el recorrido la entrada y la salida de la simulación, el primero de la fila de la bandera roja, y el principio y el fin de los garajes. */
+  dEntrada: number; dSalida: number; dFila: number; dA: number; dB: number;
   /** Lado de los garajes respecto a la marcha: 1 derecha, -1 izquierda. */
   lado: number;
   W: number; L: number;
@@ -216,7 +216,7 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   const R = {
     n, paso: u.total / (n - 1), largo: u.total, ax: f(0), ay: f(1), az: f(2), rx: f(3), rz: f(4), latU: f(5), latM: f(6), s: f(7),
     wr: Float32Array.from(u.r, (a) => arrAt(T, T.wr, a[7])), mezcla: new Float32Array(n), tx: new Float32Array(n), tz: new Float32Array(n), curva: new Float32Array(n), tope: new Float32Array(n),
-    sIni: u.r[0][7], sFin: u.r[n - 1][7], posterior, lineaEntrada: 0, lineaSalida: 0, dEntrada: 0, dSalida: 0, dA: 0, dB: 0, lado, W, L: T.L, cajon: LAT_CAJON, anclas: [],
+    sIni: u.r[0][7], sFin: u.r[n - 1][7], posterior, lineaEntrada: 0, lineaSalida: 0, dEntrada: 0, dSalida: 0, dFila: 0, dA: 0, dB: 0, lado, W, L: T.L, cajon: LAT_CAJON, anclas: [],
   } as Recorrido;
   for (let i = 0; i < n; i++) {
     const d = i * R.paso;
@@ -242,7 +242,7 @@ export function crearRecorrido(T: any, track: any, calle: PuntoCalle[], defensas
   // rodear una horquilla y proyectar cada metro lo dejaría parado)
   R.anclas = [[R.sIni, 0], [s0, dDeNodo(s0)], [sA, R.dA], [sB, R.dB], [s1, dDeNodo(s1)], [R.sFin, R.largo]];
   // la entrada simulada puede quedar antes de que empiece el carril dibujado (Spa)
-  R.dEntrada = recorridoDe(R, base + mod(track.pit.entry - base + T.L / 2, T.L) - T.L / 2); R.dSalida = recorridoDe(R, abs(track.pit.exit));
+  R.dEntrada = recorridoDe(R, base + mod(track.pit.entry - base + T.L / 2, T.L) - T.L / 2); R.dSalida = recorridoDe(R, abs(track.pit.exit)); R.dFila = recorridoDe(R, abs(track.pit.exit - (track.pit.fila ?? 25)));
   return R;
 }
 
@@ -888,7 +888,7 @@ export class PasoBoxes {
       if (libre && !dentro) { e.modo = "pista"; return null; }
       // La fila de la simulación acaba junto a la salida, donde solo caben dos coches a lo ancho: mientras dura la
       // bandera roja se dibuja unos metros más atrás, delante de los garajes. Al reanudar, alcanzan a la simulación.
-      const cola = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - (track.pit.fila ?? 25) - (R.dB - 6)), R.dA * 0.4) : 0, atras = cola * sstep(0, R.dA, dSim);
+      const cola = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dFila - (R.dB - 6)), R.dA * 0.4) : 0, atras = cola * sstep(0, R.dA, dSim);
       // Mientras se va quedando atrás, su sitio avanza más despacio que la simulación. Si se le siguiera a la velocidad de
       // esta, iría unos 8 m por delante de su sitio, y al abrir la partida daría un salto.
       const u = clamp(dSim / R.dA, 0, 1), vSitio = c.v * (1 - (cola * 6 * u * (1 - u)) / R.dA);

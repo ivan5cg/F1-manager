@@ -318,9 +318,7 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
     const pt = TRACK_VISUALS[id]?.pitTunnel;
     if (pt) {
       assert.ok(pt.s0 < pt.s1 && pt.s1 < pt.sMerge, `${id}: pitTunnel debe cumplir s0 < s1 < sMerge`);
-      const laneLen = d.boxes.entrada + d.boxes.salida;
-      const gM = Math.min(100, laneLen * 0.25);
-      const pitBuildingEnd = d.boxes.salida - gM + 24;
+      const pitBuildingEnd = TRACK_VISUALS[id].pitBoxRange![1] + 24;
       assert.ok(pt.s0 > pitBuildingEnd, `${id}: portal de entrada (${pt.s0}) debe quedar tras fin de garajes (${pitBuildingEnd})`);
     }
 

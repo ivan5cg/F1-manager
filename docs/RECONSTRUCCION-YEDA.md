@@ -118,7 +118,19 @@ Vuelta a bordo de Verstappen, clasificación de **2025** (https://www.youtube.co
 ## Boxes
 
 - **Lo real**: el carril se separa entre 5825 y 5900 m, rodea por fuera una isla pintada que llega a 20 m del eje, y pasa a unos 14 m frente a los garajes, de unos 6095 a 210 m. Sale en paralelo, da un rodeo de hasta 33 m por dentro de la primera curva y se une a la pista entre 478 y 505 m.
-- **En el juego**: la entrada está en 5822 m, la salida en 260 m y los garajes van de 5890 a 150 m. Desde el 24-12-2026 el carril dibujado sale en 5822 m (`pitEntryLead` de 50 a 0), como el real, y no en 5772. Se junta antes que el real, hacia 325 m: con el carril paralelo a la pista, a 14,5 m, no cabe por dentro de la primera curva, que tiene 20 m de radio.
+- **En el juego**: la entrada está en 5822 m, la salida en 260 m y los garajes, desde el 31-12-2026, van donde el edificio real (abajo). Desde el 24-12-2026 el carril dibujado sale en 5822 m (`pitEntryLead` de 50 a 0), como el real, y no en 5772. Se junta antes que el real, hacia 325 m: con el carril paralelo a la pista, a 14,5 m, no cabe por dentro de la primera curva, que tiene 20 m de radio.
+- **Garajes, en su sitio desde el 31-12-2026 (cambia los resultados)**. En metros de ahora, van de 6181 a 281 m, lo que mide el tejado del edificio en la foto del 25-01-2026. Antes, de 5962 a 222: empezaban 219 m antes. La pasarela que cruza el edificio (140–164 m en la foto) no se dibuja, y el juego reparte los 11 equipos por toda la fila. La fila dibujada ya no se separa de la de la simulación (`pitBoxVisual`, quitado).
+
+| Garajes | Antes | Ahora |
+|---|---|---|
+| Pole simulada, mediana de 6 semillas (real: 89,65 s) | 89,02 s | 88,99 s |
+| Adelantamientos por carrera, 96 carreras (semillas 101–196) | 29,9 | 30,2 |
+| Tiempo perdido por parada, con 2,4 s parado | 20,5 s | 20,5 s |
+| De la entrada al cajón, primer y último equipo | 4,7 y 20,4 s | 9,3 y 20,8 s |
+| Velocidad delante de los garajes en la simulación (límite: 80 km/h) | 92 km/h | 80 km/h |
+| Espera por el compañero y por el tráfico, media por parada | 0,07 y 0,13 s | 0,10 y 0,17 s |
+| Tres carreras en 3D con parada doble y bandera roja, una sin la reconstrucción | 0 contactos con muros | 69 paradas, 0 contactos con muros |
+
 - **`desplazamientoBoxes` de 2,9**: con la reconstrucción, el carril va a 14,5 m del eje, como el real. Con los 10,8 m de siempre pisaba la calzada medida entre 100 y 330 m.
 - **Barreras añadidas**: en `jeddah-15` se añade la valla exterior izquierda de la entrada (5785–5935 m). El muro de hormigón que separa la salida de la pista lo dibuja el motor en `addPitWall()` para `T.pitInterior`, en lugar de ir en el tramo `jeddah-01`. La isla pintada se corta donde empieza el carril.
 

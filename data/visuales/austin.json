@@ -283,8 +283,10 @@
   ],
   "bridges": [
     {
-      "s": 328,
-      "brand": 6
+      "s": 329,
+      "brand": 6,
+      "right": 16.4,
+      "left": 8.9
     },
     {
       "s": 756,
@@ -337,8 +339,8 @@
     25
   ],
   "pitBoxRange": [
-    5410,
-    290
+    5,
+    366
   ],
   "pitRampIn": 55,
   "pitRampOut": 65,
@@ -363,10 +365,6 @@
       0,
       55
     ]
-  ],
-  "pitBoxVisual": [
-    5492,
-    346
   ],
   "pitExitExtend": 160
 }

@@ -395,7 +395,7 @@ test("bandera roja: la fila se para en el semáforo (`boxes.fila`), no al final 
     const primero = Math.max(...sess.cars.filter((c: any) => c.redQ).map((c: any) => c.redQ.at - c.redQ.entry));
     assert.ok(Math.abs(primero - (track.length - entry + exit - fila)) < 0.01, `${id}: el primero para a ${primero.toFixed(1)} m de la entrada`);
     // el semáforo queda después de los garajes y antes de que el carril dibujado vuelva a la pista
-    if (def) assert.ok(R.dSalida - fila > R.dB - 6 && R.dSalida - fila < R.largo - R.posterior, id);
+    if (def) assert.ok(R.dFila > R.dB - 6 && R.dFila < R.largo - R.posterior, id);
   }
 });
 
@@ -531,6 +531,16 @@ test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado"
     if (Math.abs(l) < T.W_REAL * T.wr[k] + 1.9) { debajo++; assert.ok(R.ay[i] - T.H[k] < -1.9, `a ${s.toFixed(0)} m va a ${(R.ay[i] - T.H[k]).toFixed(1)} m de la pista`); }
   }
   assert.ok(debajo > 5, "pasa por debajo de la calzada");
+});
+
+test("bandera roja en Yas Marina: la fila para antes del túnel de salida", () => {
+  const { T, track, sess, R } = monta("yasmarina");
+  while (sess.leaderLap < 3) sess.step();
+  sess.redFlag("prueba");
+  const cola = sess.cars.filter((c: any) => c.redQ);
+  assert.ok(cola.length > 15);
+  for (const c of cola) assert.ok(c.redQ.at - c.redQ.entry <= T.L - track.pit.entry + T.pitTunnel.s0, `${c.d.abrev} queda dentro del túnel`);
+  assert.ok(R.dFila < R.dSalida);
 });
 
 test("3D: cola ante el semáforo rojo del pit-lane sin solapes y arranque en orden al ponerse verde", () => {

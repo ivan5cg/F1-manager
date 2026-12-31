@@ -136,7 +136,18 @@ Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch
 - **Entrada, lo real**: la línea discontinua empieza hacia 4655 m, a la salida de la curva 13, y el carril se separa hacia 4715 m, antes de la 14. Pasa por dentro de la curva, detrás del piano. Lo confirman la foto aérea y el vídeo de 2026.
 - **Entrada, en el juego**: desde el 24-12-2026, el carril sale en 4688 m y va por dentro de la 14. La simulación cuenta la entrada en 4720 m (`boxes.entrada`, de 425 a 543 m antes de meta) y `pitEntryLead` es 32. Antes, 4813 y 4838 m, ya en la recta. **Cambia los resultados de Melbourne** con la misma semilla. La pérdida por parada (`perdida`) no se ha tocado. Medido después: 26,7 adelantamientos por carrera en 18 carreras (antes de mover la entrada, 29,3) y pole mediana de 78,58 s en 7 semillas (real, 78,518). La pole no necesita ajuste. Los adelantamientos se parecen al dato del circuito (26), pero `calibra.ts` busca ese dato por 2,4, unos 62: el umbral no se ha recalibrado.
 - El carril se une a la pista en el metro 110. En el vídeo la unión está hacia el 100 y el muro ya va pegado a la pista desde el 110. La simulación conserva su referencia en el 255.
-- La foto sitúa el edificio entre los metros 5008 y 5262. La fila dibujada empieza en el 5008 y se extiende hasta el metro 40 de la siguiente vuelta para mantener la transición del último cajón dentro del margen de tiempo. El fin del límite está en el 52. La fila de simulación sigue entre el 4967 y el 165.
+- **Garajes, en su sitio desde el 31-12-2026 (cambia los resultados)**. En metros de ahora, van de 5055 a 37 m, lo que mide el edificio en las fotos de 2022 y 2025: los cinco módulos con el nombre de la ciudad, de 5055 a 5253, y el bloque del final, hasta 37. En las fotos no se distingue si en ese bloque hay garajes. Antes, la simulación los repartía de 5015 a 213, y el dibujo, de 5033 a 93; ahora coinciden (`pitBoxVisual`, quitado).
+
+| Garajes | Antes | Ahora |
+|---|---|---|
+| Pole simulada, mediana de 6 semillas (real: 78,518 s) | 78,60 s | 78,73 s |
+| Adelantamientos por carrera, 96 carreras (semillas 101–196) | 26,4 | 24,0 |
+| Tiempo perdido por parada, con 2,4 s parado | 21,5 s | 21,5 s |
+| De la entrada al cajón, primer y último equipo | 8,4 y 25,4 s | 12,5 y 22,5 s |
+| Velocidad delante de los garajes en la simulación (límite: 80 km/h) | 89 km/h | 80 km/h |
+| Espera por el compañero y por el tráfico, media por parada | 0,05 y 0,10 s | 0,01 y 0,07 s |
+| Ocho carreras en 3D con parada doble y bandera roja: contactos con muros | 2, los dos con la semilla 42 | 2, los dos con la semilla 42 |
+
 - Falta la valla de la derecha entre los metros 110 y 270. Desde meta hasta el 110 se deja libre el carril de salida.
 
 ## Puentes, gradas y lago

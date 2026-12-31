@@ -101,7 +101,7 @@ Los valores de las dos primeras columnas se miden desde los garajes. Las dos sig
 
 ### Melbourne y Yas Marina
 
-En [Melbourne](RECONSTRUCCION-MELBOURNE.md#boxes) se ha separado la fila dibujada (`pitBoxVisual`) del reparto de tiempos. La geometría termina en el metro 158. En [Yas Marina](RECONSTRUCCION-YASMARINA.md) se ha prolongado el carril hasta el metro 620. Entre los metros 440 y 523 se abre progresivamente 6,5 m para dejar el muro entre la pista y el carril de salida.
+En [Melbourne](RECONSTRUCCION-MELBOURNE.md#boxes) la geometría termina en el metro 158. En [Yas Marina](RECONSTRUCCION-YASMARINA.md) se ha prolongado el carril hasta el metro 620. Entre los metros 440 y 523 se abre progresivamente 6,5 m para dejar el muro entre la pista y el carril de salida.
 
 ![Salida de Melbourne](boxes/melbourne.webp)
 
