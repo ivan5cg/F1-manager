@@ -353,14 +353,6 @@
       "colorIdx": 3
     },
     {
-      "s0": 2380,
-      "s1": 2710,
-      "side": 1,
-      "depth": 11,
-      "height": 9,
-      "colorIdx": 2
-    },
-    {
       "s0": 2788,
       "s1": 2895,
       "side": -1,
@@ -374,5 +366,23 @@
   "pitBoxVisual": [
     3140,
     85
+  ],
+  "straightStands": [
+    {
+      "s": 2432,
+      "side": 1,
+      "offset": 3,
+      "length": 42,
+      "depth": 13,
+      "angle": 0
+    },
+    {
+      "s": 2482,
+      "side": 1,
+      "offset": 3,
+      "length": 48,
+      "depth": 13,
+      "angle": 0
+    }
   ]
 }

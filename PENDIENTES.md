@@ -84,7 +84,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - La meta, que en el vídeo está unos 60 m antes que en el juego. Moverla cambia los resultados.
       - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
       - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
-      - Decorado: la grande de Tabac no cabe junto a boxes; y el agua empieza lejos de la pista, con casas en el muelle. A bordo es lo que más canta de los 31: del túnel a la Rascasse (2000–2300 y 2640 m) hay edificios altos pegados a la valla donde deberían verse el puerto y los yates, y un talud gris liso al otro lado.
+      - Decorado: el talud gris liso a la derecha de la pista, en 1360 m y de 2000 a 2240 m.
 - [ ] **Yeda**:
       - Boxes: los garajes empiezan unos 200 m antes que los reales.
       - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.

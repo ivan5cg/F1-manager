@@ -154,9 +154,14 @@ Se han mirado todas las curvas desde arriba y a bordo, el túnel por dentro, la 
 - Los pianos de la primera chicane de la Piscina: su forma sale de la foto antigua, y su sitio, de la calle actual.
 - El fondo de las escapatorias de Casino y Santa Devota.
 
+## El puerto
+
+`scripts/puerto.ts` escribe la clave `puerto` de `public/assets/env-tracks/monaco.json`: la orilla, los pantalanes y la piscina de OpenStreetMap, y 478 barcos en las filas de amarre leídas sobre la foto. Los barcos son de relleno: su número y eslora se parecen a los de la foto, pero no son los de un día concreto. `src/ui/map3d/puerto.ts` lo dibuja y quita las casas del muelle. Si se regenera ese archivo con `entorno.py`, hay que volver a pasar `puerto.ts`.
+
+La tribuna de Tabac son dos gradas rectas de 42 y 48 m: la grande de la realidad no cabe junto a boxes. Su sitio es estimado.
+
 ## Sin comprobar
 
 - No hay ninguna foto con el circuito montado posterior a 2014. El vídeo de 2026 confirma los muros y pianos a ojo, no al centímetro.
 - Peraltes: el modelo de 1 m del IGN no sirve para medirlos (24-12-2026). Los muros, los edificios y el túnel se meten en los cortes: salen 19° en 2000 m y 11° en 415 m, y el residuo p90 es de 18 cm, frente a 1 cm en Montreal. Además, el motor no admite peraltes con `escalones`.
-- El agua del puerto empieza más lejos de la pista que en la realidad, y hay casas en el muelle que no existen.
 - No se ha medido en un móvil. Pesa 1,14 M de triángulos como mucho.

@@ -33,6 +33,11 @@ Fuentes de los registros conservados, según el campo "sources" de cada edificio
     © Instituto Geográfico Nacional de España (Madrid)
   - USGS Lidar (dominio público de EE. UU.): un edificio en Miami
 
+Puerto de Mónaco (clave "puerto" de public/assets/env-tracks/monaco.json, scripts/puerto.ts)
+-------------------------------------------------------------------------------------------
+Orilla, pantalanes y piscina: © OpenStreetMap contributors, licencia ODbL-1.0
+(https://www.openstreetmap.org/copyright). Se distribuyen con esa misma licencia.
+
 
 Relieve DTM / LiDAR (campo "relieve" de data/circuitos/<id>.json y "h" de env-tracks)
 =====================================================================================
