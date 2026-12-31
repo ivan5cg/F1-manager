@@ -20,7 +20,8 @@ import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, parti
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
-import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, reajustesPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
+import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
+import { reajustesPuente } from "./map3d/conjunto";
 import { completar, porTandas, respirar } from "./map3d/tandas";
 import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
