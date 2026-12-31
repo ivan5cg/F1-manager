@@ -367,7 +367,7 @@ export class WeekendInfo {
     let rubberLoss = 0;
     const c = this.st.cierre;
     const D = c ? desfaseMeta(this.track, c.origen) : 0; // la meta se ha podido mover desde entonces
-    const from = c && c.day === day && c.clock <= clock && c.water.length === ms.length ? { clock: c.clock, water: mueveAgua(this.track, c.water, D), waterOff: mueveAgua(this.track, c.waterOff, D) } : undefined;
+    const from = c && c.day === day && c.clock <= clock && c.water.length === ms.length ? { clock: c.clock, water: mueveAgua(this.track, c.water, D, c.origen), waterOff: mueveAgua(this.track, c.waterOff, D, c.origen) } : undefined;
     while (w.clock < clock) {
       stepWeather(w, 1);
       if (from && !off && w.clock >= from.clock) { water = [...from.water]; off = [...from.waterOff]; rubberLoss = 0; }

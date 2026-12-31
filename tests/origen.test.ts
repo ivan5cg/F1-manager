@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { benchRace, circuit, TEAMS } from "../scripts/banco";
-import { buildTrack, type Track } from "../src/sim/track";
+import { buildTrack, limitesMs, type Track } from "../src/sim/track";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
 import { desfaseMeta, mueveAgua, origenDe, trasladaInstantanea, type Origen } from "../src/sim/origen";
@@ -17,6 +17,8 @@ const abre = (raw: string, track: Track) => { const p = parseSnapshot(raw)!; ret
 const mexico = circuit("mexico").track, L = mexico.length, N = mexico.ms.length, D = desfaseMeta(mexico);
 const mod = (x: number, m: number) => ((x % m) + m) % m;
 const punto = (t: Track, s: number) => { const i = Math.floor(mod(s, t.length) / t.ds) % t.xs.length, j = (i + 1) % t.xs.length, w = mod(s, t.length) / t.ds - i; return [t.xs[i] + (t.xs[j] - t.xs[i]) * w, t.ys[i] + (t.ys[j] - t.ys[i]) * w]; };
+/** Límites (m) de los minisectores de las partidas de main: iguales y contados desde la meta de entonces. */
+const msDeMain = (t: Track) => limitesMs(t.xs.length, t.ms.length, 0, 0).map((x) => x * t.ds);
 /** El mismo circuito con la meta `m` metros más atrás (o más adelante, en negativo). */
 function conMetaEn(id: string, m: number) {
   const { def, track: t } = circuit(id), n = t.xs.length, k = Math.round(m / t.ds), d = structuredClone(def);
@@ -131,8 +133,9 @@ for (const id of ["mexico", "baku", "miami", "monaco", "melbourne", "jeddah"]) f
   if (id === "monaco" && ["lider-entre-metas", "entre-metas", "boxes", "fila-roja", "clasificacion"].includes(n)) assert.ok(entreMetas >= ({ "entre-metas": 2, "fila-roja": 3 }[n] ?? 1), `solo ${entreMetas} entre las dos metas`);
   if (carrera && a.flag !== "red") assert.equal(s.leaderLap, Math.max(a.leaderLap, ...s.cars.filter((c: any) => c.loc !== "out").map((c: any) => s.lapsDone(c))));
   assert.equal(s.msParada, benchRace(id, 3).msParada, "el punto donde se decide parar es el de este circuito");
-  const media = (w: ArrayLike<number>) => Array.from(w).reduce((x, y, i) => x + y * (track.ms[i].s1 - track.ms[i].s0), 0) / L;
-  assert.ok(Math.abs(media(s.water) - media(a.water)) < 1e-9 && Math.abs(media(s.waterOff) - media(a.waterOff)) < 1e-9, "la misma agua");
+  const media = (w: ArrayLike<number>, lim: number[]) => Array.from(w).reduce((x, y, i) => x + y * (lim[i + 1] - lim[i]), 0) / L;
+  const lim0 = msDeMain(track), lim1 = [...track.ms.map((m) => m.s0), L];
+  assert.ok(Math.abs(media(s.water, lim1) - media(a.water, lim0)) < 1e-9 && Math.abs(media(s.waterOff, lim1) - media(a.waterOff, lim0)) < 1e-9, "la misma agua");
 
   // una partida ya pasada a la meta de ahora no se vuelve a mover
   const otra = parseSnapshot(snapshotSession(s, p.weekend))!;
@@ -217,19 +220,21 @@ test("Mónaco, tras la bandera roja: ninguna casilla cae cerca de la meta nueva,
 test("agua, amarillas y restos se quedan en su sitio de la pista", () => {
   const p = parseSnapshot(lee("lluvia"))!, a = p.sess as any, { snap } = trasladaInstantanea(p, mexico), b = snap.sess as any;
   assert.ok(a.yellows.length > 0);
+  const lim = msDeMain(mexico);
   a.yellows.forEach((y: any, i: number) => {
-    const m = mexico.ms[y.ms], centro = mod((m.s0 + m.s1) / 2 + D, L), z = mexico.ms[b.yellows[i].ms];
+    const centro = mod((lim[y.ms] + lim[y.ms + 1]) / 2 + D, L), z = mexico.ms[b.yellows[i].ms];
     assert.ok(centro >= z.s0 && centro < z.s1);
     assert.equal(b.yellows[i].until, y.until);
   });
   const charco = mexico.ms.map((m) => (m.i === 0 ? 1 : 0)), movido = mueveAgua(mexico, charco, D);
-  assert.ok(movido[0] === 0 && movido[1] > 0.4 && movido[2] > 0.4 && movido.slice(3).every((x) => x === 0), movido.join(" "));
+  // los minisectores no se mueven con la meta: el primero de entonces es, entero, el segundo de ahora
+  assert.deepEqual(movido, mexico.ms.map((m) => (m.i === 1 ? 1 : 0)));
   // la pista que dejó la sesión anterior del día
   const { def } = circuit("mexico"), st = newWeekend(def.ronda, def, TEAMS, 1);
   for (const d of st.days) d.scenario = "seco";
   st.cierre = { kind: "FP1", day: 0, clock: 13 * 60, water: charco, waterOff: charco, rubber: 0.3 };
   const moja = (t: Track) => new Weekend(st, t, TEAMS, "-").conditions(0, 13 * 60).water.map((x) => x > 0.01);
-  assert.deepEqual(moja(mexico).slice(0, 4), [false, true, true, false]);
+  assert.deepEqual(moja(mexico).slice(0, 4), [false, true, false, false]);
   st.cierre.origen = origenDe(mexico);
   assert.deepEqual(moja(mexico).slice(0, 4), [true, false, false, false]);
 });

@@ -40,7 +40,7 @@ Vuelta completa en 16 tramos sobre una foto de satélite. El eje y el relieve no
 | Boxes: entrada antes de la meta / salida | 360 / 260 m | 288 / 332 m |
 | Contactos con muros en 3D: 9 carreras con doble parada y roja, 7 clasificaciones y una carrera sin tramos | 0 | 0 |
 
-- **Los adelantamientos bajan 3 por carrera, y no es azar.** Los minisectores se cuentan desde la meta: al moverla, la detección del modo adelantamiento se desplaza 78 m y la segunda zona de DRS pasa de la recta de antes de la curva 13 a la de antes de la 4. No se tocan ni `poleAjuste` ni el umbral.
+- **Los adelantamientos bajan 3 por carrera, y no es azar.** Los minisectores se cuentan desde la meta: al moverla, la detección del modo adelantamiento se desplaza 78 m y la segunda zona de DRS pasa de la recta de antes de la curva 13 a la de antes de la 4. No se tocan ni `poleAjuste` ni el umbral. **Corregido después** con `rejilla`: los minisectores se cuentan desde la meta antigua, y las zonas y la detección vuelven a su sitio.
 - **`suavizado` en `data/circuitos/jeddah.json`**: el eje se guardaba con 151 puntos y ahora con 2061. Con puntos tan juntos el motor suaviza más la curvatura: el agarre bajaba a 2,49 y los adelantamientos, a 21. Con `suavizado` a 12 m la física es la de antes. Lo escribe `trasladar-meta.ts`, que ahora se para si la física cambia.
 - **Los 22 coches salen entre las dos líneas**, de 238 a 70 m. Nadie cruza la meta al arrancar.
 - **Las partidas a medias se conservan** (`src/sim/origen.ts`), con referencia de la meta o sin ella. Se prueba con 16 instantáneas reales de `main`. Los que están en la parrilla pasan a su casilla de ahora, 178 m más adelante.

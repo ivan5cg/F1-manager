@@ -1,0 +1,174 @@
+// Mover la meta de un circuito no cambia dónde se adelanta, dónde se abre el Modo X ni dónde se mide el segundo
+// (`rejilla` en data/circuitos/ID.json, `zonasDe` en src/sim/track.ts).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { circuit, TEAMS } from "../scripts/banco";
+import { desfaseMeta, mueveAgua, origenDe, trasladaInstantanea } from "../src/sim/origen";
+import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
+import { buildTrack, iniciosSector, limitesMs, type Track } from "../src/sim/track";
+import { Weekend, newWeekend } from "../src/sim/weekend";
+
+type Zonas = { adelanta: number[][]; x: number[][]; drs: number[][]; mo: number[]; det: number[]; sectores: number[]; frenadas: number[] };
+/** Lo que había en main (ffc6650) antes de mover las seis metas, en metros desde la meta de entonces. */
+const ANTES: Record<string, Zonas> = {
+  melbourne: {adelanta: [[150, 0.58], [300.1, 0.87], [903.2, 0.66], [1053.3, 0.78], [1803.4, 0.35], [4060, 0.66]], x: [[600.1, 753.2], [3459.8, 3609.9], [3759.9, 3910], [4813.2, 150]], drs: [[3459.8, 3609.9], [4813.2, 150]], mo: [4663.1], det: [3309.8, 4663.1], sectores: [1803.4, 3609.9], frenadas: [234, 957, 1152, 1365, 1761, 3199, 3361, 3994, 4291, 4522, 4699]},
+  jeddah: {adelanta: [[303, 1], [453, 0.18], [905.9, 0.6], [2261.8, 0.71]], x: [[752.9, 905.9], [1958.8, 2261.8], [4523.5, 4673.5], [5579.4, 303]], drs: [[1958.8, 2261.8], [5579.4, 303]], mo: [5429.4], det: [1808.8, 5429.4], sectores: [2111.8, 4223.6], frenadas: [348, 474, 879, 1125, 1305, 1521, 1629, 2259, 2427, 2955, 4167, 4446, 5417]},
+  mexico: {adelanta: [[762.2, 0.34], [915.3, 1], [1677.5, 1], [2289.6, 0.34], [3204.9, 0.21], [3357.9, 0.67]], x: [[459.1, 762.2], [1374.4, 1677.5], [2136.6, 2289.6], [3051.8, 3204.9], [3967.1, 306.1]], drs: [[459.1, 762.2], [4120.1, 306.1]], mo: [3967.1], det: [306.1, 3967.1], sectores: [1527.4, 2898.8], frenadas: [861, 1038, 1704, 1861, 1981, 2293, 2521, 2689, 3307, 3523, 3724]},
+  baku: {adelanta: [[0, 0.91], [150, 1], [446.9, 0.25], [596.9, 0.1], [1193.8, 0.65], [1343.8, 1], [2240.7, 0.51], [2387.6, 0.58], [2987.6, 0.13], [3134.5, 0.35], [3584.5, 0.6], [3881.4, 0.38], [4328.4, 0.33]], x: [[300, 446.9], [596.9, 1193.8], [1643.8, 1790.7], [2090.7, 2240.7], [2837.6, 2987.6], [4181.4, 4328.4], [4628.3, 4778.3], [4928.3, 5525.2], [5672.2, 0]], drs: [[596.9, 1193.8], [4928.3, 5525.2]], mo: [446.9], det: [446.9, 4778.3], sectores: [2090.7, 4031.4], frenadas: [48, 423, 1263, 1533, 1854, 2292, 2529, 2652, 2730, 3087, 3506, 3857, 4325, 4499]},
+  miami: {adelanta: [[150, 1], [903.2, 0.32], [2862.7, 0.78], [4669.2, 1]], x: [[753.2, 903.2], [1806.5, 1959.5], [2109.5, 2259.6], [2559.6, 2712.7], [3615.9, 4669.2], [5272.3, 150]], drs: [[3615.9, 4669.2], [5272.3, 150]], mo: [3462.9], det: [3462.9, 5122.3], sectores: [1806.5, 3615.9], frenadas: [150, 321, 429, 915, 1080, 1239, 1371, 2893, 3058, 3217, 3289, 3418, 4666]},
+  monaco: {adelanta: [], x: [[1514.8, 1664.8], [3179.7, 0]], drs: [], mo: [3179.7], det: [], sectores: [1211.9, 2270.8], frenadas: [150, 501, 699, 840, 1092, 1248, 1347, 1431, 2040, 2349, 2517, 2682, 2877, 3009]},
+};
+const mod = (x: number, m: number) => ((x % m) + m) % m;
+const def = (id: string) => {
+  const d = structuredClone(circuit(id).def);
+  // Miami y Mónaco guardaban el eje con pocos puntos: la física de entonces es la de `suavizado` 12 (PENDIENTES.md)
+  if (id === "miami" || id === "monaco") d.suavizado ??= 12;
+  return d;
+};
+/** Las zonas de un circuito, con los metros contados desde `D` metros después de su meta. */
+function zonas(t: Track, D: number): Zonas {
+  const N = t.ms.length, m = (s: number) => mod(s - D, t.length);
+  const tramos = (k: "xZone" | "drs") => t.ms.filter((x, i) => x[k] && !t.ms[(i - 1 + N) % N][k]).map((x) => {
+    let q = x.i;
+    while (t.ms[(q + 1) % N][k]) q++;
+    return [m(x.s0), m(t.ms[q % N].s1)];
+  });
+  const en = (k: "moDetect" | "drsDetect") => t.ms.filter((x) => x[k]).map((x) => m(x.s0));
+  return {
+    adelanta: t.ms.filter((x) => x.overtake > 0).map((x) => [m(x.s0), x.overtake]), x: tramos("xZone"), drs: tramos("drs"),
+    mo: en("moDetect"), det: en("drsDetect"), sectores: [1, 2].map((s) => m(t.ms.find((x) => x.sector === s)!.s0)), frenadas: t.curvas.map((c) => m(c.frena)),
+  };
+}
+/** Las mismas marcas, cada una a menos de `tol` metros de la suya. `L`: por si una cae a cada lado de la meta. */
+function iguales(a: number[], b: number[], L: number, tol: number, que: string) {
+  assert.equal(a.length, b.length, `${que}: ${a.map(Math.round)} y eran ${b.map(Math.round)}`);
+  for (const x of b) assert.ok(a.some((y) => Math.abs(mod(y - x + L / 2, L) - L / 2) <= tol), `${que}: falta ${x.toFixed(0)} en ${a.map(Math.round)}`);
+}
+function compara(id: string, a: Zonas, b: Zonas, L: number, tol = 1.5, tolDrs = tol, tolX = tol) {
+  iguales(a.adelanta.map((x) => x[0]), b.adelanta.map((x) => x[0]), L, tol, `${id}, frenadas donde se adelanta`);
+  for (const [s, k] of b.adelanta) assert.ok(a.adelanta.some(([s1, k1]) => Math.abs(mod(s1 - s + L / 2, L) - L / 2) <= tol && Math.abs(k1 - k) < 0.02), `${id}: ${k} en ${s}`);
+  for (const i of [0, 1]) {
+    iguales(a.x.map((x) => x[i]), b.x.map((x) => x[i]), L, tolX, `${id}, Modo X`);
+    iguales(a.drs.map((x) => x[i]), b.drs.map((x) => x[i]), L, tolDrs, `${id}, DRS`);
+  }
+  iguales(a.mo, b.mo, L, tol, `${id}, detección`);
+  iguales(a.det, b.det, L, tol, `${id}, detección del DRS`);
+  iguales(a.sectores, b.sectores, L, tol, `${id}, sectores`);
+  iguales(a.frenadas, b.frenadas, L, 7, `${id}, curvas`);
+}
+
+for (const id of Object.keys(ANTES)) test(`${id}: las zonas siguen donde estaban antes de mover la meta`, () => {
+  const d = def(id), t = buildTrack(d), D = desfaseMeta(t); // de la meta de ahora a la de entonces
+  assert.ok(Math.abs(D - d.rejilla) < 0.1, `el ancla está en la meta de entonces: ${D} y ${d.rejilla}`);
+  // En Miami, el Modo X empieza 6 m antes: la meta cae a 6 m del límite. En México solo se corre el principio de la zona
+  // de DRS (78 m), que no se usa desde 2026.
+  compara(id, zonas(t, D), ANTES[id], t.length, 1.5, id === "mexico" ? 79 : id === "miami" ? 7 : 1.5, id === "miami" ? 7 : 1.5);
+  // y sin el ancla, no
+  if (id !== "baku") assert.throws(() => { const s = buildTrack({ ...d, rejilla: undefined }); compara(id, zonas(s, D), ANTES[id], s.length); });
+});
+
+/**
+ * El mismo circuito con la meta `m` metros más atrás (negativo: más adelante), como lo deja trasladar-meta.ts: la misma
+ * línea, empezada en otro punto. Volver a muestrearla no valdría: hay frenadas en el umbral justo (México, Bakú).
+ */
+function mueve(id: string, m: number) {
+  const d = def(id), t = buildTrack(structuredClone(d)), S = Math.round(m / t.ds) * t.ds, corte = mod(-S, t.length);
+  const p: number[][] = d.puntos.map((q: number[]) => q.map((x) => x * (d.escala ?? 1)));
+  assert.ok(t.length / p.length < 15, `${id}: hace falta un eje denso`);
+  let i = 0, s = 0;
+  const largo = (k: number) => Math.hypot(p[(k + 1) % p.length][0] - p[k][0], p[(k + 1) % p.length][1] - p[k][1]);
+  while (s + largo(i) <= corte) s += largo(i++);
+  const f = (corte - s) / largo(i), q = p[(i + 1) % p.length], meta = [0, 1].map((e) => p[i][e] + (q[e] - p[i][e]) * f);
+  d.puntos = [meta, ...p.slice(i + 1), ...p.slice(0, f > 1e-9 ? i + 1 : i)];
+  d.escala = 1; delete d.ancho; delete d.relieve;
+  d.boxes = { ...d.boxes, entrada: d.boxes.entrada - S, salida: d.boxes.salida + S };
+  d.rejilla = (d.rejilla ?? 0) + S;
+  return { t: buildTrack(d), S, antes: t };
+}
+
+test("un traslado futuro, hacia atrás o hacia delante, no pierde ni duplica zonas", () => {
+  for (const id of ["melbourne", "mexico", "miami", "baku", "silverstone", "austin", "spa", "suzuka"]) for (const m of [-150, -90, -24, 30, 75, 160]) {
+    const { t, S, antes } = mueve(id, m), a = zonas(t, S), b = zonas(antes, 0), quien = `${id} ${m}`;
+    // Cada celda conserva lo suyo; solo se corre el límite que se lleva a la meta, media celda como mucho. Las líneas de
+    // sector y las frenadas no se tocan.
+    // (la suma, con holgura: Bakú tiene una frenada en un umbral justo, y el último decimal del paso del eje la cambia 0,13)
+    const suma = (z: Zonas) => z.adelanta.reduce((x, y) => x + y[1], 0);
+    assert.equal(a.adelanta.length, b.adelanta.length, quien);
+    assert.ok(Math.abs(suma(a) - suma(b)) < (id === "baku" ? 0.15 : 0.02), `${quien}: ${suma(a)} y eran ${suma(b)}`);
+    const salvo = (x: number[], y: number[], que: string) => {
+      assert.equal(x.length, y.length, `${quien}, ${que}`);
+      const lejos = y.filter((s) => !x.some((r) => Math.abs(mod(r - s + t.length / 2, t.length) - t.length / 2) <= 1.5));
+      assert.ok(lejos.length <= 1, `${quien}, ${que}: ${lejos}`);
+      for (const s of lejos) assert.ok(x.some((r) => Math.abs(mod(r - s + t.length / 2, t.length) - t.length / 2) <= 155), `${quien}, ${que}: ${s}`);
+    };
+    for (const k of ["mo", "det"] as const) salvo(a[k], b[k], k);
+    for (const k of ["x", "drs"] as const) for (const i of [0, 1]) salvo(a[k].map((x) => x[i]), b[k].map((x) => x[i]), k);
+    iguales(a.sectores, b.sectores, t.length, 1.5, `${quien}, sectores`);
+    iguales(a.frenadas, b.frenadas, t.length, 7, `${quien}, curvas`);
+  }
+});
+
+test("los minisectores cubren la vuelta, empiezan en la meta y ninguno se queda en nada", () => {
+  for (const id of ["silverstone", "mexico", "monaco"]) {
+    const { def: d } = circuit(id);
+    for (let r = -300; r <= 300; r += 7) {
+      const t = buildTrack({ ...d, rejilla: r }), N = t.ms.length, celda = t.length / N;
+      assert.ok(t.ms[0].s0 === 0 && Math.abs(t.ms[N - 1].s1 - t.length) < 1e-6);
+      t.ms.forEach((m, i) => {
+        assert.ok(i === 0 || m.s0 === t.ms[i - 1].s1);
+        assert.ok(m.s1 - m.s0 >= 19 && m.s1 - m.s0 < 2 * celda, `${id} ${r}: ${m.i} mide ${m.s1 - m.s0}`);
+        assert.ok(Number.isFinite(m.throttle) && Number.isFinite(m.cornerSens));
+      });
+      assert.equal(t.ms.filter((m) => m.moDetect).length, 1);
+      assert.deepEqual([...new Set(t.ms.map((m) => m.sector))], [0, 1, 2]);
+    }
+  }
+  assert.deepEqual(limitesMs(100, 4, 0, 0), [0, 25, 50, 75, 100]);
+  assert.deepEqual(limitesMs(100, 4, 10, 0), [0, 35, 60, 85, 100]);
+  assert.deepEqual(limitesMs(100, 4, -10, 0), [0, 15, 40, 65, 100]);
+  assert.deepEqual(iniciosSector(35, 0), [12, 24]);
+  assert.deepEqual(iniciosSector(35, 34), [13, 25]);
+  assert.deepEqual(iniciosSector(30, 12), [10, 20], "la meta, más allá de la primera línea: tercios de la vuelta");
+});
+
+test("los demás circuitos no llevan ancla y sus minisectores son los de siempre", () => {
+  for (const id of ["silverstone", "zandvoort", "spa"]) {
+    const { track: t } = circuit(id), n = t.xs.length, N = t.ms.length;
+    assert.deepEqual(t.rejilla, { ancla: 0, giro: 0 });
+    t.ms.forEach((m, k) => assert.ok(m.s0 === Math.round((k * n) / N) * t.ds && m.sector === Math.min(2, Math.floor((3 * k) / N))));
+    assert.equal("rejilla" in origenDe(t), false);
+  }
+});
+
+test("una partida con la meta en su sitio y los minisectores de antes se pasa a los de ahora", () => {
+  const { def: d, track } = circuit("melbourne"), viejo = buildTrack({ ...structuredClone(d), rejilla: undefined });
+  const st = newWeekend(d.ronda, d, TEAMS, 9);
+  for (const x of st.days) x.scenario = "seco";
+  const wk = new Weekend(st, viejo, TEAMS, "-");
+  st.results.Q = wk.entrants().map((e, i) => ({ id: e.id, pos: i + 1, best: 90, time: 0, laps: 0, status: "ok", stops: 0 }) as any);
+  st.next = wk.sessions().indexOf("RACE");
+  const s = wk.build("RACE") as any;
+  while (s.leaderLap < 3) s.step();
+  const p = parseSnapshot(snapshotSession(s, st))!, x = new Weekend(p.weekend, track, TEAMS, "-").restore(p) as any;
+  assert.equal(p.origen!.rejilla, undefined);
+  assert.equal(trasladaInstantanea(p, track).cruces.length, 0);
+  for (const c of s.cars) {
+    const y = x.carById(c.id);
+    assert.equal(y.s, c.s);
+    assert.deepEqual(y.lapTimes, c.lapTimes);
+    if (c.loc === "track") assert.equal(y.msK, Math.floor(y.s / x.L) * x.N + x.msIndexAt(y.s), c.d.abrev);
+    // el paso por la meta, a su hora; y los demás, en orden
+    if (c.loc === "track") {
+      const k = s.lapsDone(c) * s.N;
+      assert.ok(Math.abs(y.cross[k] - c.cross[k]) < 2e-3, `${c.d.abrev}: ${y.cross[k]} y ${c.cross[k]}`);
+      for (let q = k - x.N + 1; q <= y.msK; q++) assert.ok(y.cross[q] > y.cross[q - 1], `${c.d.abrev} ${q}`);
+    }
+  }
+  for (let i = 0; i < 3000; i++) x.step();
+  const otra = parseSnapshot(snapshotSession(x, p.weekend))!;
+  assert.deepEqual(otra.origen!.rejilla, track.rejilla);
+  assert.equal(trasladaInstantanea(otra, track).snap, otra, "con la rejilla de ahora no se toca");
+  // un charco se queda en su sitio
+  const charco = viejo.ms.map((m) => +(m.i === 20)), agua = mueveAgua(track, charco, 0), en = viejo.ms[20];
+  track.ms.forEach((m) => assert.equal(agua[m.i] > 0, m.s0 < en.s1 - 1 && m.s1 > en.s0 + 1));
+});

@@ -5,10 +5,10 @@
 // por eso no hace falta saber de qué versión es ni se aplica dos veces.
 import type { Car } from "./session";
 import type { SessionSnapshot } from "./snapshot";
-import type { Track } from "./track";
+import { iniciosSector, limitesMs, type Track } from "./track";
 
 /** Punto de la meta en el plano del circuito y longitud de la vuelta (m), que puede variar un poco al volver a medir el eje. */
-export interface Origen { x: number; y: number; L: number; /** Metros de la meta a la línea de salida; si falta, eran la misma. */ salida?: number }
+export interface Origen { x: number; y: number; L: number; /** Metros de la meta a la línea de salida; si falta, eran la misma. */ salida?: number; /** `Track.rejilla`; si falta, los minisectores eran iguales y empezaban en la meta. */ rejilla?: Track["rejilla"] }
 /** Un coche que ya ha pasado la meta de ahora, pero no la de cuando se guardó: hay que cerrarle la vuelta. */
 export interface CrucePendiente { id: number; k: number; t: number }
 
@@ -30,7 +30,7 @@ const META_ANTES: Record<string, Origen> = {
 const AL_COLOCARSE = 0.17;
 
 const mod = (x: number, m: number) => ((x % m) + m) % m;
-export const origenDe = (t: Track): Origen => ({ x: t.xs[0], y: t.ys[0], L: t.length, salida: t.salida });
+export const origenDe = (t: Track): Origen => ({ x: t.xs[0], y: t.ys[0], L: t.length, salida: t.salida, ...(t.rejilla.ancla || t.rejilla.giro ? { rejilla: t.rejilla } : {}) });
 
 /** Metros que hay que sumar a lo guardado con la meta en `ref` (sin ella, la de antes de guardar la referencia). */
 export function desfaseMeta(t: Track, ref: Origen | undefined = META_ANTES[t.id]): number {
@@ -48,11 +48,21 @@ export function desfaseMeta(t: Track, ref: Origen | undefined = META_ANTES[t.id]
   return s > t.length / 2 ? s - t.length : s;
 }
 
-/** Agua por minisector, repartida en los de ahora. La media de la vuelta es la misma. */
-export function mueveAgua(t: Track, agua: number[], D: number): number[] {
-  if (!D || agua.length !== t.ms.length) return agua;
+/** Los minisectores de cuando se guardó, en metros de entonces: el que toca en un metro de la vuelta y dónde empieza cada uno. */
+function msAntes(t: Track, ref?: Origen) {
+  const n = t.msOfPoint.length, N = t.ms.length, { ancla, giro } = ref?.rejilla ?? { ancla: 0, giro: 0 };
+  const lim = limitesMs(n, N, Math.round(ancla / t.ds), giro), de = new Int32Array(n);
+  for (let k = 0; k < N; k++) de.fill(k, lim[k], lim[k + 1]);
+  return { de, giro, s0: (k: number) => lim[k] * t.ds, iguales: lim.every((x, k) => k === N || Math.abs(x * t.ds - t.ms[k].s0) < 1e-6) };
+}
+
+/** Agua por minisector, repartida en los de ahora. La media de la vuelta es la misma. `ref`: la meta de cuando se guardó. */
+export function mueveAgua(t: Track, agua: number[], D: number, ref?: Origen): number[] {
+  if (agua.length !== t.ms.length) return agua;
+  const antes = msAntes(t, ref);
+  if (!D && antes.iguales) return agua;
   const n = t.msOfPoint.length, pasos = Math.round(D / t.ds), suma = agua.map(() => 0), puntos = agua.map(() => 0);
-  for (let i = 0; i < n; i++) { const k = t.msOfPoint[i]; suma[k] += agua[t.msOfPoint[mod(i - pasos, n)]]; puntos[k]++; }
+  for (let i = 0; i < n; i++) { const k = t.msOfPoint[i]; suma[k] += agua[antes.de[mod(i - pasos, n)]]; puntos[k]++; }
   return suma.map((x, k) => x / puntos[k]);
 }
 
@@ -66,13 +76,17 @@ type CocheGuardado = Partial<Car> & Pick<Car, "id" | "s" | "msK" | "loc" | "v" |
  */
 export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: SessionSnapshot; cruces: CrucePendiente[] } {
   const D = desfaseMeta(t, snap.origen), cruces: CrucePendiente[] = [];
-  if (!D || (snap.sess.water as number[]).length !== t.ms.length) return { snap, cruces };
+  if ((snap.sess.water as number[]).length !== t.ms.length) return { snap, cruces };
+  const antes = msAntes(t, snap.origen);
+  if (!D && antes.iguales) return { snap, cruces };
   const L = t.length, N = t.ms.length, n = t.vref.length, g = snap.sess;
   const ahora = g.t as number, carrera = snap.kind === "RACE" || snap.kind === "SPRINT";
   const msDe = (pos: number) => t.msOfPoint[Math.min(n - 1, Math.floor(mod(pos, L) / t.ds))];
-  const msNuevo = (i: number) => msDe((t.ms[i].s0 + t.ms[i].s1) / 2 + D);
-  // metro de la vuelta donde empieza el paso `k` por minisector, y el tiempo de referencia hasta un metro
+  const msNuevo = (i: number) => msDe((antes.s0(i) + antes.s0(i + 1)) / 2 + D);
+  // metro de la vuelta donde empieza el paso `k` por minisector (ahora y, en los metros de entonces, cuando se guardó), y
+  // el tiempo de referencia hasta un metro
   const inicio = (k: number) => Math.floor(k / N) * L + t.ms[mod(k, N)].s0;
+  const inicioAntes = (k: number) => Math.floor(k / N) * L + antes.s0(mod(k, N));
   const cum = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + t.ds / t.vref[i];
   const ref = (s: number) => {
@@ -80,12 +94,13 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
     const v = Math.floor((s + 1e-6) / L), p = Math.max(0, s - v * L) / t.ds, i = Math.min(n - 1, Math.floor(p));
     return v * cum[n] + cum[i] + (cum[i + 1] - cum[i]) * (p - i);
   };
-  // los sectores empiezan en otro sitio: sus mejores tiempos se pasan en proporción, sin cambiar la suma de una vuelta
-  const sec = [0, 1, 2].map((j) => t.ms.find((m) => m.sector === j)!.s0);
-  const dura = (j: number, d: number) => ref((j === 2 ? L : sec[j + 1]) + d) - ref(sec[j] + d);
+  // la vuelta empieza en otro sitio y sus sectores ya no miden lo mismo: los mejores tiempos se pasan en proporción, sin
+  // cambiar la suma de una vuelta
+  const sec = [0, 1, 2].map((j) => t.ms.find((m) => m.sector === j)!.s0), secAntes = [0, ...iniciosSector(N, antes.giro).map(antes.s0)].map((x) => x + D);
+  const dura = (x: number[], j: number) => ref(j === 2 ? L + x[0] : x[j + 1]) - ref(x[j]);
   const sectores = (v?: number[]) => {
     if (!v || v.length !== 3) return v;
-    const w = v.map((x, j) => (x * dura(j, 0)) / dura(j, D)), a = v[0] + v[1] + v[2], b = w[0] + w[1] + w[2];
+    const w = v.map((x, j) => (x * dura(sec, j)) / dura(secAntes, j)), a = v[0] + v[1] + v[2], b = w[0] + w[1] + w[2];
     return Number.isFinite(a) ? w.map((x) => (x * a) / b) : w;
   };
   // las curvas van en el orden de la vuelta: las que quedan entre las dos metas cambian de número
@@ -145,20 +160,20 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
       const q = inicio(k), a = q - D; // el mismo punto, en los metros de antes
       if (o.pit && a >= o.pit.entryS) return Math.min(ahora, enBoxes(a));
       if (a < 0) { const t0 = paso(0); return t0 === undefined ? undefined : t0 * Math.sqrt(Math.max(0, 1 - a / parrilla)); }
-      const j = Math.floor(a / L) * N + msDe(a), t0 = paso(j), t1 = paso(j + 1), r0 = ref(inicio(j) + D);
+      const j = Math.floor(a / L) * N + antes.de[Math.min(n - 1, Math.floor(mod(a, L) / t.ds))], t0 = paso(j), t1 = paso(j + 1), r0 = ref(inicioAntes(j) + D);
       // la meta, justo donde acaba su casilla de entonces (Miami, la 19): la pasó al colocarse, no al llegar
       const falta = o.gridS - a, encaja = colocado !== undefined && t0 !== undefined && colocado >= t0 && colocado <= (t1 ?? ahora);
       if (encaja && falta >= 0 && falta < AL_COLOCARSE) return colocado;
       const alRitmo = () => { // desde que entró en el minisector, al ritmo del anterior
-        const tp = paso(j - 1), ritmo = tp === undefined ? 1 : (t0! - tp) / (r0 - ref(inicio(j - 1) + D));
+        const tp = paso(j - 1), ritmo = tp === undefined ? 1 : (t0! - tp) / (r0 - ref(inicioAntes(j - 1) + D));
         return t0! + ritmo * (ref(q) - r0);
       };
       // pasó la meta y se paró después en su casilla: la espera hasta los semáforos no cuenta (Melbourne, las cinco primeras)
       if (encaja && falta > 0) return Math.min(colocado, alRitmo());
       // y al revés: arrancó de su casilla y pasó la meta acelerando, como en la salida
-      const b = t1 !== undefined ? inicio(j + 1) : o.s;
+      const b = t1 !== undefined ? inicioAntes(j + 1) : o.s;
       if (encaja && falta <= 0 && b > a) return colocado + ((t1 ?? ahora) - colocado) * Math.sqrt(-falta / (b - o.gridS));
-      if (t0 !== undefined && t1 !== undefined) return t0 + ((t1 - t0) * (ref(q) - r0)) / (ref(inicio(j + 1) + D) - r0);
+      if (t0 !== undefined && t1 !== undefined) return t0 + ((t1 - t0) * (ref(q) - r0)) / (ref(inicioAntes(j + 1) + D) - r0);
       if (t0 !== undefined && j === ultimo) {
         // el minisector por el que va: hasta donde está ahora o, si se ha parado, al ritmo del anterior
         if (o.loc === "track" && o.v > 5 && c.s > q) return t0 + ((ahora - t0) * (ref(q) - r0)) / (ref(c.s) - r0);
@@ -201,8 +216,8 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
   const sess: Record<string, unknown> = {
     ...resto,
     cars: (g.cars as CocheGuardado[]).map(coche),
-    water: mueveAgua(t, g.water as number[], D),
-    waterOff: mueveAgua(t, g.waterOff as number[], D),
+    water: mueveAgua(t, g.water as number[], D, snap.origen),
+    waterOff: mueveAgua(t, g.waterOff as number[], D, snap.origen),
     yellows: zona(g.yellows), debris: zona(g.debris), flagLog: zona(g.flagLog),
     secBest: sectores(g.secBest as number[]),
   };

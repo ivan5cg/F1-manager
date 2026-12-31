@@ -8,7 +8,8 @@
 //                («salida» en data/circuitos/ID.json, metros desde la meta). Sin esto se mueven con la meta.
 //   --salida=M     la línea de salida queda a M metros de la meta nueva, medidos aparte: ni donde estaba ni con ella (Bakú).
 //   Sin --aplicar solo informa y comprueba. Lo que se renumera:
-//   data/circuitos/ID.json     puntos, ancho, relieve, boxes y salida
+//   data/circuitos/ID.json     puntos, ancho, relieve, boxes, salida y rejilla (dónde queda el ancla de los minisectores,
+//                              para que las zonas de adelantamiento y las rectas del Modo X no se muevan con la meta)
 //   data/tramos/ID-*.json      costuras. El tramo por el que pasa la meta nueva se parte en dos: el principio de la
 //                              vuelta va a ID-00 (al adelantarla, el final va detrás del último). Las piezas no se cortan: van enteras a la mitad donde tienen el centro
 //   data/visuales/ID.json      metros de vuelta; los garajes, también en src/sim/cajones.ts
@@ -55,6 +56,7 @@ if(nuevo.boxes.entrada<=0||nuevo.boxes.salida<=0)throw Error("La meta tiene que 
 delete nuevo.salida;const salida=aparte!==undefined?+aparte:(def.salida??0)+(fija?S:0);
 if(salida<0)throw Error("La línea de salida no puede ir antes de la meta");
 if(salida>=.5)nuevo.salida=Math.round(salida);
+const ancla=mod((def.rejilla??0)+S+L/2,L)-L/2;if(Math.abs(ancla)<ds/2)delete nuevo.rejilla;else nuevo.rejilla=r2(ancla);
 const {pista:p1,t:t1}=datos(structuredClone(nuevo));
 
 // 3. Comprobar que el eje es el mismo, muestra a muestra.
@@ -67,6 +69,14 @@ const dAncho=maximo((a,b)=>2*Math.abs(p0.wr[a]*p0.wReal-p1.wr[b]*p1.wReal)),dAlt
 const dCurva=maximo((a,b)=>Math.abs(p0.curv[a]-p1.curv[b])),dRef=Math.abs(p0.refLap-p1.refLap),dMu=Math.abs(p0.car.mu/p1.car.mu-1);
 if(dCurva>.002||dMu>.01)throw Error(`Cambiaría la física: curvatura ${dCurva.toFixed(4)} 1/m, agarre ${(100*dMu).toFixed(1)} %`);
 if(dEje>(curvo?.05:.02)||dLargo>(curvo?.3:.02)||Math.hypot(t0.cx-t1.cx,t0.cy-t1.cy)>.02)throw Error(`El eje se movería ${dEje.toFixed(3)} m de lado y ${dLargo.toFixed(3)} a lo largo`);
+
+// Las zonas de adelantamiento y de Modo X, y las detecciones, en el mismo sitio de la pista. Si la meta queda a media celda,
+// alguna puede correrse unos metros junto a ella (src/sim/track.ts, `giroDe`): se dice cuántos.
+const en=(p:any,i:number)=>p.ms[p.msOfPoint[i]],distintos=(k:string)=>{let m=0;for(let i=0;i<n;i++)if(Math.abs(Number(en(p0,mod(i-pasos,n))[k])-Number(en(p1,i)[k]))>.02)m+=ds;return m};
+const suma=(p:any)=>p.ms.reduce((a:number,m:any)=>a+m.overtake,0),deteccion=(k:string)=>p1.ms.filter((m:any)=>m[k]).reduce((a:number,m:any)=>Math.max(a,Math.min(...p0.ms.filter((x:any)=>x[k]).map((x:any)=>Math.abs(mod(m.s0-S-x.s0+L/2,L)-L/2)))),0);
+const dSuma=Math.abs(suma(p0)-suma(p1)),dZonas=["overtake","xZone","drs"].map(distintos),dDet=["moDetect","drsDetect"].map(deteccion);
+// (perder o repetir una frenada mueve la suma más de esto; el redondeo de una que está en el umbral justo, 0,13 en Bakú)
+if(dSuma>.2)throw Error(`Cambiarían las zonas de adelantamiento: suman ${suma(p0).toFixed(2)} y sumarían ${suma(p1).toFixed(2)}`);
 
 // 4. Tramos. Se busca el metro de cada pieza en el eje para saber a qué mitad va.
 const medir=(ps:Perfil[],t:any,curv:ArrayLike<number>)=>(medirCalzada(intervalos(ps.map(crearTramo),id,t.n,t.ds).lista,t,curv) as any).bordes as Float32Array[];
@@ -160,6 +170,7 @@ console.log(`  ancho hasta ${dAncho.toFixed(3)} m, altura hasta ${dAlto.toFixed(
 console.log(`  física: curvatura hasta ${dCurva.toFixed(5)} 1/m, agarre ${(100*dMu).toFixed(2)} % y vuelta de referencia ${dRef.toFixed(3)} s de diferencia`);
 if(curvo)console.log(`  el eje pasa de ${def.puntos.length} a ${n} puntos, sobre la misma curva`);
 console.log(`  boxes ${JSON.stringify(def.boxes)} → ${JSON.stringify(nuevo.boxes)}; garajes ${vis.pitBoxRange??"automáticos"}`);
+console.log(`  zonas que cambian de sitio: adelantamiento ${dZonas[0].toFixed(0)} m (suman ${suma(p0).toFixed(2)} → ${suma(p1).toFixed(2)}), Modo X ${dZonas[1].toFixed(0)}, DRS ${dZonas[2].toFixed(0)}; detecciones, ${dDet[0].toFixed(0)} y ${dDet[1].toFixed(0)} m`);
 console.log(`  ${partido?`${partido} se parte en el metro ${cruce}: ${cero} (0–${salidas[cero].hasta}) y ${final} (${salidas[final].desde}–${V}). Revisa sus títulos en data/tramos/vueltas/${id}.json`:"la meta cae en una costura"}`);
 console.log(`  partidas a medias sin referencia (META_ANTES, en src/sim/origen.ts): ${id}: { x: ${p0.xs[0]}, y: ${p0.ys[0]}, L: ${L} }`);
 if(aplicar)for(const [ruta,texto] of escrituras)writeFileSync(ruta,texto);
