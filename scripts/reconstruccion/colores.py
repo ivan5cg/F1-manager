@@ -19,6 +19,8 @@ defensas y los pianos se calcan a mano, con los mismos puntos que planta.py:
           "capas":["pintura:e6e6e2"],   lo que mida más de dos radios y "minimo" m². "capas" son las
           "zonas":[["abs","1,2 3,4"]]}, que solo pueden salir ahí: recorte y puntos de cada zona
  "alisar":0.35,                         metros que se redondean los contornos, para que no queden dentados
+ "redondeo":2,                          opcional: metros que se puede comer de cada lado al redondear las esquinas
+                                        de los contornos ya simplificados, para que las curvas no queden poligonales
  "hueco":[0.32,0.7],"estrecho":0.12,     con muros pegados a la línea (Yeda): hueco a cada lado de la defensa rígida y de
                                         la acolchada, y media anchura mínima de una superficie, en metros
  "sinDefensas":[[372,425,1]],           metros y lado donde una defensa estorba al carril de boxes
@@ -118,6 +120,18 @@ def linea(p,arbol,m,P,px):
             k.append(j);i=j+1
         s.append([q[x][:2] for x in k])
     return s
+
+def redondear(g,corte,fija):
+    """Redondea las esquinas (Chaikin) sin comerse más de "corte" de cada lado: los lados largos siguen rectos.
+    Las esquinas que señale "fija" se quedan: son las costuras, donde la mancha sigue en el tramo de al lado."""
+    def anillo(a):
+        P=np.array(a.coords)[:-1];quieta=fija(P)
+        for k in range(3):
+            L=[np.roll(P,q,0)-P for q in (1,-1)]
+            P=np.stack([P+D*(~quieta*np.minimum(.25,corte/2**k/np.maximum(1e-9,np.hypot(*D.T))))[:,None] for D in L],1).reshape(-1,2)
+            quieta=np.repeat(quieta,2)
+        return P
+    return Polygon(anillo(g.exterior),[anillo(h) for h in g.interiors])
 
 def sin_rendijas(g,px,fino=.35):
     """Tapa los huecos tan pequeños o finos que no llegan a superficie: cada uno partiría la pieza en dos."""
@@ -295,9 +309,16 @@ def main(id,ruta,*op):
         for c in sorted(dibujadas,key=orden):
             k=capas.index(c);tipo,_,color=c.partition(":")
             U=[]
+            if "redondeo" in datos:vecino=nd.binary_dilation(((clase==k)&ok)[corte]&~suyo[corte],iterations=4)
+            def fija(P):
+                x,y=np.clip((P-(x0,y0)).astype(int),0,np.array(vecino.shape[::-1])-1).T
+                return vecino[y,x]
             for h,_ in shapes(g,mask=g==k+1):
                 h=shape(h);h=Polygon([(x+x0,y+y0) for x,y in h.exterior.coords],[[(x+x0,y+y0) for x,y in w.coords] for w in h.interiors])
-                if h.area>=MINIMO.get(tipo,10)*px*px:U.append(make_valid(h.simplify(SUAVE*px)))
+                if h.area<MINIMO.get(tipo,10)*px*px:continue
+                h=h.simplify(SUAVE*px)
+                if "redondeo" in datos:h=redondear(h,datos["redondeo"]*px,fija)
+                U.append(make_valid(h))
             U=unary_union(U).buffer(.1*px,join_style="mitre");q=U.difference(ocupado);ocupado=ocupado.union(U)
             for h in sin_huecos(sin_rendijas(make_valid(q.simplify(.12*px)),px,fino)):
                 if h.geom_type!="Polygon" or h.area<5*px*px or h.buffer(-fino*px).is_empty:continue

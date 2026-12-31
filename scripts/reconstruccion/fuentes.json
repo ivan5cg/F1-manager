@@ -30,6 +30,11 @@
   "estambul": {
     "foto": { "nombre": "Esri World Imagery, satélite del 04-04-2025 (norte) y del 10-06-2025 (sur), 0,34 m", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" }
   },
+  "nurburgring": {
+    "foto": { "nombre": "LVermGeo de Renania-Palatinado, DOP20 (foto aérea del 07-09-2023, 0,2 m; dl-de/by-2-0)", "url": "https://geo4.service24.rlp.de/wms/rp_dop20.fcgi?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=rp_dop20&STYLES=&CRS=EPSG:3857&BBOX={caja}&WIDTH={ancho}&HEIGHT={alto}&FORMAT=image/jpeg" },
+    "contraste": { "nombre": "Esri World Imagery, satélite WorldView-2 del 11-08-2024, 0,5 m (edición del 17-12-2026)", "url": "https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/12718/{z}/{y}/{x}", "zoomMax": 18 },
+    "alturas": { "nombre": "LVermGeo de Renania-Palatinado, DGM1 (LIDAR de 1 m, vuelo del 22-03-2025; dl-de/by-2-0)", "crs": "EPSG:25832", "cog": "scripts/reconstruccion/dgm1-nurburgring.vrt" }
+  },
   "interlagos": {
     "foto": { "nombre": "Esri World Imagery, satélite del 08-04-2025, rectificado con el LIDAR de São Paulo", "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "rectifica": "scripts/reconstruccion/rectifica-interlagos.json" },
     "alturas": { "nombre": "LIDAR de São Paulo (GeoSampa), vuelo de 2017 (GPL v3)", "crs": "EPSG:31983", "ept": "https://ept-m3dc-pmsp.s3-sa-east-1.amazonaws.com/", "clases": [2, 20], "celda": 1 }

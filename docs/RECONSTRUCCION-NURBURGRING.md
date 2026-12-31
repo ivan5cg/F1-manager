@@ -1,0 +1,91 @@
+# Reconstrucción del Nürburgring
+
+Trazado de Gran Premio con el Mercedes Arena: vuelta completa en 14 tramos sobre la ortofoto oficial, con peraltes. El eje, la simulación y la meta no se han tocado. Los tramos se ven en la carrera al añadir `?tramos=nurburgring`.
+
+![Vistas aéreas](visuales/nurburgring/curvas.webp)
+
+![A bordo](visuales/nurburgring/a-bordo.webp)
+
+## Cómo verlo
+
+Con `npm run dev`: `/vuelta.html?circuito=nurburgring&metro=400` (con `&original`, la versión anterior) o `/?tramos=nurburgring` dentro del juego. Las fotos son locales; `npm run circuito -- preparar nurburgring` las descarga.
+
+## Fuentes
+
+- **Foto**: DOP20 del LVermGeo de Renania-Palatinado, foto aérea del 07-09-2023 a 0,2 m (dl-de/by-2-0). El WMS responde desde un PC doméstico; desde la nube cortaba la conexión.
+- **Contraste**: Esri World Imagery, satélite del 11-08-2024 a 0,5 m. Sirvió para la grava y la pintura de la curva 1, en sombra en la foto oficial.
+- **Alturas**: DGM1 del mismo organismo, LIDAR de 1 m del 22-03-2025. `scripts/reconstruccion/dgm1-nurburgring.vrt` junta las hojas.
+- **Licencia**: `data/circuitos/LICENCIA-RLP.txt`.
+
+## Eje y ancho
+
+| | Medido con los bordes |
+|---|---|
+| Eje al centro real, mediana / p95 / peor | 0,47 / 1,60 / 4,74 m (en 933 m) |
+| Vuelta con el eje a más de 3 m del centro | 1 % |
+| Ancho medio, real / juego | 12,7 / 11,7 m |
+
+No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambia ningún resultado. La recta de meta mide 16,2 m: `nurburgring-01` lleva `anchoMax` 17.
+
+## Qué se ha dibujado
+
+| Tramo | Metros | Curvas |
+|---|---|---|
+| 01 | 0–330 | Recta de meta (segunda parte) |
+| 02 | 330–708 | RAVENOL-S y entrada a la AMG Arena (1 y 2) |
+| 03 | 708–1104 | AMG Arena (3 y 4) |
+| 04 | 1104–1383 | Bajada a la curva 5, sobre la B258 |
+| 05 | 1383–1782 | PAGID (5 y 6) |
+| 06 | 1782–2091 | Bajada a la Goodyear Kehre |
+| 07 | 2091–2466 | Goodyear Kehre (7) |
+| 08 | 2466–2865 | Michael-Schumacher-S (8 y 9) |
+| 09 | 2865–3099 | Recta hacia la curva 10 |
+| 10 | 3099–3510 | Xiaomi y BILSTEIN (10 y 11) |
+| 11 | 3510–3993 | Falkenbogen (12) y recta |
+| 12 | 3993–4461 | Veedol-Schikane (13 y 14) |
+| 13 | 4461–4758 | Hyundai N (15) |
+| 14 | 4758–5145 | Recta de meta (primera parte) |
+
+- **Gravas, asfaltos, pintura y pianos de los trazados antiguos**: calcados a mano sobre la ortofoto. La detección por color dejaba bordes dentados y manchas de asfalto entre la hierba, y no se usa: en `colores-nurburgring.json` los colores no casan con nada y todo sale de `forzadas` y `bloques`.
+- **Contornos**: las curvas llevan puntos cada 4 px de foto (0,8 m) y `"redondeo": 2` les quita las esquinas al dibujar (opción nueva de `colores.py`; sin ella, los demás circuitos salen igual). Lo calcado que desde la pista quedaba detrás de una defensa se recorta con polígonos `fondo`, para que ninguna superficie asome por detrás.
+- **Otras pistas**: el enlace corto, el paso viejo de la chicane, la unión con la Nordschleife en la Hyundai N y el acceso entre las dos rectas van como asfalto hasta donde los cierra una valla. En la Hyundai N, las puertas que cruzan el enlace con la Nordschleife y la otra boca no lo cortan: el enlace sigue hasta el borde de la foto del tramo (y su piano acaba con él) y la boca, hasta la unión.
+- **Peraltes**: doce, medidos con `peraltes.py --minimo 2` (hasta 5,7° en la Goodyear Kehre). Los ven todos los jugadores.
+- **Relieve del eje**: sale del DGM1 (56 m de desnivel). Antes difería 0,5 m de mediana y 7,5 m como máximo (1226 m, sobre la B258). Solo es dibujo.
+- **`relieveSuave`**: en los 14 perfiles. Sin él, el terreno hacía una escalera entre la AMG Arena y la recta que baja a su lado.
+- **Pórticos**: en 1258, 2372, 3045 y 4955 m, donde salen en la foto, con los apoyos medidos. El de 2372 m es una viga en voladizo apoyada solo a la derecha. Antes había tres en sitios donde no hay ninguno (2450, 3000 y 4095 m).
+- **Pintura verde**: las franjas que van pegadas al borde se generan sobre el borde medido (2820–2885, 3168–3288, 3488–3548, 4308–4345 y 4722–4745 m); las demás, calcadas.
+- **Gradas**: las de OSM coinciden con las reales. Se han recortado dos que pisaban la valla: Mercedes T4a (12 m más corta por el extremo de la pista) y T10b (15 m de fondo, 3 m más atrás).
+
+## Boxes
+
+- El carril de OSM pasaba por encima del muro real entre 4660 y 4820 m, y en la carrera los coches lo rozaban. Nueve puntos de `public/assets/env-tracks/nurburgring.json` pasan a donde está el asfalto en la foto (unos 14 m del eje). Lo ven todos los jugadores, también sin `?tramos`.
+- **Descuadres que quedan, sin tocar** (`FILA_GARAJES` y `boxes.entrada` no se cambian):
+  - La simulación entra a boxes en 4464 m y el dibujo se separa en 4353 m. La línea del coche de seguridad de la foto está hacia 4512 m.
+  - La simulación sale en 250 m y el dibujo se une en 357 m.
+  - Los garajes del juego llegan hasta 176 m: la valla exterior de la salida no se dibuja entre 88 y 176 m para no pisarlos.
+
+## Comprobado
+
+- `npm run circuito -- validar nurburgring`: 14 tramos, 0 incidencias.
+- `npm run circuito -- comprobar nurburgring`: carrera con 44 paradas y 0 contactos con defensas. Los saltos, frenadas, acelerones y derrapes de la curva 1, el roce entre dos coches en boxes y las «señales en la calle» a 200 m salen también con `--sin-tramos`.
+- `control.mjs nurburgring`: sin fallos.
+- Cada tramo mirado en planta, aérea y a bordo junto a la foto.
+- **Avisos que quedan en `comprobar`**: dos puntos sueltos de defensa «sobre escapatorias» (849 y 3282 m); patas de los pórticos de 1257 y 3048 m, gradas de 1137 y 3738 m y un árbol en 2067 m delante de la primera defensa.
+- **Aviso de `examinar`**: «el puente de 2372 m no cabe» (ver abajo).
+
+## Estimado o sin comprobar
+
+| Metros | Qué |
+|---|---|
+| Toda la vuelta | Altura y tipo de cada defensa y piano: en una foto vertical no se ven |
+| Toda la vuelta | La foto es de 2023 y el LIDAR de 2025; no se ha contrastado con obras o cambios posteriores |
+| 88–176 | Valla exterior de la salida de boxes, sin dibujar |
+| 300–500 | Grava y pintura de la curva 1, en sombra: bordes tomados del satélite de Esri |
+| 1185–1300 y 3030–3140 | La carretera B258 pasa por debajo y no se dibuja: el suelo es continuo |
+| 2372 | El pórtico en voladizo solo se dibuja con los tramos puestos. En la vista normal no cabe, y `examinar` lo avisa mientras el circuito no esté en `ACTIVADOS` |
+| 4470–4520 | El ensanche de la entrada de boxes, suavizado a mano en las guías |
+| 4700–5144 y 0–255 | Muro izquierdo de la recta de meta, en parte en sombra |
+| Gradas y edificios | La Mercedes T4a es un edificio curvo y se dibuja como grada recta |
+| Peraltes | Medidos en el DGM1, sin fuente que los confirme |
+
+Fuera de la comparación no se ha calibrado nada: ni adelantamientos ni rendimiento.
