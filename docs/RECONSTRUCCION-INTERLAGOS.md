@@ -117,7 +117,7 @@ Todos hacia el interior de la curva. El error final frente a lo medido es de 0,5
 
 El modelo usa las clases 2 y 20: la pista está casi toda en la 20, que el fichero no explica.
 
-**Relieve**: este LIDAR sirve para el pendiente de Interlagos en «Relieve DTM». Cubre todo el circuito y `peraltes.py` ya sabe descargarlo. No se ha mezclado aquí. Los tramos llevan `relieveSuave`, porque hay partes a 42 m de distancia con 14 m de desnivel.
+**Relieve** (31-12-2026): el perfil de la pista sale de este LIDAR (`relieve-eje.ts`) y el terreno de alrededor, también, con `python3 scripts/dtm.py <caché> interlagos` y `python3 scripts/entorno.py <caché> interlagos --solo-relieve`. Bajo la pista, el terreno se aparta de su perfil 0,34 m de mediana y 3,1 m como máximo (con terrarium, 1,8 y 6,5 m); en el 3D la diferencia apenas se ve. Hay dato del LIDAR en 5.178 de las 5.184 celdas; en el resto, terrarium. **No pases `relieve.py` en Interlagos**: cambiaría el perfil por uno de 256 puntos y más suavizado (difieren 0,13 m de mediana y 1 m como máximo). Los tramos llevan `relieveSuave`, porque hay partes a 42 m de distancia con 14 m de desnivel.
 
 ## El carril de boxes real
 

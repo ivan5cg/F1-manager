@@ -44,6 +44,22 @@ Con `npm run dev`: `/vuelta.html?circuito=nurburgring&metro=400` (con `&original
 
 No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambia ningún resultado. La recta de meta mide 16,2 m: `nurburgring-01` lleva `anchoMax` 17.
 
+## Terreno de alrededor
+
+Sale del mismo DGM1 que el eje (antes, de «terrarium»). Lo ven todos los jugadores.
+
+```bash
+python3 scripts/dtm.py <caché> nurburgring
+python3 scripts/entorno.py <caché> nurburgring --solo-relieve
+```
+
+- Las 5184 celdas de la rejilla (44,55 m, alturas al metro) tienen dato. Cambian 5,3 m de media y 40 m como mucho.
+- Diferencia entre el terreno en el eje y el perfil de la pista, quitando el desfase común: mediana de 1,66 a 0,25 m, p95 de 5,64 a 1,53 m y peor de 9,2 a 8,1 m.
+- Los tramos siguen la cota del eje y el suelo real sube más por fuera: tapaba la punta de la grava de la Goodyear Kehre, barreras y vallas. Con `terrenoBajoTramos` (`data/visuales/`) el terreno se hunde bajo las superficies de los tramos. Solo está activado aquí.
+- Ahí, por tanto, el dibujo no enseña el talud real: las escapatorias siguen planas a lo ancho.
+- Cerca de la pista apenas se nota; cambia sobre todo el suelo lejano y el horizonte.
+- Coste al abrir el 3D (2,1 millones de vértices, Chrome en el PC): unos 26 ms; con la CPU ralentizada ×4, de 85 a 160 ms. Sin medir en un móvil real.
+
 ## Qué se ha dibujado
 
 | Tramo | Metros | Curvas |
@@ -84,7 +100,7 @@ No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambi
 ## Comprobado
 
 - `npm run circuito -- validar nurburgring`: 14 tramos, 0 incidencias.
-- `npm run circuito -- comprobar nurburgring`: carrera con 44 paradas y 0 contactos con defensas. Los saltos, frenadas, acelerones y derrapes de la curva 1, el roce entre dos coches en boxes y las «señales en la calle» a 200 m salen también con `--sin-tramos`.
+- `npm run circuito -- comprobar nurburgring`: carrera con 44 paradas y 0 contactos con defensas. Los saltos, frenadas, acelerones y derrapes de la curva 1, y el roce entre dos coches en boxes salen también con `--sin-tramos`. El cartel PIT EXIT de 200 m, que invadía la calle, está arreglado desde el 31-12-2026.
 - `control.mjs nurburgring`: sin fallos.
 - Cada tramo mirado en planta, aérea y a bordo junto a la foto.
 - **Avisos que quedan en `comprobar`**: dos puntos sueltos de defensa «sobre escapatorias» (849 y 3282 m); patas de los pórticos de 1257 y 3048 m, gradas de 1137 y 3738 m y un árbol en 2067 m delante de la primera defensa.
