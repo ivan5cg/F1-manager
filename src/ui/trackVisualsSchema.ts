@@ -248,7 +248,20 @@ export interface TrackVisualGeoref {
   dy?: number;
 }
 
+/**
+ * Lo que solo vale para el circuito sin reconstruir (`sin tramos`), medido sobre los tramos: césped hasta la defensa,
+ * sin escapatorias de asfalto, y la grava con su forma. Las distancias van en metros desde el borde de la calzada y
+ * entre puntos se interpola. Con esto puesto, `runoffZones`, `gravelZones` y `wallMargins` solo cuentan con tramos.
+ */
+export interface TrackSinTramos {
+  /** Distancia a la defensa. side -1 o 1. */
+  muro: readonly { s: number; side: -1 | 1; d: number }[];
+  /** Trampas de grava: cada una, con su borde de dentro y de fuera a lo largo de la vuelta. */
+  grava: readonly { side: -1 | 1; puntos: readonly { s: number; desde: number; hasta: number }[] }[];
+}
+
 export interface TrackVisualProfile {
+  sinTramos?: TrackSinTramos;
   biome: BiomeId;
   /** Colores de los bloques del piano (2 o 3 tonos en hex sRGB). */
   kerbs: readonly [number, number] | readonly [number, number, number];
@@ -366,7 +379,7 @@ const CLAVES_PERFIL = new Set<string>([
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
-  "useOsmPit", "grandstands", "straightStands", "noStandZones", "frentes", "adWalls", "ignoreOsmGradas", "pitBoxRange", "pitBoxVisual",
+  "sinTramos", "useOsmPit", "grandstands", "straightStands", "noStandZones", "frentes", "adWalls", "ignoreOsmGradas", "pitBoxRange", "pitBoxVisual",
   "pitRampIn", "pitRampOut", "pitInterior", "pitLimites", "georef",
 ]);
 
@@ -619,6 +632,16 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
         if (z.pattern !== undefined && !esPattern(z.pattern)) errores.push(`${pref}paintZones[${i}].pattern debe ser 0, 1 o 2.`);
       });
     }
+  }
+
+  if (raw.sinTramos !== undefined) {
+    const z = raw.sinTramos as { muro?: unknown; grava?: unknown };
+    const punto = (p: unknown, claves: string[]) => esObj(p) && claves.every((k) => esNum(p[k]) && (p[k] as number) >= 0);
+    const muroOk = esObj(z) && Array.isArray(z.muro) && z.muro.every((p) => punto(p, ["s", "d"]) && esSide2(p.side));
+    const gravaOk = esObj(z) && Array.isArray(z.grava) && z.grava.every((g) => esObj(g) && esSide2(g.side) && Array.isArray(g.puntos) &&
+      g.puntos.length >= 2 && g.puntos.every((p) => punto(p, ["s", "desde", "hasta"]) && (p as { hasta: number; desde: number }).hasta >= (p as { desde: number }).desde));
+    if (!muroOk) errores.push(`${pref}sinTramos.muro debe ser una lista de { s, side: -1 o 1, d >= 0 }.`);
+    if (!gravaOk) errores.push(`${pref}sinTramos.grava debe ser una lista de { side, puntos: [{ s, desde, hasta >= desde }] }.`);
   }
 
   for (const clave of ["runoffZones", "noTreeZones"]) {

@@ -169,3 +169,28 @@ python3 scripts/entorno.py <caché> melbourne --solo-relieve
 - El lago y la bahía comparten una sola lámina de agua, a la cota 0 del mar. El lago queda unos 2,4 m por debajo de la pista (antes, unos 7,5). Su cota real no se ha comprobado, y darle una propia pide cambiar el motor.
 - El servicio mezcla vuelos de 2001 a 2015; no se ha comprobado de qué año es el de Albert Park.
 - Mirado antes y después en el circuito entero, en aérea y a bordo. Mismos triángulos y memoria; el JSON pesa 1,4 KB menos. Sin medir en un móvil real.
+
+## Gravas y césped sin reconstrucción (31-12-2026)
+
+Con «Circuitos detallados» apagado (o `?tramos=ninguno`) había asfalto pintado en todas las escapatorias y la grava no tenía su forma. Ahora `sinTramos`, en `data/visuales/melbourne.json`, repite lo medido en los tramos: césped hasta la defensa y las siete trampas de grava. Con tramos no se usa.
+
+![Curvas 1, 6, 10 y 13: antes, ahora y con la reconstrucción](visuales/melbourne/sin-reconstruccion.webp)
+
+- **Referencia**: `grava` y `defensas` de `data/tramos/melbourne-*.json` (no las fotos), cortados cada 10 m en perpendicular al eje de la simulación.
+- **Metros**: los de vuelta actuales, con la meta del juego. La real está unos 75 m antes. Todo va en claves `s`, así que el traslado de meta (`moverVisuales`) lo mueve sin cambios.
+- **Distancias**: en metros desde el borde de la calzada del juego (`muro.d`, `grava.desde` y `hasta`).
+
+| Distancia a la defensa frente a los tramos (954 puntos, sin la zona de boxes) | antes | ahora |
+|---|---|---|
+| Error mediano | 2,78 m | 0,12 m |
+| Percentil 95 | 18,68 m | 1,76 m |
+| A 2 m o menos | 27 % | 95 % |
+
+**Límites**
+
+- En las trampas grandes, la defensa y la grava se quedan cortas: el motor limita el ancho según la curva y las calles vecinas (curva 1: 29 m en vez de 59; curva 13: 37 en vez de 57).
+- Por dentro de las curvas cerradas, el mismo límite hace un pico en la defensa.
+- No entran el asfalto (bocas de calles, ensanche de la curva 10, aparcamiento) ni la pintura de detrás de los pianos.
+- Las defensas siguen siendo las del circuito normal: cambia dónde están, no su modelo.
+- El editor sigue mostrando `runoffZones` y `gravelZones`, que en Melbourne ya no cambian lo que se ve sin tramos.
+- Comprobado: carrera en 3D sin tramos (semilla 42, parada doble y bandera roja) con 0 contactos con muros y los mismos recuentos que antes; con tramos, las capturas no cambian (menos del 0,01 % de los píxeles); en cinco cámaras, como mucho 2000 triángulos más (en tres, menos). Sin medir en un móvil real.
