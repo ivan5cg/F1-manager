@@ -19,7 +19,13 @@ test("el tablero entero deja libre la calle, no solo su centro", () => {
 
 test("a la izquierda también, y si no estorba no se mueve", () => {
   assert.ok(latCartel(-8.5, -1, igual, libre(-9), nunca)! <= -9 - MEDIO_CARTEL - 2.2);
-  assert.equal(latCartel(8.5, 1, igual, libre(0), () => true), 8.5);
+  assert.equal(latCartel(8.5, 1, igual, libre(0), () => false), 8.5);
+});
+
+test("tampoco vale el sitio de siempre si ahí atraviesa una defensa", () => {
+  const corta = (l: number) => Math.abs(l - 8.5) < MEDIO_CARTEL;
+  assert.equal(latCartel(8.5, 1, igual, libre(0), corta), 9.5);
+  assert.equal(latCartel(8.5, 1, igual, libre(0), () => true), 8.5); // sin alternativa, se queda
 });
 
 test("el cartel desplazado no se queda a caballo de una defensa", () => {

@@ -24,7 +24,7 @@ export interface TrackKitInit {
   sitioMedico?: { x: number; y: number; z: number; tx: number; tz: number };
   /** Si un objeto de radio r en ese punto queda en medio de la calle de boxes. */
   estorba?: (x: number, z: number, r: number) => boolean;
-  /** ¿El tablero de un cartel puesto ahí, de través (rx, rz), corta una defensa? y es la altura del suelo. */
+  /** ¿Un cartel puesto ahí, de través (rx, rz), atraviesa una defensa? y es la altura del suelo. */
   cortaDefensa?: (x: number, y: number, z: number, rx: number, rz: number) => boolean;
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
@@ -144,8 +144,8 @@ export function cartelLibre(estorba: TrackKitInit["estorba"], x: number, z: numb
 }
 
 /**
- * Lado (m) del cartel de boxes: el de siempre (base) si deja libre la calle; si no, el primero hacia fuera (sg) que la
- * deja libre sin cortar una defensa. Si ninguno se libra de ellas, el primero libre: mejor verlo que perderlo.
+ * Lado (m) del cartel de boxes: desde el de siempre (base) hacia fuera (sg), el primero que deja libre la calle sin
+ * cortar una defensa. Si ninguno se libra de ellas, el primero libre: mejor verlo que perderlo.
  */
 export function latCartel(
   base: number, sg: number, despejar: (l: number) => number | null, libre: (l: number) => boolean, corta: (l: number) => boolean,
@@ -154,7 +154,7 @@ export function latCartel(
   for (let d = 0; d <= 20; d += 0.5) {
     const l = despejar(base + sg * d);
     if (l === null || !libre(l)) continue;
-    if (d === 0 || !corta(l)) return l;
+    if (!corta(l)) return l;
     reserva ??= l;
   }
   return reserva;
