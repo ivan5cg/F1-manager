@@ -30,15 +30,21 @@ Vuelta completa en 13 tramos, con cuatro fotos. El eje y el relieve no cambian. 
 |---|---|---|
 | Eje, muestra a muestra | | 34 mm de lado y 0,22 m a lo largo, como mucho |
 | Bordes / ancho / alturas | | 0,18 / 0,009 / 0,016 m como mucho |
-| Pole simulada, mediana de 24 semillas en seco (real: 72,051 s) | 72,662 s | 72,517 s |
-| La misma, media | 72,674 s (± 0,07) | 72,579 s (± 0,08) |
-| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 20,3 (± 1,5) | 19,3 (± 1,2) |
-| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 0,91) | 1,26 (daría 11,1) | 1,55 (daría 11,9) |
+| Agarre de referencia (`car.mu`) y curvas detectadas | 2,350 y 14 | 2,349 y 14 |
+| Curvatura, muestra a muestra | | 0,0006 1/m como mucho |
+| Pole simulada, mediana de las semillas 1–24 en seco (real: 72,051 s) | 72,662 s | 72,739 s |
+| La misma, media | 72,674 s (± 0,07) | 72,652 s (± 0,07) |
+| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 20,3 (± 1,5) | 15,4 (± 1,0) |
+| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 0,91; busca 11) | 1,26 (daría 11,1) | 1,26 (daría 11,2) |
 | Boxes: entrada antes de la meta / salida | 250 / 160 m | 274 / 136 m |
 | Contactos con muros en 3D, 20 carreras con parada doble y roja en un punto distinto de la vuelta | 14, en 6 carreras | 6, en 4 carreras; corregidos, ver abajo |
 | Choques dibujados en boxes, 10 clasificaciones | 23 | 20 |
 
-- **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** Las diferencias caben en el azar. Ya se pasaba antes del objetivo, así que la recalibración queda pendiente.
+Las dos últimas filas se midieron antes de añadir `suavizado`. Con él se han corrido en 3D cuatro carreras con parada doble y roja, otra igual sin tramos y una clasificación: 0 contactos con muros.
+
+- **`suavizado` en `data/circuitos/monaco.json`**: el eje se guardaba con 161 puntos y ahora con 1110. A los trazados densos el motor les suaviza la curvatura en 22 m a cada lado, en vez de 12. La primera versión de este cambio no lo tenía en cuenta: las curvas salían más abiertas, y como el agarre de referencia se ajusta para clavar la pole, bajaba de 2,35 a 1,99. Con `suavizado` a 12 m la física es la de antes. Lo escribe `trasladar-meta.ts`, que se para si la física cambia, y lo vigila `tests/trasladar-meta.test.ts` contra el eje original.
+- **Limitación: los adelantamientos bajan unos 5 por carrera (± 2), y no es por la física.** Los minisectores se cuentan desde la meta, y al moverla se pierden las dos zonas de Modo X que había (1513 y 3178 m, de antes). Se corrige aparte, para todos los circuitos con la meta movida.
+- **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** La pole cabe en el azar. Los adelantamientos siguen por encima del objetivo, así que la recalibración queda pendiente.
 - **Los contactos con muros eran de antes, y están corregidos.** El carril se separa de la pista hasta 78 m antes de la línea de entrada de la simulación. Al salir la roja, a los que estaban en ese tramo se les dibujaba cruzando el muro. Ahora la simulación los manda a dar otra vuelta, con el mismo mecanismo que ya usaba para quien había pasado la línea (`redDrive()`). Lo decide con `boxes.boca`, los metros antes de la entrada en los que el carril ya va separado (81 en Mónaco). El que iba a parar y ya va por el carril, entra. Cambia el resultado de las carreras con bandera roja en las que hay alguien en ese trozo; sin roja, nada. En 20 carreras con la roja en puntos distintos, dibujando siempre los coches: 9 contactos antes y 1 ahora, que es de una parada en verde (al girar en la Rascasse para entrar) y no de la roja. Lo llevan 13 circuitos; en los otros 18 el carril no se separa antes de la línea.
 - **Las partidas a medias se conservan** (`src/sim/origen.ts`). Es el primer circuito que adelanta la meta: el que estaba entre las dos líneas ya había cerrado la vuelta, así que sigue en su sitio con ella contada (`cerradas`) y no la cierra otra vez, también en boxes o en la fila de la bandera roja. Los que están en la parrilla pasan a su casilla de ahora, 24 m más adelante. Tras una bandera roja, la casilla más cercana queda a 36 m de la meta nueva, así que no hay horas de paso dudosas como en Miami. Al volver a medir el eje, la vuelta sale 0,9 m más corta y los metros acumulados se pasan en proporción. Tras abrirla, la carrera no sigue igual que en la versión anterior.
 
