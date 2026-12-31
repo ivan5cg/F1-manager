@@ -1,6 +1,6 @@
 # Reconstrucción de Imola
 
-Vuelta completa en 12 tramos sobre ortofoto, con peraltes, puentes, gradas y calle de boxes contrastados con la foto. El eje de simulación y los adelantamientos no se han calibrado. **Sí cambian los resultados** de Imola: los boxes pasan a la derecha (commit `1e92363`).
+Vuelta completa en 12 tramos sobre ortofoto, con peraltes, puentes, gradas y calle de boxes contrastados con la foto. El eje de simulación y los adelantamientos no se han calibrado. **Sí cambian los resultados** de Imola: los boxes pasan a la derecha (commit `1e92363`) y, después, el ancho y las líneas de boxes son los medidos.
 
 Los tramos se ven en la carrera con `?tramos=imola`. Sin ese parámetro, los jugadores ya notan los cambios de `data/visuales/imola.json` (peraltes, puentes, gradas, calle de boxes), el orden de dos gradas en `public/assets/env-tracks/imola.json` y el lado de boxes.
 
@@ -43,7 +43,7 @@ Con `npm run dev`: `/vuelta.html?circuito=imola&metro=700` (con `&original`, sin
 
 Vuelta: 1,37 → 0,44 m de error medio en 981 marcas, mediana 0,25 m y 48 marcas a más de 1,5 m.
 
-**Eje sin tocar.** Con los bordes medidos, el eje queda a 0,51 m de mediana y 2,58 m en el p95; el peor punto son 4,00 m en el metro 1077, y solo el 4 % de la vuelta pasa de 3 m (el umbral de la guía es el 10 %). La anchura real mediana es de 10,9 m frente a los 13,0 m del juego: queda pendiente.
+**Eje sin tocar.** Con los bordes medidos, el eje queda a 0,51 m de mediana y 2,58 m en el p95; el peor punto son 4,00 m en el metro 1077, y solo el 4 % de la vuelta pasa de 3 m (el umbral de la guía es el 10 %). El ancho del juego sale de los mismos bordes desde el 31-12-2026 (abajo).
 
 ## Gravas y pintura
 
@@ -73,10 +73,33 @@ Gradas que se ven: las tres de Acque Minerali, las dos de Tosa, las dos antes de
 
 - La foto y el plano de la FIA sitúan los garajes a la derecha. El juego los tenía a la izquierda. Con el cambio, la pole simulada (8 semillas) pasa de +0,017 a +0,004 s de error mediano, sin recalibrar, y los adelantamientos por carrera (40 carreras) de 63,4 a 60,4; entre tandas de 10 van de 58 a 71.
 - El dibujo se separa desde ≈4445 m (antes 4384), queda tras el muro hacia 4545 m y se reincorpora hacia 405 m (antes 360). La tabla de `RECORRIDO-BOXES.md` está al día.
-- La simulación entra en 4429 m y sale en 280 m. No se ha tocado `boxes.entrada`, la meta ni `FILA_GARAJES`.
-- Se probó a abrirla más tarde (desde 4469 m) y apareció un choque entre dos coches en la entrada; con el reparto actual no lo hay.
+- La meta y `FILA_GARAJES` no se han tocado. La entrada y la salida de la simulación, sí: ver abajo.
+
+## Ancho y líneas de boxes de la simulación (31-12-2026)
+
+**Cambia los resultados.** El eje, la meta, los garajes y la pérdida por parada (27 s) no cambian, y no se ha tocado ningún ajuste.
+
+| | Antes | Ahora | De dónde sale |
+|---|---|---|---|
+| Ancho | 13 m, fijo | 10,8 m de media, 10,4 de mediana (9,3 a 15,5) | Bordes de los 12 tramos (`recentrar.ts imola --solo-ancho`) |
+| Entrada | 4429 m | 4489 m | Línea transversal que cruza la pista y el carril, satélite de 2025 |
+| Salida | 280 m | 454 m | Línea transversal donde acaba la de salida de boxes, misma foto |
+| Fila con bandera roja (`boxes.fila`) | 255 m | 225 m | Línea de final de limitación, donde acaba el muro, misma foto |
+
+- `boxes.fila` es nuevo. La simulación paraba al primero de la fila 25 m antes de la salida; con la salida en 454 m, la fila quedaba sobre la pista y los coches se pisaban.
+- Con la pista más estrecha, el carril dibujado va a 11,7 m del eje fuera de la recta y cae sobre el asfalto de la foto. Se separa y se une donde antes (4444 y 405 m).
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Pole, 6 semillas, frente al objetivo de 76,69 s | +0,17 s | +0,17 s |
+| Adelantamientos por carrera, 20 carreras (objetivo, 24; sin calibrar) | 58,8 | 58,6 |
+| Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 24,0 s | 23,9 s |
+| Coches dibujados, 5 carreras: choques / frenadas bruscas / derrapes | 14 / 146 / 18 | 13 / 17 / 4 |
 
 ## Comprobaciones
+
+Las de la tabla son de antes del cambio del 31-12-2026.
+
 
 | Prueba | Resultado |
 |---|---|
@@ -119,7 +142,7 @@ La auditoría de «objetos en pista o escapatorias» da 0 avisos (los 207 de ant
 - **0–411 m**: fondo y altura de la tribuna principal. El techo blanco de ≈-13 a 73 m no se ha identificado como grada y no se ha puesto.
 - **3343–3404 m**: color de los bordillos amarillos (en 2025 se ven más pálidos que en 2022).
 - **4100–4200 m**: la mancha oscura del interior de Rivazza se ha puesto como asfalto; el material es dudoso.
-- **4470–405 m**: inicio y final de la calle de boxes, ±20 m.
+- **4470–405 m**: inicio y final de la calle de boxes dibujada, ±20 m. Las líneas transversales, ±1 m.
 
 ## Sin comprobar
 
