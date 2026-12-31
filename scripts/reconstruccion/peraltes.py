@@ -156,6 +156,7 @@ def proponer(s,g,minimo):
     objetivo=np.where(fuera,0,m)
     # Acompañar cada curva hasta que cambia el signo o baja del peralte normal de desagüe.
     idx=np.where(~fuera)[0];lista=[]
+    if not len(idx):print(f"Ninguna curva llega a {minimo:g}°: el máximo es {np.abs(m).max():.1f}°");return 0*m,[]
     for q in np.split(idx,np.where((np.diff(idx)>1)|(np.diff(np.sign(m[idx]))!=0))[0]+1):
         i,j=q[0],q[-1]
         while i>0 and m[i-1]*m[q[0]]>0 and abs(m[i-1])>1.8 and abs(m[i-1])<=abs(m[i])+.05:i-=1

@@ -5,7 +5,7 @@ Los modelos de alturas no se incluyen en el repositorio.
 GEDTM30 v1.2, Global Ensemble Digital Terrain Model 30 m, OpenLandMap / OpenGeoHub
 Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
 https://codeberg.org/openlandmap/GEDTM30 · https://doi.org/10.7717/peerj.19673
-Baréin, Estambul, Hungaroring, Imola, México, Nürburgring, Portimão, Sepang, Silverstone y Yeda.
+Baréin, Estambul, Hungaroring, Imola, México, Portimão, Sepang y Yeda.
 
 Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid, Geoscience Australia
 Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
@@ -13,4 +13,10 @@ Geoscience Australia, 2015. https://doi.org/10.26186/89644
 https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer
 Melbourne.
 
-Interlagos: LIDAR de GeoSampa (LICENCIA-GEOSAMPA.txt). Spa: SPW (LICENCIA-SPW.txt).
+LIDAR Composite Digital Terrain Model (DTM) 2022, 1 m, Environment Agency
+Licencia: Open Government Licence v3.0
+https://environment.data.gov.uk/survey
+Contains public sector information licensed under the Open Government Licence v3.0. © Environment Agency copyright and/or database right 2022. All rights reserved.
+Silverstone.
+
+Interlagos: LIDAR de GeoSampa (LICENCIA-GEOSAMPA.txt). Spa: SPW (LICENCIA-SPW.txt). Nürburgring: LICENCIA-RLP.txt.

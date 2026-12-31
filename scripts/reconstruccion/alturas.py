@@ -5,7 +5,7 @@ La fuente es una de fuentes.json («suelo» o «alturas») con "crs" y una de es
   "cog"       GeoTIFF remoto, del que solo se lee la ventana necesaria, o un .vrt del repositorio con sus teselas
   "ept"       nube de puntos en ese formato; solo se bajan los trozos por los que pasa la pista
   "url"       servicio que devuelve un GeoTIFF para el recuadro {0} a {3}
-  "zip"       lista de ZIP con mallas ASCII (LIDAR de la Toscana)
+  "zip"       lista de ZIP con mallas ASCII (LIDAR de la Toscana) o GeoTIFF (Silverstone)
   "identify"  servicio de ArcGIS que da la altura de un punto (sin "crs")
 """
 import io,json,sys,time
@@ -35,15 +35,15 @@ def en_raster(d,x,y,ventana=True):
     return nd.map_coordinates(a,[(y-q.f)/q.e-.5,(x-q.c)/q.a-.5],order=1,mode="nearest")
 
 def mosaico_zip(f,ruta):
-    """GeoTIFF con las mallas ASCII de varios ZIP. Se guardan en comparativas-locales/lidar y se leen sin descomprimir."""
+    """GeoTIFF con las mallas ASCII o GeoTIFF de varios ZIP. Se guardan en comparativas-locales/lidar y se leen sin descomprimir."""
     import zipfile,rasterio
     from pathlib import Path
     from rasterio.merge import merge
     carpeta=Path("comparativas-locales/lidar");carpeta.mkdir(parents=True,exist_ok=True);mallas=[]
     for u in f["zip"]:
-        z=carpeta/u.rsplit("/",1)[1]
+        z=carpeta/(u.rsplit("/",1)[1].removesuffix(".zip")+".zip")
         if not z.exists():z.write_bytes(pedir(u))
-        asc=next(n for n in zipfile.ZipFile(z).namelist() if n.lower().endswith(".asc"))
+        asc=next(n for n in zipfile.ZipFile(z).namelist() if n.lower().endswith((".asc",".tif")))
         mallas.append(rasterio.open(f"/vsizip/{z.resolve().as_posix()}/{asc}"))
     a,q=merge(mallas,nodata=-9999)
     for m in mallas:m.close()

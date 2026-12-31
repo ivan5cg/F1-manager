@@ -17,7 +17,7 @@ Fuentes que se descargan solas:
     lasvegas. Se leen solo las ventanas que hacen falta de cada GeoTIFF; si hay varios proyectos, manda el
     publicado más tarde y los demás rellenan sus huecos.
   - España, MDT05 del IGN/CNIG (WCS de la IDEE, 5 m, CC BY 4.0): barcelona, madrid.
-  - Reino Unido, LIDAR Composite DTM 1 m de la Environment Agency (WCS, OGL v3.0): silverstone.
+  - Reino Unido, LIDAR Composite DTM 1 m de la Environment Agency (teselas de 5 km, OGL v3.0): silverstone.
   - Japón, DEM5A del GSI (teselas de elevación PNG, 5 m, términos de uso del GSI): suzuka, fuji.
   - Canadá, HRDEM Mosaic 1 m de NRCan (STAC de geo.ca y COG, OGL-Canadá 2.0): montreal.
   - Austria, ALS DTM 1 m del BEV (COG de 50 km, CC BY 4.0): spielberg.
@@ -208,18 +208,34 @@ def cnig(cid, bbox, tr, W, H):
     return a_rejilla(descarga(url, f"dtm-raw-{cid}-cnig.tif"), tr, W, H), ["IDEE WCS mdt, Elevacion4258_5 (MDT05)"]
 
 
+def tesela_bng(e, n):
+    """Nombre de la tesela de 5 km del portal: cuadrado de 100 km y kilómetros de su esquina suroeste (SP6540)."""
+    letras = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
+    c, f = e // 100000, n // 100000
+    a = (19 - f) - (19 - f) % 5 + (c + 10) // 5
+    b = (19 - f) * 5 % 25 + c % 5
+    return f"{letras[a]}{letras[b]}{e % 100000 // 5000 * 5:02d}{n % 100000 // 5000 * 5:02d}"
+
+
 def defra(cid, bbox, tr, W, H):
+    """Teselas de 5 km del portal de descarga. Su WCS devuelve siempre 429."""
     from pyproj import Transformer
+    import zipfile
     t = Transformer.from_crs("EPSG:4326", "EPSG:27700", always_xy=True)
     w, s, e, n = bbox
     xs, ys = zip(*[t.transform(x, y) for x in (w, e) for y in (s, n)])
-    x0, x1 = math.floor(min(xs)) - 10, math.ceil(max(xs)) + 10
-    y0, y1 = math.floor(min(ys)) - 10, math.ceil(max(ys)) + 10
-    url = ("https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs?service=WCS"
-           "&version=2.0.1&request=GetCoverage&CoverageId=13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m"
-           f"&format=image/tiff&subset=E({x0},{x1})&subset=N({y0},{y1})&SCALEFACTOR=0.5")
-    print("   " + url, flush=True)
-    return a_rejilla(descarga(url, f"dtm-raw-{cid}-defra.tif"), tr, W, H), [f"EA LIDAR Composite DTM 1 m, BNG E {x0}-{x1}, N {y0}-{y1}, a 2 m"]
+    out, usados = np.full((H, W), np.nan, "float32"), []
+    for x in range(int(min(xs)) // 5000 * 5000, int(max(xs)) + 1, 5000):
+        for y in range(int(min(ys)) // 5000 * 5000, int(max(ys)) + 1, 5000):
+            q = tesela_bng(x, y)
+            url = f"https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_dtm/2022/1/{q}"
+            print("   " + url, flush=True)
+            z = descarga(url, f"dtm-raw-defra-{q}.zip", lambda r: r[:2] == b"PK")
+            tif = next(k for k in zipfile.ZipFile(z).namelist() if k.lower().endswith(".tif"))
+            a = a_rejilla(f"/vsizip/{os.path.abspath(z).replace(os.sep, '/')}/{tif}", tr, W, H)
+            out = np.where(np.isnan(out), a, out)
+            usados.append(f"EA LIDAR Composite DTM 2022, 1 m, tesela {q}")
+    return out, usados
 
 
 def gsi(cid, bbox, tr, W, H):

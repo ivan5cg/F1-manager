@@ -1,6 +1,6 @@
 # Reconstrucción de Silverstone
 
-Vuelta completa en 15 tramos sobre satélite, sin peraltes. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=silverstone`. Sin ese parámetro solo cambian los puentes y los árboles junto a la pista, de `data/visuales/silverstone.json`.
+Vuelta completa en 15 tramos sobre satélite, sin peraltes porque no los hay. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=silverstone`. Sin ese parámetro solo cambian los puentes y los árboles junto a la pista, de `data/visuales/silverstone.json`.
 
 ![Abbey, The Loop, Copse y Stowe, antes y ahora](visuales/silverstone/antes-despues.webp)
 
@@ -119,7 +119,8 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo.
 
 ## Sin comprobar
 
-- **Peraltes**: sin hacer. El modelo de alturas de 1 m de la Environment Agency (compuesto de 2022, licencia OGL v3.0) cubre el circuito según sus metadatos, pero la descarga devuelve el error 429 a todas las peticiones, hechas cada seis minutos durante unos 50. No se ha añadido a `fuentes.json` porque no se ha podido probar.
+- **Peraltes**: medidos el 31-12-2026 en el LIDAR de 1 m de la Environment Agency (1962 cortes, residuo mediano de 0,8 cm). **Ninguna curva llega a 2°**: el máximo es 1,8° (825 m, Farm; 840 m, Village) y la mediana de cada tramo va de 0,2 a 1,2°, que es la inclinación de desagüe. No se añade ninguno.
+- **Relieve**: el del eje y el del terreno de alrededor salen de ese mismo modelo. El eje se apartaba 0,2 m de mediana y 1,7 m como mucho (2783 m, recta National); el terreno, 2,3 m de media y hasta 15 m, porque el satélite medía árboles. A bordo el cambio es sutil: el desnivel de la vuelta es de 11,3 m.
 - La fecha de Clarity y los cambios posteriores a junio de 2025.
 - Alturas y formas de los pianos y de las defensas.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
