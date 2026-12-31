@@ -12,7 +12,7 @@ import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
 import { MARGEN_BOCA, medirBoca } from "../scripts/reconstruccion/boca";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, ejeInterior, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, ejeInterior, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seTocan, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** El carril de OSM del circuito, como lo muestrea el mapa. */
@@ -236,6 +236,29 @@ test("clasificación: salen todos a la vez y ninguno va encima de otro en la cal
   }
   assert.ok(salen >= 5, `coinciden ${salen} en la calle`);
   assert.ok(solapes.size <= 1, `se solapan ${[...solapes].join(", ")}`);
+});
+
+test("clasificación: en el garaje y en Parc Fermé nadie se mete en otro ni aparece de golpe", () => {
+  // (con estas semillas, el compañero salía por donde esperaba el otro y el de la pole cruzaba por encima del segundo)
+  for (const [id, semilla] of [["sepang", 42], ["nurburgring", 42], ["monza", 7]] as const) {
+    const { sess, paso, R } = monta(id, "Q", semilla), choques = new Set<string>(), antes = new Map<number, { d: number; lat: number }>();
+    while (!sess.finished) {
+      sess.step();
+      const v: any[] = [];
+      for (const c of sess.cars) {
+        const b = paso.coche(c, c.s, sess.wall, 0), a = antes.get(c.id);
+        if (!b || b.pista) { antes.delete(c.id); continue; }
+        const m = R.W * R.wr[Math.max(0, Math.min(R.n - 1, Math.round(b.d / R.paso)))];
+        if (a && c.loc === "garage") assert.ok(Math.hypot(b.d - a.d, (b.lat - a.lat) * m) < 3, `${id}: ${c.d.abrev} salta en ${sess.wall.toFixed(1)}`);
+        antes.set(c.id, { d: b.d, lat: b.lat });
+        if (b.gar < 0.98 && c.loc !== "track") v.push({ c, d: b.d, l: b.lat * m, giro: b.giro * R.lado });
+      }
+      for (let i = 0; i < v.length; i++) for (let k = 0; k < i; k++) if (seTocan(v[i], v[k], 0)) choques.add(`${v[k].c.d.abrev}-${v[i].c.d.abrev}`);
+    }
+    assert.deepEqual([...choques], [], id);
+    const plazas = plazasParcFerme(R), [uno] = top3ParcFerme(sess), p = paso.coche(sess.carById(uno), 0, sess.wall, 0)!;
+    assert.ok(Math.abs(p.d - plazas[0].dCoche) < 20 || p.gar > 0.9, `${id}: el de la pole acaba en su plaza o de camino`);
+  }
 });
 
 test("clasificación: en la simulación los coches no van uno encima de otro por la pista", () => {
