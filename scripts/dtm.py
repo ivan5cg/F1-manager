@@ -25,11 +25,13 @@ Fuentes que se descargan solas:
   - Austria, ALS DTM 1 m del BEV (COG de 50 km, CC BY 4.0): spielberg.
   - Italia, TINITALY 1.1 del INGV (teselas zip de 50 km, 10 m, CC BY 4.0): monza, imola, mugello.
   - Francia y Mónaco, RGE ALTI 1 m del IGN (WMS-R de la Géoplateforme, Licence Ouverte 2.0): monaco.
+  - Bélgica (Valonia), MNT 2021-2022 del SPW (LIDAR de 0,5 m, CC BY 4.0): spa. No hay descarga por recorte: se pide
+    la cota de cada nodo de la rejilla de entorno a su MapServer y sale dtm-spa-malla.json, sin ráster.
   - Brasil, LIDAR 2017 de la Prefeitura de São Paulo (GeoSampa, nube de puntos EPT en AWS, GPL v3): interlagos.
     Media de los puntos de suelo (clases 2 y 20) en celdas de 1 m, con rejilla_ept de reconstruccion/alturas.py;
     la dirección, el CRS y las clases salen de reconstruccion/fuentes.json. Necesita laspy y lazrs.
 """
-import json, math, os, sys, urllib.parse, urllib.request
+import json, math, os, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 import numpy as np
 
@@ -47,9 +49,14 @@ FUENTES = {
     "zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep",
     "barcelona": "cnig", "madrid": "cnig", "silverstone": "defra", "suzuka": "gsi", "fuji": "gsi",
     "montreal": "nrcan", "spielberg": "bev", "monza": "tinitaly", "imola": "tinitaly", "mugello": "tinitaly",
-    "monaco": "ign", "interlagos": "ept",
+    "monaco": "ign", "interlagos": "ept", "spa": "spw",
 }
 INFO = {
+    "spw": {
+        "fuente": "SPW, Relief de la Wallonie, MNT 2021-2022 (LIDAR de 0,5 m), un punto por nodo de la rejilla",
+        "licencia": "CC BY 4.0",
+        "datum": "DNG",
+    },
     "rlp": {
         "fuente": "DGM1 (LIDAR, 1 m) de Renania-Palatinado, vuelo del 22-03-2025",
         "licencia": "dl-de/by-2-0, ©GeoBasis-DE / LVermGeoRP (2026), www.lvermgeo.rlp.de, datos modificados",
@@ -468,6 +475,43 @@ def ept(cid, bbox, tr, W, H):
     ]
 
 
+def spw(cid):
+    """Valonia no deja recortar su modelo: solo se pide la cota de cada nodo de la rejilla de entorno que ya tiene el
+    juego, con «identify», de 300 en 300 y en serie (18 consultas). No sale un ráster, sino dtm-<id>-malla.json, que
+    lee entorno.py. Lo que ya está en la caché no se vuelve a pedir."""
+    from pyproj import Transformer
+    env = json.load(open(os.path.join(ROOT, "..", "..", "public", "assets", "env-tracks", cid + ".json"), encoding="utf8"))
+    malla = {k: env[k] for k in ("n", "x0", "y0", "paso")}
+    out = os.path.join(CACHE, f"dtm-{cid}-malla.json")
+    if os.path.exists(out) and {k: v for k, v in json.load(open(out, encoding="utf8")).items() if k in malla} == malla:
+        print(f"{cid:12s} spw   ya está en la caché: {out}", flush=True)
+        return
+    url = json.load(open(os.path.join(ROOT, "..", "..", "scripts", "reconstruccion", "fuentes.json"),
+                         encoding="utf8"))[cid]["suelo"]["identify"]
+    _, to_map, lat0, lon0, mlat, mlon = georef(cid)
+    m = to_map(np.array([[env["x0"] + i * env["paso"], env["y0"] + j * env["paso"]]
+                         for j in range(env["n"]) for i in range(env["n"])]))
+    t = Transformer.from_crs("EPSG:4326", "EPSG:3812", always_xy=True)
+    p = np.column_stack(t.transform(lon0 + m[:, 0] / mlon, lat0 + m[:, 1] / mlat)).round(2)
+    h = []
+    for i in range(0, len(p), 300):
+        q = p[i:i + 300]
+        caja_q = ",".join(map(str, (*(q.min(0) - 50), *(q.max(0) + 50))))
+        datos = urllib.parse.urlencode(dict(
+            f="json", geometry=json.dumps(dict(points=q.tolist(), spatialReference=dict(wkid=3812))),
+            geometryType="esriGeometryMultipoint", sr=3812, layers="all", tolerance=0, mapExtent=caja_q,
+            imageDisplay="400,400,96", returnGeometry="false")).encode()
+        r = json.loads(urllib.request.urlopen(urllib.request.Request(url, datos, UA), timeout=90).read())["results"]
+        if len(r) != len(q):
+            raise SystemExit(f"El servicio de alturas devuelve {len(r)} cotas para {len(q)} puntos")
+        for k in r:  # responde en el mismo orden
+            v = k["attributes"]["Stretch.Pixel Value"]
+            h.append(None if v == "NoData" else round(float(v), 2))
+        time.sleep(1)
+    json.dump(dict(INFO["spw"], **malla, h=h), open(out, "w", encoding="utf8"), ensure_ascii=False)
+    print(f"{cid:12s} spw   {len(h)} nodos, con dato {sum(v is not None for v in h)} -> {out}", flush=True)
+
+
 def main():
     import rasterio
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
@@ -478,6 +522,9 @@ def main():
         tipo = FUENTES.get(cid)
         if not tipo:
             print(f"{cid:12s} sin fuente DTM conocida: sigue con terrarium", flush=True)
+            continue
+        if tipo == "spw":
+            spw(cid)
             continue
         bbox = caja(cid)
         tr, W, H = rejilla(bbox)

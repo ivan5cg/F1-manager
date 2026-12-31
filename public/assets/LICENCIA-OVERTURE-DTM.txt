@@ -82,3 +82,7 @@ campo "h" de public/assets/env-tracks/*.json)
 - Nürburgring (campo "h" de env-tracks): DGM1 de 1 m, LIDAR del 22-03-2025. ©GeoBasis-DE / LVermGeoRP (2026),
   dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de [Daten bearbeitet]. Con cambios:
   remuestreado a la rejilla de entorno y redondeado al metro.
+- Spa (campo "h" de env-tracks): SPW (Service public de Wallonie), Relief de la Wallonie, MNT 2021-2022, LIDAR de
+  0,5 m. Licencia CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Ficha:
+  https://metawal.wallonie.be/geonetwork/srv/api/records/a004e570-99d6-4fe5-b83d-49b774409278
+  Con cambios: altura leída solo en los nodos de la rejilla de entorno y redondeada al metro.
