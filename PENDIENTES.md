@@ -42,7 +42,7 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid, Singapur, Las Vegas, Sepang, Imola, Mugello, Fuji y Nürburgring. Con estos están los 31. Se ven con `?tramos=ID`.
 - [ ] **Repasar Madrid con la ortofoto de 2026** cuando el IGN la publique, durante 2027: se ha hecho sobre una foto de las obras (`docs/RECONSTRUCCION-MADRID.md`).
-- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Están todos los del calendario de 2027, Barcelona y Zandvoort. Faltan Sepang, Imola, Mugello, Fuji y Nürburgring, a la espera de probarlos en un móvil.
+- [ ] **Medir en un móvil los siete activados el 31-12-2026**: Barcelona, Zandvoort, Sepang, Imola, Mugello, Fuji y Nürburgring. Los 31 están activados (`ACTIVADOS`, en `src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Si alguno va a tirones, se quita de la lista.
 ### Qué hace falta de Iván
 
 Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, grabada a pantalla completa (1080p, horizontal, sin controles ni subtítulos) y adjuntada a la conversación. Si no cabe, en trozos. Se usan para medir y no se suben al repositorio.
