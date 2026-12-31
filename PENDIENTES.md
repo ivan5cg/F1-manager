@@ -69,7 +69,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
-- [ ] **Decorado con tramos**: en el juego normal, la pasarela de Yas Marina en 3137 m no cabe y no se dibuja.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
@@ -93,7 +92,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
 - [ ] **Yas Marina**:
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; los garajes empiezan unos 70 m antes que los reales.
-      - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
+      - Decorado: jardines, puerto y aparcamientos fuera de las defensas.
 - [ ] **Melbourne**:
       - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
       - Boxes: los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después (`pitBoxVisual` ajustado parcialmente).

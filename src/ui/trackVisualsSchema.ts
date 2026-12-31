@@ -180,6 +180,8 @@ export interface TrackBridge {
   angle?: number;
   /** Lado que acaba en voladizo, sin pilar: 1 derecha, -1 izquierda. */
   cantilever?: -1 | 1;
+  /** El voladizo sin la reconstrucción, si el pilar del otro lado no cabe en las vistas en las que la pista se ensancha. */
+  cantileverNormal?: -1 | 1;
   /** Puente de carretera: metros de fondo de la calzada, a lo largo de la pista. Se dibuja sin rótulos. */
   width?: number;
 }
@@ -532,7 +534,7 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     else {
       raw.bridges.forEach((b, i) => {
         if (!esObj(b)) { errores.push(`${pref}bridges[${i}] debe ser un objeto.`); return; }
-        compruebaClaves(b, new Set(["s", "brand", "right", "left", "angle", "cantilever", "width"]), `${pref}bridges[${i}]`, errores);
+        compruebaClaves(b, new Set(["s", "brand", "right", "left", "angle", "cantilever", "cantileverNormal", "width"]), `${pref}bridges[${i}]`, errores);
         if (!esNum(b.s)) errores.push(`${pref}bridges[${i}].s debe ser numérico.`);
         if (b.brand !== undefined && (!Number.isInteger(b.brand) || (b.brand as number) < 0 || (b.brand as number) > 15)) {
           errores.push(`${pref}bridges[${i}].brand debe ser entero 0..15.`);
@@ -541,8 +543,9 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
         for (const k of ["right", "left"]) if (b[k] !== undefined && (!esNum(b[k]) || (b[k] as number) <= 0)) errores.push(`${pref}bridges[${i}].${k} debe ser > 0.`);
         if (b.angle !== undefined && (!esNum(b.angle) || Math.abs(b.angle as number) > 60)) errores.push(`${pref}bridges[${i}].angle debe estar entre -60 y 60.`);
         if (b.cantilever !== undefined && b.cantilever !== 1 && b.cantilever !== -1) errores.push(`${pref}bridges[${i}].cantilever debe ser -1 o 1.`);
+        if (b.cantileverNormal !== undefined && b.cantileverNormal !== 1 && b.cantileverNormal !== -1) errores.push(`${pref}bridges[${i}].cantileverNormal debe ser -1 o 1.`);
         if (b.width !== undefined && (!esNum(b.width) || (b.width as number) < 2 || (b.width as number) > 60)) errores.push(`${pref}bridges[${i}].width debe estar entre 2 y 60 m.`);
-        if ((b.angle !== undefined || b.cantilever !== undefined || b.width !== undefined) && b.right === undefined) errores.push(`${pref}bridges[${i}]: angle, cantilever y width necesitan right y left.`);
+        if ((b.angle !== undefined || b.cantilever !== undefined || b.cantileverNormal !== undefined || b.width !== undefined) && b.right === undefined) errores.push(`${pref}bridges[${i}]: angle, cantilever, cantileverNormal y width necesitan right y left.`);
       });
     }
   }
