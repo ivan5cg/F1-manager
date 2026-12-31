@@ -125,7 +125,17 @@ Vuelta a bordo de Hamilton, clasificación de 2026 (https://www.youtube.com/watc
 
 - **Lo real**: el carril se separa hacia 3810 m, tras la curva 16. El muro va de unos 4050 a 110 m, y la salida acaba en una línea transversal en 324 m.
 - **En el juego**: el carril sale de OpenStreetMap y va de 3809 a 339 m, casi donde el real. Ninguna defensa lo invade (`carril-boxes.mjs`). No se ha movido.
-- **Garajes**: de 3961 a 175 m en el juego. El edificio real va de unos 4070 a 90 m, así que el del juego empieza unos 110 m antes y acaba unos 85 m después.
+- **Garajes, en su sitio desde el 31-12-2026 (cambia los resultados)**. En metros de ahora, van de 6 a 307 m, y antes, de 4192 a 406. Es lo que mide el edificio en la foto de 2021: el alero va de 3 a 308 m y la fachada, de 6 a 307. La medida anterior, «de unos 4070 a 90» (28 a 321 de ahora), era menos precisa. El juego reparte los 11 equipos por todo el edificio. La fila dibujada ya no se separa de la de la simulación (`pitBoxVisual`, quitado).
+
+| Garajes | Antes | Ahora |
+|---|---|---|
+| Pole simulada, mediana de 6 semillas (real: 76,514 s) | 76,54 s | 76,66 s |
+| Adelantamientos por carrera, 96 carreras (semillas 101–196) | 59,9 | 59,4 |
+| Tiempo perdido por parada, con 2,4 s parado | 23,5 s | 23,5 s |
+| De la entrada al cajón, primer y último equipo | 5,7 y 25,3 s | 10,3 y 22,6 s |
+| Espera por el compañero y por el tráfico, media por parada | 0,04 y 0,09 s | 0,02 y 0,07 s |
+| Carrera en 3D con parada doble y bandera roja, con y sin la reconstrucción | | 82 paradas, 0 contactos con muros |
+
 - **Entre 178 y 260 m la valla de la derecha va hasta 5 m más afuera** que la real, para que quepa el carril del juego.
 
 ## Puentes, árboles y gradas

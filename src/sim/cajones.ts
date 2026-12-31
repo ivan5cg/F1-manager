@@ -4,7 +4,7 @@
 export const FILA_GARAJES: Record<string, [number, number]> = {
   austin: [5410, 290], bahrein: [5243, 360], baku: [5872, 262], barcelona: [4410, 215], estambul: [5047, 165],
   fuji: [4225, 220], hungaroring: [4235, 200], imola: [4665, 200], interlagos: [4198, 250], jeddah: [5962, 222],
-  lasvegas: [5963, 78], lusail: [5065, 255], madrid: [5165, 120], melbourne: [5015, 213], mexico: [4192, 406],
+  lasvegas: [5963, 78], lusail: [5065, 255], madrid: [5165, 120], melbourne: [5015, 213], mexico: [6, 307],
   miami: [5401, 301], monaco: [3141, 91], montreal: [4015, 145], monza: [5685, 250], mugello: [5125, 210],
   nurburgring: [4841, 175], portimao: [4355, 195], sepang: [5395, 220], shanghai: [5425, 325], silverstone: [5880, 218],
   singapur: [4533, 115], spa: [6925, 315], spielberg: [4140, 175], suzuka: [5765, 395], yasmarina: [5065, 195],
