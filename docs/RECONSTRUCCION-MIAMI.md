@@ -36,7 +36,7 @@ Vuelta completa en 14 tramos sobre la ortofoto del condado, repasada el 24-12-20
 | Con parada doble y bandera roja, semillas 42 y 7 | 83 paradas, 0 contactos con muros | 78 paradas, 0 contactos con muros |
 
 - **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** Los adelantamientos suben unos 7 por carrera (± 2). Ya se pasaba antes del objetivo (30 × 1,25 = 37,5), así que la recalibración queda pendiente. La pole sale unas dos décimas más rápida; con esa dispersión puede ser azar en parte.
-- **Las partidas a medias se conservan** (`src/sim/origen.ts`), las de la versión anterior y las que ya guardaban dónde estaba la meta. Cada coche sigue en el mismo punto de la pista. Al volver a medir el eje, la vuelta sale 0,4 m más corta y los metros acumulados se pasan en proporción. Al que está parado justo encima de la meta nueva, tras una bandera roja, la hora de paso se le estima con hasta 3,3 s de error. Tras abrirla, la carrera no sigue igual que en la versión anterior.
+- **Las partidas a medias se conservan** (`src/sim/origen.ts`), las de la versión anterior y las que ya guardaban dónde estaba la meta. Cada coche sigue en el mismo punto de la pista. Al volver a medir el eje, la vuelta sale 0,4 m más corta y los metros acumulados se pasan en proporción. El que está parado justo encima de la meta nueva, tras una bandera roja, la pasó al colocarse la parrilla, y esa hora se conoce. Las demás horas de paso se estiman: en Miami, con hasta 0,5 s de error en la parrilla tras la roja, y con menos de 2,5 s en todas las partidas de prueba. Tras abrirla, la carrera no sigue igual que en la versión anterior.
 
 ## Cómo verla
 
