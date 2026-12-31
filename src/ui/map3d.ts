@@ -3413,10 +3413,9 @@ function* buildWorld() {
   yield;
   const ti = [];
   for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) { const p = a * (G + 1) + b; ti.push(p, p + 1, p + G + 1, p + 1, p + G + 2, p + G + 1); }
-  const celda=v=>Math.max(0,Math.min(G-1e-5,(1+Math.sign(v)*Math.pow(Math.abs(v)/R,1/PW))*G/2));
   // Las superficies de los tramos siguen la cota del eje y el suelo real puede subir por encima lejos de la pista
   // (la grava de la Goodyear Kehre del Nürburgring): se hunden los tres vértices del triángulo que las taparía.
-  for (const { geometry, position } of bajoTramos) hundirTerreno(tp, terrRawH, G, celda, geometry.attributes.position.array, position);
+  hundirTerreno(tp, terrRawH, G, bajoTramos);
   const tg = new THREE.BufferGeometry();
   tg.setAttribute("position", new THREE.BufferAttribute(tp, 3));
   tg.setAttribute("color", new THREE.BufferAttribute(tc, 3));
@@ -3500,6 +3499,7 @@ function* buildWorld() {
   terrain.frustumCulled = false; terrain.receiveShadow = true;
   // Interpolar los mismos colores de bioma y el mismo material que el terreno
   // contiguo para que el borde de la malla de relieve no dibuje escalones.
+  const celda=v=>Math.max(0,Math.min(G-1e-5,(1+Math.sign(v)*Math.pow(Math.abs(v)/R,1/PW))*G/2));
   // El terreno local sin plan conserva sus dos caras, incluso en los taludes.
   let materialLocal = terrMat;
   if (!plan && celdasLocales.length) {
