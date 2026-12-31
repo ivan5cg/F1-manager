@@ -20,6 +20,12 @@ function intervalo(c:Cambio,a:number,b:number):[number,number]{
   const v=Math.floor(c.metro(b)/c.L)*c.L;return [Math.round(c.metro(a)-v),Math.round(c.metro(b)-v)];
 }
 
+/**
+ * `boxes` con la meta atrasada `S` metros. `entrada` y `salida` se miden desde la meta y se renumeran; `boca`, desde la
+ * entrada: es la misma, y en la pista sigue en el mismo sitio.
+ */
+export const moverBoxes=(b:any,S:number)=>({...b,entrada:Math.round(b.entrada-S),salida:Math.round(b.salida+S)});
+
 /** Decorado de data/visuales/ID.json. Los pilares de los puentes se miden desde el eje: eso es cosa de recentrar.ts. */
 export function moverVisuales(vis:any,c:Cambio){
   const vuelta=vueltaDe(c);

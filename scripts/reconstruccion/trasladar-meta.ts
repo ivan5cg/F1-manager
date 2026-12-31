@@ -8,7 +8,7 @@
 //                («salida» en data/circuitos/ID.json, metros desde la meta). Sin esto se mueven con la meta.
 //   --salida=M     la línea de salida queda a M metros de la meta nueva, medidos aparte: ni donde estaba ni con ella (Bakú).
 //   Sin --aplicar solo informa y comprueba. Lo que se renumera:
-//   data/circuitos/ID.json     puntos, ancho, relieve, boxes y salida
+//   data/circuitos/ID.json     puntos, ancho, relieve, boxes y salida (`boxes.boca` se cuenta desde la entrada y va con ella)
 //   data/tramos/ID-*.json      costuras. El tramo por el que pasa la meta nueva se parte en dos: el principio de la
 //                              vuelta va a ID-00 (al adelantarla, el final va detrás del último). Las piezas no se cortan: van enteras a la mitad donde tienen el centro
 //   data/visuales/ID.json      metros de vuelta; los garajes, también en src/sim/cajones.ts
@@ -21,7 +21,7 @@ import {proyeccion,type Punto} from "../../src/ui/map3d/proyeccion";
 import {crearTramo,validarPerfil,type Perfil} from "../../src/ui/map3d/tramoLocal";
 import {intervalos,medirCalzada} from "../../src/ui/map3d/conjunto";
 import {leer,registro} from "./registro";
-import {enLinea,mod,moverColores,moverCurvas,moverVisuales,textoCajones,textoCapas,textoCircuito,type Cambio} from "./referencias";
+import {enLinea,mod,moverBoxes,moverColores,moverCurvas,moverVisuales,textoCajones,textoCapas,textoCircuito,type Cambio} from "./referencias";
 
 const args=process.argv.slice(2),aplicar=args.includes("--aplicar"),fija=args.includes("--salida-fija"),aparte=args.find(a=>a.startsWith("--salida="))?.slice(9),[id,pedido]=args.filter(a=>!a.startsWith("--")),metros=Number(pedido);
 if(!id||!/^[a-z0-9-]+$/.test(id)||id==="monza"||!Number.isFinite(metros)||!metros||aparte!==undefined&&(fija||!aparte||!(+aparte>=0&&+aparte<1000)))throw Error("Uso: trasladar-meta.ts ID METROS [--salida-fija | --salida=M] [--aplicar] (Monza guarda las uniones en el código)");
@@ -49,7 +49,7 @@ nuevo.puntos=f*(largo[i0+1]-largo[i0])<.01?giro(v,i0):[[0,1].map(j=>+(v[i0][j]+(
 const gira=(a:number[],dec:number)=>a.map((_,i)=>{const x=mod(i-S/L*a.length,a.length),k=Math.floor(x);return +(a[k]+(a[(k+1)%a.length]-a[k])*(x-k)).toFixed(dec)});
 if(Array.isArray(def.ancho))nuevo.ancho=gira(def.ancho,2);
 if(Array.isArray(def.relieve?.m))nuevo.relieve={...def.relieve,m:gira(def.relieve.m,2)};
-nuevo.boxes={...def.boxes,entrada:Math.round(def.boxes.entrada-S),salida:Math.round(def.boxes.salida+S)};
+nuevo.boxes=moverBoxes(def.boxes,S);
 if(nuevo.boxes.entrada<=0||nuevo.boxes.salida<=0)throw Error("La meta tiene que quedar entre la entrada y la salida de boxes");
 delete nuevo.salida;const salida=aparte!==undefined?+aparte:(def.salida??0)+(fija?S:0);
 if(salida<0)throw Error("La línea de salida no puede ir antes de la meta");
