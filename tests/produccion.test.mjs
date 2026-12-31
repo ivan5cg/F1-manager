@@ -58,5 +58,12 @@ test("el control de circuitos agrupa por zonas y solo falla con lo que no estaba
   assert.equal(comparar(r([[100,200,2]],[],60),base).nuevos.length,1,"asoma más");
   assert.deepEqual(comparar(r([[100,200,1]],[],120),base).nuevos,[["entrada",120]]);
   assert.deepEqual(comparar({...r([[100,200,1]],[],60),calle:[[210,218,1]]},base).nuevos,[["calle",210,218,1]],"algo en medio de la calle de boxes");
+  // la boca del carril: vale la que falta y está apuntada, no una que no casa
+  const boca=(dice,mide,mal)=>({...r([[100,200,1]],[],60),boca:{dice,mide,mal}}),falta={...base,boca:48};
+  assert.deepEqual(comparar(boca(0,47,true),falta),{nuevos:[],resueltos:[]});
+  assert.deepEqual(comparar(boca(0,47,true),base).nuevos,[["boca",0,47]]);
+  assert.deepEqual(comparar(boca(0,60,true),falta).nuevos,[["boca",0,60]]);
+  assert.deepEqual(comparar(boca(30,47,true),falta).nuevos,[["boca",30,47]]);
+  assert.deepEqual(comparar(boca(50,47,false),falta).resueltos,[["boca",0,48]]);
   assert.deepEqual(comparar(r([],[],4),base),{nuevos:[],resueltos:[["terreno",100,200,1],["entrada",60]]});
 });
