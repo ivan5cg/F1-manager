@@ -63,7 +63,7 @@ import { contenerEnMuro, duraPerdida, esquiva, marchaPercance, trompo, limiteMur
 import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
-import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
+import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
@@ -9267,13 +9267,13 @@ function drawFlags(now, W, k) {
   }
   flags.count = nf; flags.instanceMatrix.needsUpdate = true; if (flags.instanceColor) flags.instanceColor.needsUpdate = true;
   // coche de seguridad, delante del líder; con «entra en esta vuelta» (o llevando a la parrilla tras la roja) se mete
-  // por el pit-lane
+  // por el pit-lane (ver `scEnBoxes`)
   const { scCar, scBar } = world;
   let show = false;
   const lp = (fl === "sc" || fl === "sc_in") && pose.get(sess.leaderId);
   if (lp && lp.c.loc === "track") {
-    const ss = lp.s + 40 + 7 * k, pm = mod(ss, L), inLane = (fl === "sc_in" || sess.gridForm) && pm >= track.pit.entry, r = inLane ? pitRamp(ss) : 0;
-    show = !(inLane && r > 0.97);
+    const ss = lp.s + 40 + 7 * k, { r, oculto } = scEnBoxes(T, track, sess, lp.c, ss);
+    show = !oculto;
     if (show) {
       const latOf = (s2) => lateralDe(T, s2, arrAt(T.line, s2) * 0.5, W) * (1 - r) + T.PS * r * T.pitOff * W * arrAt(T.wr, s2);
       sample(ss, _sa); sample(ss + 3, _sb);

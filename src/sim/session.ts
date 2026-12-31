@@ -5550,21 +5550,7 @@ export class Session {
     const newK = Math.floor(c.s / this.L) * this.N + this.msIndexAt(c.s);
     for (let k = c.msK + 1; k <= newK; k++) {
       c.cross[k] = this.t;
-      if (k % this.N === 0) {
-        const lt = c.cross[k] - c.lapStart;
-        c.lapTimes.push(lt);
-        c.lapStart = c.cross[k];
-        const lap = k / this.N;
-        if (lap > this.leaderLap) { this.leaderLap = lap; this.onLeaderLap(lap); }
-        if (this.chequered) {
-          if (!p.changed && !p.serve) {
-            const set = c.e.sets.find((x) => x.id === p.setId);
-            if (set) { this.mount(c, set); if (p.noseChange) { c.wing = 0; c.meatball = undefined; c.nose = undefined; } c.slowPuncture = false; c.stops++; c.lastPitLap = this.lapsDone(c); }
-            p.changed = true;
-          }
-          this.finishCar(c, this.t); return;
-        }
-      }
+      if (k % this.N === 0 && this.pitLine(c, k)) return;
     }
     c.msK = Math.max(c.msK, newK);
     if (frac >= 1) {
@@ -5572,6 +5558,44 @@ export class Session {
       c.pit = undefined;
       c.pitOutT = this.t;
       if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale de boxes P${this.order().indexOf(c) + 1}`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
+    }
+  }
+
+  /** Pasa por la meta dentro del pit-lane. Devuelve si ha terminado la carrera. */
+  private pitLine(c: Car, k: number): boolean {
+    const p = c.pit!;
+    const lt = c.cross[k] - c.lapStart;
+    c.lapTimes.push(lt);
+    c.lapStart = c.cross[k];
+    const lap = k / this.N;
+    if (lap > this.leaderLap) { this.leaderLap = lap; this.onLeaderLap(lap); }
+    if (!this.chequered) return false;
+    if (!p.changed && !p.serve) {
+      const set = c.e.sets.find((x) => x.id === p.setId);
+      if (set) { this.mount(c, set); if (p.noseChange) { c.wing = 0; c.meatball = undefined; c.nose = undefined; } c.slowPuncture = false; c.stops++; c.lastPitLap = this.lapsDone(c); }
+      p.changed = true;
+    }
+    this.finishCar(c, c.cross[k]);
+    return true;
+  }
+
+  /**
+   * Una partida guardada antes de mover la meta (ver origen.ts): cierra la vuelta de los coches que ya habían pasado la
+   * de ahora, en el orden y a la hora en que lo hicieron.
+   */
+  cierraVueltas(cruces: { id: number; k: number; t: number }[]) {
+    for (const { id, k, t } of cruces) {
+      const c = this.carById(id);
+      c.cross[k] = t;
+      if (this._isRace && (c.loc === "out" || this.flag === "red")) {
+        // con la bandera roja, la vuelta no cuenta para el ritmo (como en `jumpTo()`)
+        c.lapTimes.push(c.loc === "out" ? t - c.lapStart : this.lapRefRace * 1.6);
+        c.lapStart = t;
+      } else if (c.loc === "pit") this.pitLine(c, k);
+      else if (c.loc === "track") {
+        this.sectorTiming(c, k, 0);
+        if (this._isRace) this.raceLine(c, k, k / this.N); else this.sessionLine(c, k);
+      }
     }
   }
 

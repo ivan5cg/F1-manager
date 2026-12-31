@@ -3,6 +3,7 @@ import { WET, DRY, Compound, TyreSet, setWear, Q3_SET } from "./tyres";
 import { Session, isRaceKind, isPracticeKind, type SessionKind, type ReunionSesion } from "./session";
 import { hechosDeSesion } from "./cronica";
 import { SessionSnapshot, snapshotConditions, applySnapshot } from "./snapshot";
+import { origenDe, trasladaInstantanea } from "./origen";
 import { PU_ELEMENTS, type PuElemKey, bestSpare, bestSparePool, fitElem, fitUnit, puPenalty, syncLegacyFromElements } from "./powerunit";
 import {
   WeekendInfo,
@@ -91,7 +92,9 @@ export class Weekend extends WeekendInfo {
   }
 
   /** Retoma una sesión a medias desde su instantánea (el estado del fin de semana ya es el suyo). */
-  restore(snap: SessionSnapshot): Session {
+  restore(guardada: SessionSnapshot): Session {
+    // si la meta del circuito se ha movido desde que se guardó, todo pasa a contarse desde la de ahora
+    const { snap, cruces } = trasladaInstantanea(guardada, this.track);
     const kind = snap.kind;
     const cond = snapshotConditions(snap);
     const sess = new Session({
@@ -126,6 +129,7 @@ export class Weekend extends WeekendInfo {
       sinRegla: (this.st.distancia ?? 1) < 0.5,
     });
     applySnapshot(sess, snap);
+    sess.cierraVueltas(cruces);
     return sess;
   }
 
@@ -179,7 +183,7 @@ export class Weekend extends WeekendInfo {
       if (!ws.includes(sess.kind)) this.st.wetSessions = [...ws, sess.kind];
     }
     const wetSet = new Set(this.st.wetSessions ?? []);
-    if (sess.kind !== "TEST") this.st.cierre = { kind: sess.kind, day: this.when(sess.kind).day, clock: sess.weather.clock, water: Array.from(sess.water), waterOff: Array.from(sess.waterOff), rubber: sess.rubber };
+    if (sess.kind !== "TEST") this.st.cierre = { kind: sess.kind, day: this.when(sess.kind).day, clock: sess.weather.clock, water: Array.from(sess.water), waterOff: Array.from(sess.waterOff), rubber: sess.rubber, origen: origenDe(sess.track) };
     if (sess.kind === "SPRINT" && this.st.setup) {
       for (const c of sess.cars) { const k = this.st.setup.teams[c.team.id]; if (k) k.laps += Math.round(c.sessionLaps * 0.5 || c.lapTimes.length * 0.5); }
       this.st.setup.locked = undefined;

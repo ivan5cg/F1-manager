@@ -31,12 +31,14 @@ Vuelta completa en 10 tramos sobre satélite, sin peraltes. Los jugadores la ven
 | Eje, muestra a muestra | | 0,1 mm de diferencia como mucho |
 | Bordes / ancho / alturas | | 0,013 / 0,10 / 0,010 m como mucho |
 | Pole simulada, mediana de 12 semillas (real: 76,514 s) | 76,550 s | 76,503 s |
-| Adelantamientos por carrera, 48 carreras | 63,0 | 66,9 |
+| Adelantamientos por carrera, 144 carreras (semillas 301–364 y 401–480) | 57,7 | 62,8 |
+| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 1,69) | 2,24 (daría 36,5) | 2,42 (daría 41,5) |
 | Boxes: entrada antes de la meta / salida | 420 / 300 m | 189 / 531 m |
 | Con parada doble y bandera roja, semillas 42 y 7 | 0 contactos con muros | 91 paradas, 0 contactos con muros |
 
 - **`poleAjuste` no cambia**: la pole queda a 0,011 s de la real.
-- **El umbral de adelantamientos tampoco.** Las tandas van de 37 a 88 antes y de 56 a 84 ahora: la diferencia no se distingue del azar. Sigue pendiente de recalibrar.
+- **El umbral de adelantamientos tampoco.** Seguramente suben algo, unos 5 por carrera (± 5, al 95 %). Las semillas 301–364 dan 55,3 → 62,4; las 401–480, 59,7 → 63,1; y una tanda anterior de 48, 63,0 → 66,9. Las tres suben, pero ninguna basta por sí sola: de una carrera a otra varían ± 22. Ya se pasaba antes del objetivo (30 × 1,25 = 37,5), así que la recalibración sigue pendiente. Los umbrales de la tabla son orientativos, porque 18 carreras tienen un error de ± 10. No se han aplicado.
+- **Las partidas a medias se conservan** (`src/sim/origen.ts`): cada coche sigue en el mismo punto de la pista. Al que estaba entre las dos metas se le cierra la vuelta, a la hora a la que pasó por la nueva. Los pasos por minisector se recalculan. Frente a la carrera original, el error típico es de 1 ms, y de hasta 2 s si acababa de parar en boxes. En las vueltas de las que solo se guardaba el paso por meta, llega a 10 s si hubo parada (solo afecta a la gráfica de huecos). Tras abrirla, la carrera no sigue igual que en la versión anterior.
 - La primera vuelta del juego es 231 m más corta que las demás, como en la realidad.
 - La torre de tiempos va junto a la meta y se ha movido con ella.
 

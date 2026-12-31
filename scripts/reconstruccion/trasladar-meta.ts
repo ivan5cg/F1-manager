@@ -153,5 +153,6 @@ console.log(`  ancho hasta ${dAncho.toFixed(3)} m, altura hasta ${dAlto.toFixed(
 if(curvo)console.log(`  el eje pasa de ${def.puntos.length} a ${n} puntos, sobre la misma curva`);
 console.log(`  boxes ${JSON.stringify(def.boxes)} → ${JSON.stringify(nuevo.boxes)}; garajes ${vis.pitBoxRange??"automáticos"}`);
 console.log(`  ${partido?`${partido} se parte en el metro ${cruce}: ${cero} (0–${salidas[cero].hasta}) y ${partido} (${salidas[partido].desde}–${V}). Revisa sus títulos en data/tramos/vueltas/${id}.json`:"la meta cae en una costura"}`);
+console.log(`  partidas a medias sin referencia (META_ANTES, en src/sim/origen.ts): ${id}: { x: ${p0.xs[0]}, y: ${p0.ys[0]}, L: ${L} }`);
 if(aplicar)for(const [ruta,texto] of escrituras)writeFileSync(ruta,texto);
 else console.log(`  Solo informe (${escrituras.size} ficheros): añade --aplicar para escribir.`);
