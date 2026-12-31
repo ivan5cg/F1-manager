@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
-import { moverVisuales } from "../scripts/reconstruccion/referencias";
+import { readdirSync, readFileSync } from "node:fs";
+import { moverBoxes, moverVisuales } from "../scripts/reconstruccion/referencias";
 import { registro } from "../scripts/reconstruccion/registro";
 import { buildTrack } from "../src/sim/track";
 import jeddah from "../data/circuitos/jeddah.json";
@@ -46,6 +47,22 @@ test("mover la meta: los intervalos que la cruzan se siguen dibujando", () => {
   assert.deepEqual(v.forestCorridors, [[4100, 4200], [0, 100]]);
   assert.deepEqual(v.pitBoxRange, [4150, 350]);
   assert.deepEqual(v.pitInterior, [378, 51, 36]);
+});
+
+test("mover la meta: la boca del carril sigue en el mismo sitio de la pista", () => {
+  let con = 0;
+  for (const f of readdirSync("data/circuitos").filter((f) => f.endsWith(".json"))) {
+    const def = JSON.parse(readFileSync(`data/circuitos/${f}`, "utf8")), p = buildTrack(def), L = p.length, mod = (x: number) => ((x % L) + L) % L;
+    if (def.boxes.boca) con++;
+    for (const S of [-60, -24.6, 41.3, 140]) {
+      const boxes = moverBoxes(def.boxes, S);
+      assert.equal(boxes.boca, def.boxes.boca, `${f}: la boca se cuenta desde la entrada`);
+      // la meta se atrasa S: lo que estaba en el metro s pasa a s + S (y se redondea al metro)
+      const q = buildTrack({ ...def, boxes }), d = mod(q.pit.entry - q.pit.boca - (p.pit.entry - p.pit.boca + S) + L / 2) - L / 2;
+      assert.ok(Math.abs(d) <= 0.51, `${f}: con ${S} m, la boca se mueve ${d.toFixed(2)} m`);
+    }
+  }
+  assert.equal(con, 13);
 });
 
 test("México empieza en la meta nueva y no pierde piezas al partir el tramo", () => {

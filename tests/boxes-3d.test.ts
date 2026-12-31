@@ -399,6 +399,28 @@ test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa dist
   }
 });
 
+test("bandera roja: en los 13 circuitos con boca, da otra vuelta el que la ha pasado y entra el que aún puede", () => {
+  const con = IDS.filter((id) => CIRCUITS[id].boxes.boca);
+  assert.equal(con.length, 13);
+  for (const id of con) {
+    const { sess, track } = monta(id), { entry, boca, limit } = track.pit;
+    while (sess.leaderLap < 2) sess.step();
+    const [pasa, cabe, para] = sess.cars.filter((c: any) => c.loc === "track");
+    for (const [c, m] of [[pasa, boca - 2], [cabe, boca + 2], [para, boca - 2]] as const) {
+      c.s = Math.floor(c.s / sess.L) * sess.L + entry - m; c.v = limit; c.pitHold = undefined; c.pitRequest = null;
+    }
+    para.pitRequest = para.e.sets.find((k: any) => k !== para.tyres && !k.returned).id;
+    sess.redFlag("prueba");
+    assert.deepEqual([pasa, cabe, para].map((c) => c.redQ.extra), [true, false, false], id);
+    // el que da la vuelta no se da por parado hasta que llega
+    const t0 = sess.wall;
+    while (!cabe.redQ.held || !para.redQ.held) sess.step();
+    assert.ok(!pasa.redQ.held, `${id}: aún está dando la vuelta`);
+    while (!pasa.redQ.held && sess.wall < t0 + 400) sess.step();
+    assert.ok(pasa.redQ.held && sess.wall - t0 > 45, `${id}: llega a los ${(sess.wall - t0).toFixed(0)} s`);
+  }
+});
+
 test("los 31 circuitos: `boxes.boca` cubre justo el trozo en el que el carril ya va separado, o está apuntado que falta", () => {
   const base = JSON.parse(readFileSync("scripts/reconstruccion/control-base.json", "utf8"));
   for (const id of IDS) {
