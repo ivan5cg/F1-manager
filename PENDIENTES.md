@@ -52,7 +52,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 ### Lo que cambia resultados, por orden
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
-- [ ] **Líneas de meta**: en Yeda falta confirmar cuál es la buena. México, Bakú, Miami, Mónaco y Melbourne ya están hechos. Mover una obliga a mover todos los metros del circuito: lo hace `trasladar-meta.ts`, y `medir-meta.py` la sitúa con telemetría (GUIA.md, «Mover la meta»). No te fíes del cronómetro del vídeo: en Mónaco falló hasta el signo. Mira antes si la línea del juego es la de salida, como pasaba en México: entonces se mueve la meta y la parrilla se queda. Si no es ninguna de las dos, como en Bakú, se mueven las dos.
+- [ ] **Física de Miami y Mónaco tras mover la meta**: al guardar su eje con puntos cada 3 m, el motor suaviza más la curvatura y el agarre del coche baja (Miami, de 2,37 a 2,14; Mónaco, de 2,35 a 1,99). En Yeda se evita con `suavizado`, que ahora escribe `trasladar-meta.ts`. En esos dos falta añadir `"suavizado":12` y volver a medir la pole y los adelantamientos.
 - [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40).
 - [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México, Bakú y Miami. `calibra.ts` busca el dato del circuito por 1,25, sin contar la primera vuelta: 32,5, 60, 37,5, 47,5 y 37,5. El 31-12-2026 salían 26, 92, 62, 43 y 52 (18 carreras cada uno; Melbourne, México y Miami, 144). Los que se alejan son Shanghái, México y Miami. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
 
@@ -79,7 +79,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Boxes: los garajes empiezan unos 200 m antes que los reales.
       - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
-      - Confirmar la línea de meta: en la foto hay dos, en 6112 y 177 m, y en el juego está en 0 m.
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
 - [ ] **México**:
       - Decorado: el edificio de boxes empieza unos 110 m antes que el real.

@@ -378,7 +378,7 @@ test("el índice por franjas dice lo mismo que recorrer el contorno entero de la
 });
 
 test("Miami y Yeda salen por dentro de T1 sin atravesar las defensas medidas", () => {
-  for (const [id, vertice] of [["miami", 416], ["jeddah", 452]] as const) {
+  for (const [id, vertice] of [["miami", 416], ["jeddah", 524]] as const) {
     const pista = buildTrack(leer(`data/circuitos/${id}.json`));
     const tramos = Object.values(registro(id)).map(crearTramo);
     const off = tramos.find(t => t.desplazamientoBoxes)?.desplazamientoBoxes;
