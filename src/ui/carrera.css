@@ -415,7 +415,7 @@ html[data-tema] .reu-tabs button.on { background: var(--text); color: #0d1015; }
 html[data-tema] .reu-op { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: var(--srf2); color: var(--text); text-align: left; text-transform: none; letter-spacing: 0; font-weight: 500; box-shadow: none; }
 html[data-tema] .reu-op.on, html[data-tema] .reu-op.on b:not([class]) { color: var(--text); }
 html[data-tema] .reu-op.on { background: #46401f; }
-html[data-tema] .reu-op.on .pr-bar b { color: var(--tc); }
+html[data-tema] .reu-op.on .pr-bar b { color: inherit; }
 .reu-oph { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 14px; }
 .reu-oph em { padding: 1px 7px; border-radius: 4px; background: #24507a; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
 .reu-oph em.p { background: #1d6a3a; }
@@ -423,6 +423,8 @@ html[data-tema] .reu-op.on .pr-bar b { color: var(--tc); }
 .reu-seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 html[data-tema] .reu-seg button { flex: 1 1 30%; min-height: 44px; padding: 5px 6px; border: 0; border-radius: 9px; background: var(--srf2); color: var(--text); font-size: 13px; text-transform: none; letter-spacing: 0; box-shadow: none; }
 html[data-tema] .reu-seg button.on { background: var(--acc); color: #000; }
+/* en un botón encendido, amarillo, el aro del medio se perdía */
+.pr-tabs button.on .tyre, .reu-seg button.on .tyre { box-shadow: 0 0 0 1.5px #000; }
 .reu-seg b { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
 .reu-seg small { display: block; color: var(--dim); font-size: 11px; }
 .reu-seg .on small { color: #3a3000; }
