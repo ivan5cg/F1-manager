@@ -1,5 +1,6 @@
 // Busca en el juego normal lo que no da error pero se ve mal: terreno sobre el asfalto, muros dentro de la pista,
 // decorado en medio de la calle de boxes y entradas a boxes de la simulación que caen cuando el carril dibujado ya va detrás de un muro.
+// Comprueba también que `boxes.boca` coincide con el carril dibujado.
 // Falla si sale algo que no esté en control-base.json, donde están los fallos ya conocidos. Tarda medio minuto con los 31.
 // Uso: node scripts/reconstruccion/control.mjs todos|ID,ID [--json] [--escribe]
 //   --json saca la medida de cada circuito; --escribe apunta como conocido lo que salga (míralo antes en pantalla).
@@ -19,6 +20,7 @@ try{const cola=ids.slice();
   try{await p.goto(s.resolvedUrls.local[0]+"scripts/reconstruccion/control.html?circuito="+id);
    await p.waitForFunction(()=>window.control,null,{timeout:180000});const r=await p.evaluate(()=>window.control());
    if(op("json"))console.log(JSON.stringify(r));
+   if(r.boca.mal)errores.push(`boxes.boca dice ${r.boca.dice} m y el carril se separa ${r.boca.mide} m antes de la entrada`);
    if(op("escribe")){
     const e=r.entrada.atrapados>ENTRADA_MINIMA?r.entrada.atrapados:0,d={...(r.terreno.length?{terreno:r.terreno}:{}),...(r.muros.length?{muros:r.muros}:{}),...(r.calle.length?{calle:r.calle}:{}),...(e?{entrada:e}:{})};
     if(Object.keys(d).length)base[id]=d;else delete base[id];

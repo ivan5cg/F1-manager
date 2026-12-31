@@ -56,6 +56,8 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 
 **Examinar antes de anotar.** Si `examinar` pide mover el eje o la entrada a boxes, hazlo antes de anotar: cambia los metros de vuelta y habría que volver a medir. Mover la entrada (`boxes.entrada` en `data/circuitos/ID.json`, metros antes de meta) cambia los resultados, igual que el eje.
 
+**Boca del carril.** `boxes.boca` son los metros antes de `boxes.entrada` en los que el carril ya va separado de la pista. Con bandera roja, la simulación manda a dar otra vuelta a quien está en ese trozo. Si mueves la entrada o el carril, `control.mjs ID` dice si ya no casan; con `--json` da la medida. Ponle 3 m más. Si mide 0, no se pone.
+
 **Control de los 31.** `node scripts/reconstruccion/control.mjs todos` busca en el juego normal terreno sobre el asfalto, muros dentro de la pista, decorado en medio de la calle de boxes y entradas a boxes con un muro delante. Se ejecuta en cada PR y falla con lo que no esté en `control-base.json`. Si arreglas algo de esa lista, quítalo de ella (`control.mjs ID --escribe`). No la uses para callar un fallo nuevo.
 
 **Peraltes.** Con un modelo de alturas de 0,5 a 5 m en `fuentes.json` (con 5 m, error p95 de 0,5°), `peraltes.py ID --aplicar` los escribe en `data/visuales/ID.json`. Una nube de puntos EPT también vale (Interlagos). Si las curvas no llegan a 3°, prueba `--minimo 2` (Red Bull Ring). Afectan también al juego normal.

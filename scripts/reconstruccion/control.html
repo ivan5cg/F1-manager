@@ -12,6 +12,7 @@ import {buildTrackData,sampleTrack} from "/src/ui/map3d/trazado";
 import {puntoDe,recorridoDe} from "/src/ui/map3d/boxes";
 import {getTrackVisual} from "/src/ui/trackVisuals";
 import {segmentosDeEscena} from "./medir-boxes.js";
+import {medirBoca,MARGEN_BOCA} from "./boca";
 import {Matrix4,Vector3} from "three";
 import {zonas} from "./control-zonas.mjs";
 const id=new URLSearchParams(location.search).get("circuito"),def=JSON.parse(JSON.stringify(CIRCUITS[id])),tr=buildTrack(def),L=tr.length;
@@ -74,6 +75,10 @@ function entrada(){
  debug.colocar(.05);const R=debug.boxes.o.R,q={},p={},larga=mod(tr.pit.entry-R.sIni+L/2,L)-L/2;let muro=null;
  for(let d=0;d<larga;d+=2){const s=R.sIni+d;sampleTrack(T,s,q);puntoDe(R,recorridoDe(R,s),W,p);if(corta(q.x,q.z,p.x,p.z,q.y)!==null){muro=d;break}}
  return {sim:Math.round(tr.pit.entry),dibujada:Math.round(mod(R.sIni,L)),salidaSim:Math.round(tr.pit.exit),salidaDibujada:Math.round(mod(R.sFin,L)),atrapados:muro===null?0:Math.round(larga-muro)}}
+/** Lo que dice `boxes.boca` frente a lo que se dibuja. Si se queda corta, con la bandera roja se atraviesa el muro; si se pasa, da otra vuelta quien cabía. */
+function boca(){
+ debug.colocar(.05);const mide=+medirBoca(T,debug.boxes.o.R,tr.pit.entry).toFixed(1),dice=tr.pit.boca;
+ return {dice,mide,mal:mide>dice||dice>(mide?mide+MARGEN_BOCA+6:0)}}
 /** Metros de la calle de boxes, desde que empieza, en los que un coche atravesaría algo del decorado. */
 function calle(){
  debug.colocar(.05);const R=debug.boxes.o.R,K=8,rejilla=new Map(),pts=[],V=new Vector3(),M=new Matrix4(),mal=[];let piezas=0;
@@ -101,5 +106,5 @@ function calle(){
       if(cruza(A,[n[0]+n[3]*l,n[1]+y,n[2]+n[4]*l],v)||l&&cruza([q[0],q[1]+y,q[2]],A,v)){mal.push([q[5],1]);break}}}}}});
  if(!piezas)throw Error("no encuentro el decorado en la escena");
  return zonas(mal,1e9)}
-window.control=()=>({id,calle:calle(),terreno:terreno(),muros:murosEnPista(),entrada:entrada(),puentes:avisos.filter(a=>/el puente de/.test(a)).map(a=>a.replace(/^.*?: /,""))});
+window.control=()=>({id,calle:calle(),terreno:terreno(),muros:murosEnPista(),entrada:entrada(),boca:boca(),puentes:avisos.filter(a=>/el puente de/.test(a)).map(a=>a.replace(/^.*?: /,""))});
 </script></html>

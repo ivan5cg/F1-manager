@@ -2252,10 +2252,13 @@ export class Session {
         c.loc = "track";
         c.redQ = { entry, at: Math.max(c.s, entry + laneDist - RED_Q_HEAD - i * gap), held: false };
       } else {
-        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta, o llega tan deprisa que no puede frenar para
-        // tomarla, la de la siguiente: esa vuelta no cuenta, ver `redDrive()`)
+        // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta o la boca del carril, o llega tan deprisa que
+        // no puede frenar para tomarla, la de la siguiente: esa vuelta no cuenta, ver `redDrive()`)
         let entry = Math.floor(c.s / L) * L + tr.pit.entry;
-        const extra = entry < c.s + Math.max(0, c.v ** 2 - tr.pit.limit ** 2) / (2 * RED_BRAKE);
+        const frena = Math.max(0, c.v ** 2 - tr.pit.limit ** 2) / (2 * RED_BRAKE), falta = entry - c.s;
+        // el que iba a parar y ha pasado la boca ya va por el carril, al otro lado del muro
+        const enCarril = falta >= 0 && falta < tr.pit.boca && !!c.pitRequest && !c.pitHold;
+        const extra = !enCarril && falta < Math.max(frena, tr.pit.boca);
         if (extra) entry += L;
         c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false, extra };
       }
