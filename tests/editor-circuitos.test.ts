@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
+import { CIRCUITS } from "../src/ui/data";
 import { getTrackVisual, setTrackVisualOverride } from "../src/ui/trackVisuals";
 import { validarTrackVisualProfile } from "../src/ui/trackVisualsSchema";
 import { buildTrackData } from "../src/ui/map3d/trazado";
@@ -138,6 +139,20 @@ test("analizarAvisos detecta grava bajo grada, barrera en pista, solape y fuera 
   assert.ok(avisos.some((a) => a.tipo === "barrera_pista"), "Debe avisar barrera que cruza pista");
   assert.ok(avisos.some((a) => a.tipo === "solape"), "Debe avisar solape de tramos");
   assert.ok(avisos.some((a) => a.tipo === "rango"), "Debe avisar valores fuera de rango");
+});
+
+test("la defensa en la franja del piano avisa sin impedir guardar; sobre el asfalto, lo impide", () => {
+  const track = buildTrack(CIRCUITS.melbourne);
+  const barrera = (margin: number) => {
+    const p = clonarPerfil(getTrackVisual("melbourne"));
+    p.wallMargins = [{ s0: 1993, s1: 2876, side: 0, margin }];
+    return analizarAvisos(p, track).find((a) => a.tipo === "barrera_pista")?.severidad;
+  };
+  assert.equal(barrera(-1), undefined);
+  assert.equal(barrera(-1.6), "aviso");
+  assert.equal(barrera(-2.5), "error");
+  const errores = analizarAvisos(getTrackVisual("melbourne"), track).filter((a) => a.severidad === "error");
+  assert.deepEqual(errores.map((a) => a.mensaje), [], "Melbourne no se puede guardar desde el editor");
 });
 
 test("encajarAlSoltar recorta escapatoria de Campsa (Barcelona) antes de Tribuna N", () => {

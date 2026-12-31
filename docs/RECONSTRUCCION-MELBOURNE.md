@@ -169,3 +169,30 @@ python3 scripts/entorno.py <caché> melbourne --solo-relieve
 - El lago y la bahía comparten una sola lámina de agua, a la cota 0 del mar. El lago queda unos 2,4 m por debajo de la pista (antes, unos 7,5). Su cota real no se ha comprobado, y darle una propia pide cambiar el motor.
 - El servicio mezcla vuelos de 2001 a 2015; no se ha comprobado de qué año es el de Albert Park.
 - Mirado antes y después en el circuito entero, en aérea y a bordo. Mismos triángulos y memoria; el JSON pesa 1,4 KB menos. Sin medir en un móvil real.
+
+## Gravas y césped sin reconstrucción (31-12-2026)
+
+Con «Circuitos detallados» apagado (o `?tramos=ninguno`) había asfalto pintado en todas las escapatorias y la grava no tenía su forma. Ahora `sinTramos`, en `data/visuales/melbourne.json`, repite lo medido en los tramos: césped hasta la defensa y las siete trampas de grava. Con tramos no se usa.
+
+![Curvas 1, 6, 10 y 13: antes, ahora y con la reconstrucción](visuales/melbourne/sin-reconstruccion.webp)
+
+- **Referencia**: `grava` y `defensas` de `data/tramos/melbourne-*.json` (no las fotos), cortados cada 10 m en perpendicular al eje de la simulación.
+- **Metros**: los de vuelta actuales, con la meta del juego. La real está unos 75 m antes. Todo va en claves `s`, así que el traslado de meta (`moverVisuales`) lo mueve sin cambios.
+- **Distancias**: en metros desde el borde de la calzada del juego (`muro.d`, `grava.desde` y `hasta`).
+
+| Distancia a la defensa frente a los tramos (954 puntos, sin la zona de boxes) | antes | ahora |
+|---|---|---|
+| Error mediano | 2,78 m | 0,12 m |
+| Percentil 95 | 18,68 m | 1,76 m |
+| A 2 m o menos | 27 % | 95 % |
+
+**Límites**
+
+- En las trampas grandes, la grava se queda corta: el motor limita el ancho según la curva y las calles vecinas. Borde de fuera pintado frente a medido: curva 1, 29 m por 58 (metro 360); curva 3, 22 por 44 (1070); curva 6, 38 por 48 (1870); curva 12, 37 por 53 (4390).
+- Por dentro de las curvas cerradas, el mismo límite hace un pico en la defensa.
+- No entran el asfalto (bocas de calles, ensanche de la curva 10, aparcamiento) ni la pintura de detrás de los pianos.
+- Las defensas siguen siendo las del circuito normal: cambia dónde están, no su modelo.
+- En el editor, donde `runoffZones`, `wallMargins`, `gravelZones` o la escapatoria base difieren de `sinTramos.base`, mandan sus datos: ese trecho pierde la forma medida y vuelve al dibujo genérico. Al deshacer el cambio, la recupera. Diferencias de 1 m en los extremos no cuentan. `base` solo se actualiza al volver a medir.
+- Los `wallMargins` de −1,4 a −1,6 m dejan la defensa pedida en la franja del piano (el 3D la detiene antes). El editor lo marca como aviso y deja guardar; si cae sobre el asfalto sigue siendo error. Es una estimación con el ancho medio de la pista y las escapatorias de la simulación, que pueden diferir de las dibujadas. Bloquea si la estimación sitúa la barrera sobre el asfalto o si el margen es de −8 m o menos. En modo normal el 3D mantiene libre el piano; en Melbourne sin tramos prevalecen las medidas mientras no se edita.
+- Guardar desde el editor reescribe el formato de todo `data/visuales/melbourne.json`, aunque solo cambien dos valores.
+- Comprobado: carrera en 3D sin tramos (semilla 42, parada doble y bandera roja) con 0 contactos con muros y los mismos recuentos que antes; con tramos, las capturas no cambian (menos del 0,01 % de los píxeles); en cinco cámaras, como mucho 2000 triángulos más (en tres, menos). Sin medir en un móvil real.

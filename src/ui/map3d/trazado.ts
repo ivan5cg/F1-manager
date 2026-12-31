@@ -4,6 +4,7 @@ import { creaPuerto } from "./puerto";
 import * as THREE from "three";
 import { espacioLateral, suavizarMuro } from "../geometriaVisual";
 import { getTrackVisual } from "../trackVisuals";
+import { cambiosSinTramos, peso } from "./sinTramos";
 import { blur } from "./biomas";
 import { medirCalzada, type intervalos } from "./conjunto";
 import { trazadaVisual } from "./trazada";
@@ -141,6 +142,16 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
     const dBefore = mod(a - sm, L), dAfter = mod(sm - b, L);
     return Math.max(1 - sstep(0, rIn, dBefore), 1 - sstep(0, rOut, dAfter));
   };
+  // Sin reconstrucción, la defensa medida (vis.sinTramos) sustituye a las escapatorias automáticas y a las anotadas.
+  const medido = tramos.length ? undefined : vis0.sinTramos;
+  const muroMedido = medido && [-1, 1].map((side) => medido.muro.filter((q) => q.side === side).sort((a, b) => a.s - b.s));
+  const interpola = (ps, s) => {
+    const k = ps.findIndex((q) => q.s > s), b = ps[k < 0 ? 0 : k], a = ps.at(k < 0 ? -1 : k - 1);
+    return a.d + (b.d - a.d) * mod(s - a.s, L) / (mod(b.s - a.s, L) || L);
+  };
+  const cambios = medido && cambiosSinTramos(vis0, L);
+  // metros de cada lado (absoluto) donde se vuelve a pintar lo que dicen las capas del perfil
+  const sueloEditado = cambios && [-1, 1].map((side) => Uint8Array.from({ length: n }, (_, i) => (peso(cambios.suelo, side, i * ds, L, 14) > 0 ? 1 : 0)));
   for (let i = 0; i < n; i++) {
     const s = i * ds, p = tr.pit, inPit = s >= p.entry - 45 - (hasRealPit0 ? 0 : pitLead) || s <= p.exit + 18 + (hasRealPit0 ? 0 : pitExitExt);
     const r = street ? 0 : clamp((Math.abs(sw[i]) - 0.09) * 65, 0, 34);
@@ -168,6 +179,13 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
         if (wm.side <= 0) wOffL[i] += wm.margin * k;
         if (wm.side >= 0) wOffR[i] += wm.margin * k;
       }
+    }
+    if (muroMedido) {
+      const hueco = (shBase - 1.08) * wReal * wr[i];
+      const kL = peso(cambios.defensa, -1, s, L, 28), kR = peso(cambios.defensa, 1, s, L, 28);
+      rL[i] = Math.max(0, interpola(muroMedido[0], s) - hueco) * (1 - kL) + rL[i] * kL;
+      rR[i] = Math.max(0, interpola(muroMedido[1], s) - hueco) * (1 - kR) + rR[i] * kR;
+      wOffL[i] *= kL; wOffR[i] *= kR;
     }
     // Con la salida en túnel bajo la pista, la calle deja su lado al meterse debajo y sigue por el otro hasta unirse.
     const enOtro = !!pitCruce && s >= pitTunnel.s1 - 40 && s <= pitTunnel.sMerge + 18;
@@ -338,6 +356,7 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
   const T = {
     dip, env, bank, SH: shBase, n, ds, L, E, Ex: maxx - minx, Ez: maxy - miny, cx, cy, X, Z, H, hmean, axis,
     rP, rO, wOffP, wOffO,
+    sueloEditado, escapatoriaBaseEditada: !!cambios?.escapatoriaBase,
     kWP, kWO, kHP, kHO, kAstroP, kAstroO, kStyleP, kStyleO, kBlkP, kBlkO, kColP, kColO, kHasColP, kHasColO,
     PS, pitInv, pitOff, pitTunnel, pitCruce, pitBoxA, pitBoxB, pitRampIn, pitRampOut,
     pitLead: hasRealPit0 ? 0 : pitLead,
