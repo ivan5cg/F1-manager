@@ -97,7 +97,7 @@ test("el editor sitúa ambas líneas sobre el recorrido de los coches", () => {
       assert.ok(Math.hypot((a[0] + b[0]) / 2 - T.cx - q.x, (a[1] + b[1]) / 2 - T.cy + q.z) < .001, id);
     }
     if (id === "melbourne") {
-      assert.ok(Math.abs(R.sFin - R.posterior - T.L - 110) < 1);
+      assert.ok(Math.abs(R.sFin - R.posterior - T.L - 158) < 1);
       assert.ok(R.lineaSalida > R.dB && R.lineaSalida < R.dSalida && R.dSalida < R.largo);
     }
   }

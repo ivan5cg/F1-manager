@@ -29,7 +29,7 @@ function conMetaEn(id: string, m: number) {
 test("México: la meta de antes está 231 m después de la de ahora", () => {
   assert.ok(Math.abs(D - 231.06) < 0.05, String(D));
   assert.equal(desfaseMeta(mexico, origenDe(mexico)), 0);
-  for (const id of ["silverstone", "montreal", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
+  for (const id of ["silverstone", "montreal", "suzuka"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
 });
 
 test("Bakú: la meta de antes está 147 m después de la de ahora, y la salida, 36 m después de la de ahora", () => {
@@ -53,17 +53,25 @@ test("Mónaco: la meta de antes está 24 m antes que la de ahora, y la salida va
   assert.equal(desfaseMeta(track, origenDe(track)), 0);
 });
 
+test("Melbourne: la meta de antes está 48 m después de la de ahora, y la salida va con ella", () => {
+  const { track } = circuit("melbourne"), d = desfaseMeta(track);
+  assert.ok(Math.abs(d - 48.01) < 0.05, String(d));
+  assert.equal(track.salida, 0);
+  assert.equal(desfaseMeta(track, origenDe(track)), 0);
+});
+
 /** La meta que guardaban las partidas de #492 y #497, que ya llevaban la referencia. */
 const META_GUARDADA: Record<string, Origen> = {
   baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
   miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538, salida: 0 },
   monaco: { x: -320.1, y: -260.6, L: 3329.6540465371004, salida: 0 },
+  melbourne: { x: -152.47665899999998, y: -428.06943899999993, L: 5263.282460334753, salida: 0 },
 };
 
-for (const id of ["mexico", "baku", "miami", "monaco"]) for (const n of [...MOMENTOS, ...(id === "mexico" ? [] : ["llegando-a-la-parrilla"]), ...(id === "miami" || id === "monaco" ? ["espera-en-parrilla"] : []), ...(id === "monaco" ? ["fila-roja"] : [])]) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
+for (const id of ["mexico", "baku", "miami", "monaco", "melbourne"]) for (const n of [...MOMENTOS, ...(id === "mexico" ? [] : ["llegando-a-la-parrilla"]), ...(id === "mexico" || id === "baku" ? [] : ["espera-en-parrilla"]), ...(id === "monaco" || id === "melbourne" ? ["fila-roja"] : []), ...(id === "melbourne" ? ["tras-la-espera"] : [])]) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
   const { track } = circuit(id), L = track.length, N = track.ms.length, D = desfaseMeta(track);
-  // las casillas van con la línea de salida: en México y Miami no se movió, y en Bakú y en Mónaco sí
-  const G = id === "baku" || id === "monaco" ? track.salida : D;
+  // las casillas van con la línea de salida: en México y Miami no se movió, y en Bakú, Mónaco y Melbourne sí
+  const G = id === "baku" || id === "monaco" || id === "melbourne" ? track.salida : D;
   const horas = JSON.parse(readFileSync(carpeta(id) + "horas.json", "utf8")) as Record<string, Record<string, Record<string, number>>>;
   const raw = lee(n, id), p = parseSnapshot(raw)!, a = p.sess as any, s = abre(raw, track), carrera = p.kind === "RACE";
   assert.equal(p.origen, undefined, "las de main no llevan referencia");
@@ -71,7 +79,7 @@ for (const id of ["mexico", "baku", "miami", "monaco"]) for (const n of [...MOME
   assert.deepEqual(vivos(s.cars), vivos(a.cars), "mismo orden en pista");
   const cierran = new Set(trasladaInstantanea(p, track).cruces.map((x) => x.id));
   // en Miami la vuelta mide 0,4 m menos al volver a medir el eje, y en Mónaco, 0,9: los metros acumulados se pasan en proporción
-  const k = id === "miami" || id === "monaco" ? L / META_GUARDADA[id].L : 1;
+  const k = id === "miami" || id === "monaco" || id === "melbourne" ? L / META_GUARDADA[id].L : 1;
   let entreMetas = 0; // con la meta más adelante (Mónaco): los que ya habían cerrado la vuelta y no han llegado a la de ahora
   for (const guardado of a.cars) {
     const o = { ...guardado, s: guardado.s * k, gridS: guardado.gridS * k };
@@ -131,8 +139,8 @@ for (const id of ["mexico", "baku", "miami", "monaco"]) for (const n of [...MOME
   assert.deepEqual(new Weekend(p.weekend, track, TEAMS, "-").restore(p).cars.map((c) => c.s), s.cars.map((c: any) => c.s));
 });
 
-for (const id of ["mexico", "baku", "miami", "monaco"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
-  for (const n of ["parrilla", "roja", "parrilla-tras-roja", "cuadros", ...(id === "monaco" ? ["entre-metas", "boxes", "fila-roja"] : [])]) {
+for (const id of ["mexico", "baku", "miami", "monaco", "melbourne"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
+  for (const n of ["parrilla", "roja", "parrilla-tras-roja", "cuadros", ...(id === "monaco" || id === "melbourne" ? ["entre-metas", "boxes", "fila-roja"] : [])]) {
     const s = abre(lee(n, id), circuit(id).track), antes = s.order().filter((c: any) => c.loc === "fin").map((c: any) => c.id);
     if (n === "cuadros") {
       assert.equal(antes[0], (parseSnapshot(lee(n, id))!.sess as any).cars.filter((c: any) => c.loc === "fin").sort((x: any, y: any) => x.finishT - y.finishT)[0].id, "el ganador sigue siendo el que ya había llegado");
@@ -141,7 +149,7 @@ for (const id of ["mexico", "baku", "miami", "monaco"]) test(`${id}, con partida
     while (!s.finished) s.step();
     for (const c of s.cars as any[]) if (c.loc === "fin") assert.equal(c.lapTimes.length, s.lapsDone(c), `${n}: ${c.d.abrev}, ni una vuelta de más ni de menos`);
     const r = s.results();
-    assert.equal(r[0].laps, { mexico: 71, baku: 51, miami: 57, monaco: 78 }[id], n);
+    assert.equal(r[0].laps, { mexico: 71, baku: 51, miami: 57, monaco: 78, melbourne: 58 }[id], n);
     assert.deepEqual(r.slice(0, antes.length).map((x: any) => x.id), antes, n);
   }
 });

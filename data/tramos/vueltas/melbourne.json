@@ -1,82 +1,88 @@
 {
+  "melbourne-00": {
+    "fin": 48,
+    "zoom": 19,
+    "titulo": "Recta de meta, desde la línea",
+    "camara": 24
+  },
   "melbourne-01": {
-    "fin": 360,
+    "fin": 408,
     "zoom": 19,
     "titulo": "Recta de meta y curva 1",
-    "camara": 330
+    "camara": 378
   },
   "melbourne-02": {
-    "fin": 810,
+    "fin": 858,
     "zoom": 19,
     "titulo": "Curva 2 y recta hacia la 3",
-    "camara": 390
+    "camara": 438
   },
   "melbourne-03": {
-    "fin": 1278,
+    "fin": 1326,
     "zoom": 19,
     "titulo": "Curvas 3 y 4",
-    "camara": 1062
+    "camara": 1110
   },
   "melbourne-04": {
-    "fin": 1662,
+    "fin": 1710,
     "zoom": 19,
     "titulo": "Curva 5",
-    "camara": 1440
+    "camara": 1488
   },
   "melbourne-05": {
-    "fin": 1989,
+    "fin": 2037,
     "zoom": 19,
     "titulo": "Curvas 6 y 7",
-    "camara": 1851
+    "camara": 1899
   },
   "melbourne-06": {
-    "fin": 2352,
+    "fin": 2400,
     "zoom": 19,
     "titulo": "Curva 8, junto al lago",
-    "camara": 2130
+    "camara": 2178
   },
   "melbourne-07": {
-    "fin": 2817,
+    "fin": 2865,
     "zoom": 19,
     "titulo": "Orilla del lago, primera mitad",
-    "camara": 2580
+    "camara": 2628
   },
   "melbourne-08": {
-    "fin": 3189,
+    "fin": 3237,
     "zoom": 19,
     "titulo": "Orilla del lago, segunda mitad",
-    "camara": 3000
+    "camara": 3048
   },
   "melbourne-09": {
-    "fin": 3600,
+    "fin": 3648,
     "zoom": 19,
     "titulo": "Curvas 9 y 10",
-    "camara": 3270,
+    "camara": 3318,
     "anchoMax": 19.6
   },
   "melbourne-10": {
-    "fin": 4050,
+    "fin": 4098,
     "zoom": 19,
     "titulo": "Recta hacia la curva 11",
-    "camara": 3849,
+    "camara": 3897,
     "anchoMax": 16.5
   },
   "melbourne-11": {
-    "fin": 4458,
+    "fin": 4506,
     "zoom": 19,
     "titulo": "Curvas 11 y 12",
-    "camara": 4095
+    "camara": 4143
   },
   "melbourne-12": {
-    "fin": 4857,
+    "fin": 4905,
     "zoom": 19,
     "titulo": "Curvas 13 y 14",
-    "camara": 4605
+    "camara": 4653
   },
   "melbourne-13": {
     "fin": 5262,
     "zoom": 19,
-    "titulo": "Recta de boxes",
-    "camara": 5100
+    "titulo": "Recta de boxes, hasta la línea de meta",
+    "camara": 5148
   }
 }
