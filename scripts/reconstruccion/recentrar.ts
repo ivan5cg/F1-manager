@@ -1,6 +1,9 @@
 // Lleva el eje de la simulación al centro de la calzada medida en un circuito ya reconstruido, y recoloca lo que va
 // referido a él. CAMBIA LOS RESULTADOS de ese circuito: después hay que recalibrar (GUIA.md, «Corregir el eje»).
 // Uso: npx tsx scripts/reconstruccion/recentrar.ts ID [--aplicar]
+//      npx tsx scripts/reconstruccion/recentrar.ts ID --variante FICHERO.json [--aplicar]
+//   Con --variante solo cambia el trozo por el que va otra pista (la chicane de Nürburgring): {"tramo","izq","der","eje"},
+//   en píxeles del tramo, con los bordes del tramo entero y el centro. El resto del eje y del ancho se queda igual.
 //   Sin --aplicar solo informa. Lo que se mueve:
 //   data/circuitos/ID.json     puntos, ancho (256 muestras), relieve y boxes
 //   data/tramos/ID-*.json      costuras y bordes; las superficies y defensas están en píxeles y no se tocan
@@ -16,7 +19,7 @@ import {crearTramo,type Perfil} from "../../src/ui/map3d/tramoLocal";
 import {intervalos,medirCalzada} from "../../src/ui/map3d/conjunto";
 import {leer,registro} from "./registro";
 
-const [id,...op]=process.argv.slice(2),aplicar=op.includes("--aplicar");
+const [id,...op]=process.argv.slice(2),aplicar=op.includes("--aplicar"),otra=op.includes("--variante")?leer(op[op.indexOf("--variante")+1]) as {tramo:string;izq:Punto[];der:Punto[];eje:Punto[]}:null;
 if(!id||!/^[a-z0-9-]+$/.test(id)||id==="monza")throw Error("Uso: recentrar.ts ID [--aplicar] (Monza guarda las uniones en el código)");
 const PASO=5,mod=(a:number,n:number)=>((a%n)+n)%n,r2=(x:number)=>+x.toFixed(2);
 const guarda=(ruta:string,texto:string)=>{if(aplicar)writeFileSync(ruta,texto+"\n")};
@@ -29,7 +32,7 @@ type P2=[number,number]; // este, norte, en metros del trazado (sin centrar)
 const def=leer(`data/circuitos/${id}.json`),{pista:p0,t:t0}=datos(structuredClone(def)),perfiles=registro(id);
 const medir=(ps:Record<string,Perfil>,t:any,curv:ArrayLike<number>)=>
   medirCalzada(intervalos(Object.values(ps).map(crearTramo),id,t.n,t.ds).lista,t,curv) as any;
-const m0=medir(perfiles,t0,p0.curv),[izq0,der0]=m0.bordes as Float32Array[];
+const m0=medir(perfiles,t0,p0.curv),[izq0,der0]=otra?[new Float32Array(t0.n),new Float32Array(t0.n)]:m0.bordes as Float32Array[];
 const enT0=(s:number,l:number):P2=>{const q:any=sampleTrack(t0,s,{});return [q.x+q.rx*l+t0.cx,-(q.z+q.rz*l)+t0.cy]};
 
 // 1. Eje nuevo: centro de la calzada, sin los temblores de la medida, con un punto cada 5 m desde la misma meta.
@@ -40,6 +43,21 @@ const cum=[0];for(let i=1;i<=c.length;i++){const a=c[i-1],b=c[i%c.length];cum.pu
 const M=Math.round(cum[c.length]/PASO),esc=def.escala??1,puntos:P2[]=[];
 for(let k=0,i=0;k<M;k++){const s=cum[c.length]*k/M;while(cum[i+1]<s)i++;const f=(s-cum[i])/(cum[i+1]-cum[i]),a=c[i],b=c[(i+1)%c.length];puntos.push([0,1].map(j=>r2((a[j]+(b[j]-a[j])*f)/esc)) as P2)}
 
+// Con otra variante se conservan los puntos del trazado y solo se cambian los que caen entre los extremos de la nueva.
+let zona:[number,number]|null=null;
+if(otra){
+  const g=proyeccion(perfiles[otra.tramo]),e=otra.eje.map(p=>{const [x,y]=g.metros(p);return [(x+t0.cx)/esc,(y+t0.cy)/esc] as P2}),v=def.puntos as P2[];
+  const d=e.map(q=>{let m=Infinity;for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length],ux=b[0]-a[0],uy=b[1]-a[1],f=Math.max(0,Math.min(1,((q[0]-a[0])*ux+(q[1]-a[1])*uy)/(ux*ux+uy*uy)));m=Math.min(m,Math.hypot(q[0]-a[0]-ux*f,q[1]-a[1]-uy*f))}return m});
+  // El centro medido se aparta un poco del eje también fuera de la variante: se entra y se sale de ella en 30 m.
+  let a=d.findIndex(x=>x>2.5),b=d.length-1;while(d[b]<=2.5)b--;
+  const largo=(i:number,j:number)=>{let s=0;for(let k=i;k<j;k++)s+=Math.hypot(e[k+1][0]-e[k][0],e[k+1][1]-e[k][1]);return s};
+  const a0=a,b0=b;while(a>0&&largo(a,a0)<12)a--;while(b<e.length-1&&largo(b0,b)<12)b++;
+  const cerca=(q:P2)=>v.reduce((m,p,i)=>Math.hypot(p[0]-q[0],p[1]-q[1])<Math.hypot(v[m][0]-q[0],v[m][1]-q[1])?i:m,0),i0=cerca(e[a])-3,i1=cerca(e[b])+3;
+  const trozo:P2[]=[];for(let s=0,k=a;s<=largo(a,b);s+=PASO){while(k<b&&largo(a,k+1)<s)k++;const l=largo(a,k),h=Math.hypot(e[k+1][0]-e[k][0],e[k+1][1]-e[k][1])||1,f=(s-l)/h;trozo.push([e[k][0]+(e[k+1][0]-e[k][0])*f,e[k][1]+(e[k+1][1]-e[k][1])*f])}
+  puntos.length=0;puntos.push(...[...v.slice(0,i0+1),...trozo.slice(1,-1),...v.slice(i1)].map(p=>p.map(r2) as P2));
+  zona=[i0,i0+trozo.length];
+  console.log(`  variante: ${i1-i0} puntos del trazado por ${trozo.length}, separación máxima ${Math.max(...d).toFixed(1)} m`);
+}
 // 2. Metro viejo -> metro nuevo. Los dos ejes van casi paralelos: basta con proyectar cada punto en su entorno.
 const nuevo=structuredClone(def);nuevo.puntos=puntos;delete nuevo.ancho;
 let {pista:p1,t:t1}=datos(structuredClone(nuevo));
@@ -64,6 +82,7 @@ const vuelta=(s:number)=>Math.round(mod(metro(s),L1));
 
 // 3. Bordes de toda la vuelta en metros y costuras en el eje nuevo, siempre en múltiplos de 3.
 const nombres=Object.keys(perfiles),plan=leer(`data/tramos/vueltas/${id}.json`);
+if(otra)Object.assign(perfiles[otra.tramo],{izq:otra.izq,der:otra.der});
 const linea=(k:"izq"|"der")=>nombres.flatMap(n=>{const g=proyeccion(perfiles[n]);return perfiles[n][k].map(p=>{const [x,y]=g.metros(p as Punto);return [x+t0.cx,y+t0.cy] as P2})});
 const bordes={izq:linea("izq"),der:linea("der")};
 const colocados=(t:any)=>(["izq","der"] as const).map(k=>{let s=0;const a=bordes[k],T=t===t1?L1:L0;
@@ -80,10 +99,12 @@ nuevo.ancho=Array.from({length:256},(_,i)=>{const m=i*L1/256,w=[-9,-6,-3,0,3,6,9
 // medias anchuras: ahí no se pasa del ancho de la recta.
 {const recta=nuevo.ancho.filter((_:number,i:number)=>{const m=i*L1/256;return m>L1-150||m<60}).sort((a:number,b:number)=>a-b),tope=+(1.05*recta[recta.length>>1]).toFixed(1);
   const a=metro(L0-def.boxes.entrada),b=metro(def.boxes.salida)+120;nuevo.ancho=nuevo.ancho.map((w:number,i:number)=>{const m=i*L1/256;return m>a||m<b?Math.min(w,tope):w})}
+// Con otra variante, el ancho del juego se conserva fuera de ella y se mide solo dentro.
+if(otra&&Array.isArray(def.ancho)){const [za,zb]=zona!.map(i=>i*L1/puntos.length),N=def.ancho.length;nuevo.ancho=nuevo.ancho.map((w:number,i:number)=>{const m=i*L1/256;return m>za&&m<zb?w:def.ancho[Math.round(mod(anterior(m)/L0,1)*N)%N]})}
 if(Array.isArray(def.relieve?.m)){const h=def.relieve.m,N=h.length;nuevo.relieve={...def.relieve,m:h.map((_:number,i:number)=>{const x=mod(anterior(i*L1/N)/L0,1)*N,k=Math.floor(x);return +(h[k%N]+(h[(k+1)%N]-h[k%N])*(x-k)).toFixed(1)})}}
-nuevo.anchoFuente="distancia entre las líneas blancas, medida sobre la foto (scripts/reconstruccion/recentrar.ts)";
+if(!otra)nuevo.anchoFuente="distancia entre las líneas blancas, medida sobre la foto (scripts/reconstruccion/recentrar.ts)";
 nuevo.boxes={...def.boxes,entrada:Math.round(L1-metro(L0-def.boxes.entrada)),salida:Math.round(metro(def.boxes.salida))};
-nuevo.fuenteTrazado=`${def.fuenteTrazado}; eje llevado al centro de la calzada medida sobre la foto (${id}, docs/RECONSTRUCCION-${id.toUpperCase()}.md)`;
+nuevo.fuenteTrazado=`${def.fuenteTrazado}; ${otra?"con la chicane de Fórmula 1, medida":"eje llevado al centro de la calzada medida"} sobre la foto (${id}, docs/RECONSTRUCCION-${id.toUpperCase()}.md)`;
 ({pista:p1,t:t1}=datos(structuredClone(nuevo)));
 
 // 5. Georreferencia: la escena se centra en la caja del trazado, y el píxel de cada tramo tiene que caer donde antes.
@@ -139,7 +160,11 @@ for(const n of nombres){
 const rutaG=`scripts/reconstruccion/guias-bordes-${id}.json`;
 if(existsSync(rutaG))guarda(rutaG,`[${Array.from({length:t1.n},(_,i)=>[3*i,r2(lateral(0,i*t1.ds)),r2(lateral(1,i*t1.ds))]).map(enLinea).join(", ")}]`);
 const rutaC=`scripts/reconstruccion/colores-${id}.json`;
-if(existsSync(rutaC)){const d=leer(rutaC);for(const q of d.sinDefensas??[]){q[0]=m3(q[0]);q[1]=m3(q[1])}for(const k in d.soloEn??{})for(const q of d.soloEn[k]){q[0]=m3(q[0]);q[1]=m3(q[1])}escribe(rutaC,d,1)}
+if(existsSync(rutaC)){const d=leer(rutaC);for(const q of d.sinDefensas??[]){q[0]=m3(q[0]);q[1]=m3(q[1])}for(const k in d.soloEn??{})for(const q of d.soloEn[k]){q[0]=m3(q[0]);q[1]=m3(q[1])}
+  // Los pianos van como «lado metro metro ancho», y los alcances como [metro, metro, alcance].
+  for(const p of d.piezas??[])if(p.pianos)p.pianos=p.pianos.map((x:string)=>{const [l,a,b,...r]=x.split(" ");return [l,m3(+a),m3(+b),...r].join(" ")});
+  for(const q of d.alcances??[]){q[0]=m3(q[0]);q[1]=m3(q[1])}
+  escribe(rutaC,d,1)}
 
 // Informe.
 const dist=(a:Float32Array,b:Float32Array)=>{const v=Array.from(a,(x,i)=>Math.abs(x+b[i])/2).sort((x,y)=>x-y);return `mediana ${v[v.length>>1].toFixed(2)} m, p95 ${v[Math.floor(.95*v.length)].toFixed(2)} m, máximo ${v.at(-1)!.toFixed(2)} m`};
