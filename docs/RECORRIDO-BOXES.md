@@ -61,7 +61,7 @@ En la capa Boxes, el editor dibuja en rosa el recorrido que genera el motor 3D y
 
 ## Referencias por circuito
 
-El plano de la FIA de cada gran premio muestra la posición relativa de las señales y los garajes. Las distancias son estimaciones ajustadas al trazado del juego y al tiempo disponible hasta cada cajón (respetando la `FILA_GARAJES` determinista de `src/sim/cajones.ts`). En Imola se ha limitado la prolongación tras los garajes para respetar ese tiempo. En Fuji y Sepang se ha usado la geometría del juego y el tiempo de paso, sin plano de boxes contrastado; Madrid se ha contrastado con el plano FIA 2026 y Spielberg con el recorte de la zona limitada de FIA 2026.
+El plano de la FIA de cada gran premio muestra la posición relativa de las señales y los garajes. Las distancias son estimaciones ajustadas al trazado del juego y al tiempo disponible hasta cada cajón (respetando la `FILA_GARAJES` determinista de `src/sim/cajones.ts`). En Imola se ha limitado la prolongación tras los garajes para respetar ese tiempo. En Sepang se ha usado la geometría del juego y el tiempo de paso, sin plano de boxes contrastado; en Fuji, la foto del GSI y el tiempo de paso; Madrid se ha contrastado con el plano FIA 2026 y Spielberg con el recorte de la zona limitada de FIA 2026.
 
 Los valores de las dos primeras columnas se miden desde los garajes. Las dos siguientes señalan el inicio y final del carril dibujado en metros respecto a meta, redondeados. Las cifras de polilínea real son aproximadas por el remuestreo.
 
@@ -72,7 +72,7 @@ Los valores de las dos primeras columnas se miden desde los garajes. Las dos sig
 | Bakú | 35 | 15 | -410 | 249 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_azerbaijan_grand_prix_-_event_notes_-_circuit_map_pit_lane_quarantine_zone_and_red_zone.pdf#page=2) (`env.pit` real, `useOsmPit`) |
 | Barcelona-Catalunya | 18 | 14 | -445 | 430 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_spanish_grand_prix_-_race_director_event_notes_-_circuit_map_pit_lane_quarantine_zone_and_red_zones.pdf#page=2) |
 | Istanbul Park | 45 | 25 | -425 | 371 | [FIA 2021, pág. 11](https://www.fia.com/sites/default/files/decision-document/2021%20Turkish%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%202.pdf#page=11) (`env.pit` real) |
-| Fuji Speedway | 32 | 9 | -489 | 802 | Estimación local |
+| Fuji Speedway | 91 | 40 | -213 | 783 | Entrada, garajes y salida, medidos en la foto del GSI |
 | Hungaroring | 76 | 40 | -513 | 558 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_hungarian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_quarantine_zone_and_red_zones.pdf#page=3) |
 | Imola | 58 | 40 | -470 | 405 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_emilia_romagna_grand_prix_-_race_director_event_notes_-_circuit_map_pit_lane_emergency_exits_quarantine_zone_and_red_zones.pdf#page=3) |
 | Interlagos | 68 | 14 | -403 | 1023 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_sao_paulo_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf#page=3) |
