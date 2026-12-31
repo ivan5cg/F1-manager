@@ -1876,6 +1876,67 @@ function creaHueco(R) {
     cerca: (x, z, r) => N.some((p) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (0.95 + r) ** 2),
   };
 }
+/**
+ * ¿Un cartel puesto ahí, de través (rx, rz), atraviesa una barrera o un muro de boxes ya dibujados, o una defensa de
+ * un tramo reconstruido? Se cortan los triángulos cercanos con el plano del cartel y se mira si tocan el tablero o
+ * los postes: un muro bajo que pasa entre los dos postes no cuenta. y es la altura del suelo.
+ */
+function creaCorteDefensas(escena, W) {
+  // tablero y postes en el plano del cartel: [de lado, a lado, de alto, a alto] (m). El pie no cuenta: es el suelo.
+  const PIEZAS = [[-0.74, 0.74, 1.08, 2.04], [-0.58, -0.46, 0.15, 2.1], [0.46, 0.58, 0.15, 2.1]];
+  let cerca = [], cx = Infinity, cz = Infinity;
+  const sacar = () => {
+    const r = [];
+    escena.traverse((o) => {
+      const capa = o.userData?.editorLayer, a = o.geometry?.attributes, ix = o.geometry?.index;
+      if (!o.isMesh || o.userData.suelo || (capa !== "boxes" && capa !== "barreras") || !a) return;
+      const local = o.userData.tramoLocal;
+      if (!local && !(a.aGeo && a.aSide && a.aWr && ix)) return;
+      o.updateWorldMatrix(true, false);
+      const m = o.matrixWorld.elements, P = a.position;
+      const punto = (v) => {
+        let x = P.getX(v), y = P.getY(v), z = P.getZ(v);
+        if (!local) { // como el sombreador (shaders.ts): anchura y altura van en atributos
+          const l = W * a.aGeo.getX(v) * a.aWr.getX(v) + a.aGeo.getY(v);
+          x += a.aSide.getX(v) * l; y += a.aGeo.getZ(v); z += a.aSide.getZ(v) * l;
+        }
+        return [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]);
+      };
+      for (let i = 0, n = ix ? ix.count : P.count; i < n; i += 3) {
+        const u = ix ? ix.getX(i) : i;
+        // en las cintas la posición es el eje de la pista y el muro puede quedar lejos de él
+        if (Math.abs(P.getX(u) + m[12] - cx) > 90 || Math.abs(P.getZ(u) + m[14] - cz) > 90) continue;
+        const t = [punto(u), punto(ix ? ix.getX(i + 1) : i + 1), punto(ix ? ix.getX(i + 2) : i + 2)];
+        if (Math.abs(t[0][0] - cx) < 30 && Math.abs(t[0][2] - cz) < 30) r.push(t);
+      }
+    });
+    return r;
+  };
+  return (x, y, z, rx, rz) => {
+    if (Math.abs(x - cx) > 20 || Math.abs(z - cz) > 20) { cx = x; cz = z; cerca = sacar(); }
+    return cerca.some((t) => {
+      // cada vértice en el cartel: [de lado, de alto, a qué lado del plano]
+      const v = t.map(([px, py, pz]) => [(px - x) * rx + (pz - z) * rz, py - y, (pz - z) * rx - (px - x) * rz]);
+      const c = [];
+      for (let k = 0; k < 3; k++) {
+        const a = v[k], b = v[(k + 1) % 3];
+        if (a[2] > 0 !== b[2] > 0) { const f = a[2] / (a[2] - b[2]); c.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+      }
+      if (c.length < 2) return false;
+      const [[o0, h0], [o1, h1]] = c;
+      return PIEZAS.some(([oa, ob, ha, hb]) => {
+        // recorte del segmento contra el rectángulo
+        let t0 = 0, t1 = 1;
+        for (const [p, q] of [[o0 - o1, o0 - oa], [o1 - o0, ob - o0], [h0 - h1, h0 - ha], [h1 - h0, hb - h0]]) {
+          if (p === 0) { if (q < 0) return false; }
+          else if (p < 0) t0 = Math.max(t0, q / p);
+          else t1 = Math.min(t1, q / p);
+        }
+        return t0 <= t1;
+      });
+    });
+  };
+}
 const inspeccionar=import.meta.env?.DEV && new URLSearchParams(globalThis.location?.search).has("auditar");
 function propBuilder() {
   const P = [], AN = [], SD = [], LW = [], CO = [], PA = [], CH = [], LV = [], f = mkS();
@@ -6155,6 +6216,7 @@ function* buildWorld() {
     desvioBoxes: realPit?.sEntry ?? mod(track.pit.entry - (T.pitLead ?? 0), T.L),
     lineaSalida: puntoDe(calleKit, calleKit.lineaSalida, W_REAL, {}).s,
     estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
+    cortaDefensa: creaCorteDefensas(scene, W_REAL),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
     trasDefensa:tramos.length?trasDefensa:undefined,
