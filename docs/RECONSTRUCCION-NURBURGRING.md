@@ -48,7 +48,7 @@ No llega al 10 % que pediría `recentrar.ts`, así que no se ha usado y no cambi
 
 - **Gravas, asfaltos, pintura y pianos de los trazados antiguos**: calcados a mano sobre la ortofoto. La detección por color dejaba bordes dentados y manchas de asfalto entre la hierba, y no se usa: en `colores-nurburgring.json` los colores no casan con nada y todo sale de `forzadas` y `bloques`.
 - **Contornos**: las curvas llevan puntos cada 4 px de foto (0,8 m) y `"redondeo": 2` les quita las esquinas al dibujar (opción nueva de `colores.py`; sin ella, los demás circuitos salen igual). Lo calcado que desde la pista quedaba detrás de una defensa se recorta con polígonos `fondo`, para que ninguna superficie asome por detrás.
-- **Otras pistas**: el enlace corto, el paso viejo de la chicane, la unión con la Nordschleife en la Hyundai N y el acceso entre las dos rectas van como asfalto hasta donde los cierra una valla.
+- **Otras pistas**: el enlace corto, el paso viejo de la chicane, la unión con la Nordschleife en la Hyundai N y el acceso entre las dos rectas van como asfalto hasta donde los cierra una valla. En la Hyundai N, las puertas que cruzan el enlace con la Nordschleife y la otra boca no lo cortan: el enlace sigue hasta el borde de la foto del tramo (y su piano acaba con él) y la boca, hasta la unión.
 - **Peraltes**: doce, medidos con `peraltes.py --minimo 2` (hasta 5,7° en la Goodyear Kehre). Los ven todos los jugadores.
 - **Relieve del eje**: sale del DGM1 (56 m de desnivel). Antes difería 0,5 m de mediana y 7,5 m como máximo (1226 m, sobre la B258). Solo es dibujo.
 - **`relieveSuave`**: en los 14 perfiles. Sin él, el terreno hacía una escalera entre la AMG Arena y la recta que baja a su lado.
