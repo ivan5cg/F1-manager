@@ -34,6 +34,7 @@ function traslada(id: string, args: string[], cambia = (codigo: string) => codig
 
 const CASOS = [
   { id: "miami", nombre: "Miami", args: ["156", "--salida-fija"], pasos: 52, mu: 2.367, curvas: 13, r0: 22.8 },
+  { id: "monaco", nombre: "Mónaco", args: ["-24"], pasos: -8, mu: 2.349, curvas: 14, r0: 19.8 },
 ];
 
 for (const { id, nombre, args, pasos, mu, curvas, r0 } of CASOS) {
