@@ -281,6 +281,8 @@ export interface TrackVisualProfile {
   castleWall?: TrackCastleWall;
   /** Pórticos/pasarelas icónicas en puntos concretos del trazado (además de los automáticos en rectas). */
   bridges?: readonly TrackBridge[];
+  /** El suelo real sube por encima de las superficies de los tramos: el terreno se hunde bajo ellas (Nürburgring). */
+  terrenoBajoTramos?: boolean;
   /** Tramos [s0, s1] donde forzar barreras Tecpro bicolores en circuitos urbanos (p. ej. Piscina, Tabac y Rascasse en Mónaco). */
   tecproZones?: readonly (readonly [number, number])[];
   /** Tramos [s0, s1] con corredor denso de arbolado junto a la valla (p. ej. Kemmel, Les Combes y Blanchimont en Spa). */
@@ -360,7 +362,7 @@ const CLAVES_PERFIL = new Set<string>([
   "biome", "kerbs", "runoff", "asphaltColor", "adBrands", "barrier",
   "urban", "gradas", "boxes", "floodlights", "yachts", "tunnel",
   "pitTunnel", "overpass", "overArch", "castleWall", "bridges",
-  "tecproZones", "forestCorridors", "noTreeZones", "bankings", "gravelZones",
+  "terrenoBajoTramos", "tecproZones", "forestCorridors", "noTreeZones", "bankings", "gravelZones",
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",

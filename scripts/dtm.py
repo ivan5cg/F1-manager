@@ -12,6 +12,8 @@ relieve.py y entorno.py usan ese fichero si existe y vuelven a «terrarium» don
 Cualquier GeoTIFF que se deje en dtm-<id>.tif sirve igual (con su .json al lado para la fuente).
 
 Fuentes que se descargan solas:
+  - Alemania (Renania-Palatinado), DGM1 de 1 m del LVermGeoRP (LIDAR 2025, dl-de/by-2-0): nurburgring.
+    Se leen por HTTP las hojas que junta scripts/reconstruccion/dgm1-nurburgring.vrt.
   - Países Bajos, AHN (PDOK, WCS «dtm_05m», 0,5 m, CC0 1.0): zandvoort.
   - EE. UU., USGS 3DEP 1 m (API de The National Map y COG en prd-tnm, dominio público): austin, miami,
     lasvegas. Se leen solo las ventanas que hacen falta de cada GeoTIFF; si hay varios proyectos, manda el
@@ -25,6 +27,7 @@ Fuentes que se descargan solas:
   - Francia y Mónaco, RGE ALTI 1 m del IGN (WMS-R de la Géoplateforme, Licence Ouverte 2.0): monaco.
 """
 import json, math, os, sys, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
 import numpy as np
 
 lib_path = os.path.join(os.path.dirname(__file__), "relieve.py")
@@ -37,12 +40,18 @@ ROOT, CACHE, fetch, resample, fit, CIRCUITS = g["ROOT"], g["CACHE"], g["fetch"],
 RES_M = 2.0
 MARGEN = 300.0
 FUENTES = {
+    "nurburgring": "rlp",
     "zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep",
     "barcelona": "cnig", "madrid": "cnig", "silverstone": "defra", "suzuka": "gsi", "fuji": "gsi",
     "montreal": "nrcan", "spielberg": "bev", "monza": "tinitaly", "imola": "tinitaly", "mugello": "tinitaly",
     "monaco": "ign",
 }
 INFO = {
+    "rlp": {
+        "fuente": "DGM1 (LIDAR, 1 m) de Renania-Palatinado, vuelo del 22-03-2025",
+        "licencia": "dl-de/by-2-0, ©GeoBasis-DE / LVermGeoRP (2026), www.lvermgeo.rlp.de, datos modificados",
+        "datum": "DHHN2016",
+    },
     "ahn": {
         "fuente": "AHN (Actueel Hoogtebestand Nederland), DTM 0,5 m, vía PDOK",
         "licencia": "CC0 1.0",
@@ -150,6 +159,13 @@ def a_rejilla(path_o_url, tr, W, H):
             a = vrt.read(1).astype("float32")
     a[(a < -1000) | (a > 9000)] = np.nan
     return a
+
+
+def rlp(cid, bbox, tr, W, H):
+    """DGM1 de Renania-Palatinado: el VRT junta las hojas de 1 km (EPSG:25832) y GDAL lee solo lo que hace falta."""
+    vrt = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reconstruccion", f"dgm1-{cid}.vrt")
+    hojas = [el.text.removeprefix("/vsicurl/") for el in ET.parse(vrt).getroot().iter("SourceFilename")]
+    return a_rejilla(vrt, tr, W, H), hojas
 
 
 def ahn(cid, bbox, tr, W, H):
@@ -432,7 +448,7 @@ def main():
             continue
         bbox = caja(cid)
         tr, W, H = rejilla(bbox)
-        fn = {"ahn": ahn, "3dep": usgs_3dep, "cnig": cnig, "defra": defra, "gsi": gsi, "nrcan": nrcan,
+        fn = {"rlp": rlp, "ahn": ahn, "3dep": usgs_3dep, "cnig": cnig, "defra": defra, "gsi": gsi, "nrcan": nrcan,
               "bev": bev, "tinitaly": tinitaly, "ign": ign}[tipo]
         a, usados = fn(cid, bbox, tr, W, H)
         out = os.path.join(CACHE, f"dtm-{cid}.tif")

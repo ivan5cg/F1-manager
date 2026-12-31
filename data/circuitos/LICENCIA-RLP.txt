@@ -5,10 +5,11 @@ Licencia: Datenlizenz Deutschland – Namensnennung – Version 2.0
 https://www.govdata.de/dl-de/by-2-0
 
 Usados en el Nürburgring (data/circuitos/nurburgring.json, data/visuales/nurburgring.json,
-data/tramos/nurburgring-*.json, scripts/reconstruccion/colores-nurburgring.json,
+data/tramos/nurburgring-*.json, public/assets/env-tracks/nurburgring.json (campo "h"),
+scripts/reconstruccion/colores-nurburgring.json,
 guias-bordes-nurburgring.json y capas/nurburgring-*.json), con cambios: se han leído los
 bordes de la pista, dibujado las superficies, los pianos y las defensas sobre la foto, y
-medido el relieve del eje y los peraltes en el modelo de alturas.
+medido el relieve del eje y los peraltes en el modelo de alturas, y remuestreado el terreno de alrededor.
 
 - Ortofoto digital DOP20 (0,2 m), vuelo del 07-09-2023
   https://geo4.service24.rlp.de/wms/rp_dop20.fcgi
