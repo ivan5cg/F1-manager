@@ -100,7 +100,9 @@ export function analizarAvisos(perfil: TrackVisualProfile, track: Track): AvisoE
     }
   }
 
-  // 3. Barrera que cruza o invade la pista (margen negativo excesivo en wallMargins)
+  // 3. Barrera que cruza o invade la pista (margen negativo excesivo en wallMargins).
+  // Es una estimación: usa el ancho medio de la pista y escapatorias distintas a las de la simulación;
+  // no garantiza avisar de toda invasión del asfalto.
   const shoulderBase = perfil.shoulderBase ?? (track.street ? 1.32 : 1.55);
   const baseGap = (shoulderBase - 1.0) * track.wReal;
   const kerbW = perfil.kerbWidth ?? (track.street ? 0.9 : 1.35);
@@ -123,7 +125,9 @@ export function analizarAvisos(perfil: TrackVisualProfile, track: Track): AvisoE
       avisos.push({
         severidad: error ? "error" : "aviso",
         tipo: "barrera_pista",
-        mensaje: `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) acerca la barrera ${error ? "sobre la pista" : "al piano; el 3D la detiene antes"}.`,
+        mensaje: error
+          ? `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) pone la barrera sobre la pista (estimado).`
+          : `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) acerca la barrera al piano (estimado). En modo normal el 3D la frena en el piano.`,
         ref: { capa: "margenMuro", indice: idx },
         s: (wm.s0 + wm.s1) * 0.5,
         side: wm.side,
