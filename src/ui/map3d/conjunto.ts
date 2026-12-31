@@ -138,7 +138,8 @@ const claveNodo=(i:number,j:number)=>(i+32768)*65536+j+32768;
 const suavizar=(a:number,b:number,x:number)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)};
 // corrige suma metros a la cota de un nodo: el perfil propio de la calle de boxes.
 // escalones afina la malla donde dos tramos próximos van a distinta altura (la horquilla de Mónaco). No admite peraltes.
-export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number,escalones=false){
+// llano da hasta cuántos metros del eje k sigue el suelo a la altura de la calle, sin mezclarse con otras (12 si no se dice).
+export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number,escalones=false,llano?:(k:number)=>number){
   const alturas=new Map<number,number>();
   const paso=12,{sobrecota,peraltada}=escalones?desniveles(t,paso,(x,y)=>base(x,y,cota)):peraltes(t,paso,boxes);
   const FINO=escalones?FINO_ESCALON:FINO_PERALTE;
@@ -160,7 +161,7 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
   function cota(i:number,j:number){
     const clave=claveNodo(i,j),guardada=alturas.get(clave);
     if(guardada!==undefined)return guardada;
-    let mejor=Infinity,h=0,suma=0,pesos=0;
+    let mejor=Infinity,h=0,suma=0,pesos=0,cerca=0;
     for(let k=0;k<t.n;k++){
       if(cruce&&alCruce(k)<VUELO)continue;
       const l=(k+1)%t.n, x=i*paso-t.X[k], y=j*paso+t.Z[k];
@@ -168,13 +169,13 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
       const f=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy || 1)));
       const d=(x-dx*f)**2+(y-dy*f)**2;
       const cotaEje=t.H[k]+f*(t.H[l]-t.H[k]);
-      if(d<mejor){mejor=d;h=cotaEje}
+      if(d<mejor){mejor=d;h=cotaEje;cerca=k}
       if(suave){const w=1/(d*d+1);suma+=w*cotaEje;pesos+=w}
     }
     // Entre tramos próximos con cotas distintas la más cercana salta a mitad
     // de camino. Junto a la calzada se conserva y después se reparte.
     if(suave){
-      let u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-12)/12));
+      let u=Math.max(0,Math.min(1,(Math.sqrt(mejor)-(llano?.(cerca)??12))/12));
       h+=(suma/pesos-h)*u*u*(3-2*u);
     }
     // Talud: el terreno sube del paso inferior al nivel del tablero.

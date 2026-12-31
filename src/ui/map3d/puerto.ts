@@ -48,7 +48,7 @@ export function cruzaPista(T: { X: ArrayLike<number>; Z: ArrayLike<number>; n: n
   const ux = b[0] - a[0], uz = b[1] - a[1], l2 = ux * ux + uz * uz || 1;
   for (let i = 0; i < T.n; i++) {
     const d = Math.abs(i * T.ds - s) % T.L;
-    if (Math.min(d, T.L - d) < 60) continue;
+    if (Math.min(d, T.L - d) < 25) continue; // la propia calle
     const x = T.X[i] - a[0], z = T.Z[i] - a[1], t = Math.max(0, Math.min(1, (x * ux + z * uz) / l2));
     if (Math.hypot(x - ux * t, z - uz * t) < r) return true;
   }

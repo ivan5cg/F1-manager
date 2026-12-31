@@ -64,6 +64,7 @@ import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from 
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
+import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
 import { pideTramos } from "./map3d/reconstruidos";
@@ -2660,7 +2661,9 @@ function* buildWorld() {
   };
   // Cota común de los tramos reconstruidos. Se crea en cuanto se conoce el carril, que se apoya en ella.
   let relieve = null;
-  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige, tramos.some(({ tramo }) => tramo.escalones));
+  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige, tramos.some(({ tramo }) => tramo.escalones),
+    // delante de los edificios de vis.frentes el suelo sigue a la altura de la calle hasta la fachada
+    vis.frentes ? (k) => (vis.frentes.some((f) => f.edificio && k * T.ds >= f.s0 && k * T.ds <= f.s1) ? 22 : 12) : undefined);
   // Con tramos reconstruidos la cinta del carril empieza donde acaba la calzada, para no asomar sobre ella. Recorta el
   // borde del lado de la pista; `sitio(l, m)` da el punto a l medias anchuras y m metros.
   const recortaCarril = (cols, lado, sitio) => {
@@ -3549,6 +3552,79 @@ function* buildWorld() {
     if (cambia) { p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.boundingBox = null; }
   }
   yield;
+  // ---- edificios y muros pegados a la calle donde la ladera sube de golpe (vis.frentes)
+  const enFrente = new Set(), celdaFrente = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2);
+  if (vis.frentes?.length) {
+    const o = new Obra();
+    for (const f of vis.frentes) {
+      const cortes = [], lado = f.side, tramosF = Math.max(2, Math.round((f.s1 - f.s0) / 4));
+      for (let k = 0; k <= tramosF; k++) {
+        const s = f.s0 + (f.s1 - f.s0) * k / tramosF;
+        const q = sample(s, mkS()), i = Math.floor(mod(s, T.L) / T.ds) % n, wp = wallPos(i, lado === T.PS ? "P" : "O"), m = muroEn(i, lado);
+        const desde = (Number.isFinite(m) ? m : wp.lw * W_REAL * T.wr[i] + wp.lm + wp.thick) + (f.edificio ? 3 : 0.9), alturas = [];
+        let otraCalle;
+        for (let l = desde; l < desde + 60; l += PASO) {
+          const x = q.x + q.rx * lado * l, z = q.z + q.rz * lado * l, d = trackDist(x, z), c = tdNear, otra = dCirc(c * T.ds, s) > 60;
+          const borde = d - W_REAL * T.wr[c];
+          if (otra && borde < 2.2) { otraCalle = T.H[c] - q.y; break; } // hasta la calle de arriba
+          // el arcén de la calle de arriba también cuenta: baja casi a plomo
+          alturas.push(Math.max(terrH(x, z) + 0.85, otra ? T.H[c] - 2.6 * Math.max(0, borde - 2.2) : -99) - q.y);
+        }
+        cortes.push({ x: q.x, y: q.y, z: q.z, rx: q.rx * lado, rz: q.rz * lado, desde, otraCalle, alturas: alturas.length ? alturas : [0] });
+      }
+      if (f.recto) { // la misma línea recta para toda la fachada, con el terreno medido a partir de ella
+        const punta = (c) => { const d = lineas([c]).linea[0]; return [c.x + c.rx * d, c.z + c.rz * d]; };
+        let [ax, az] = punta(cortes[0]), [bx, bz] = punta(cortes.at(-1));
+        const L = Math.hypot(bx - ax, bz - az), [e0, e1] = f.recto, y0 = cortes[0].y, y1 = cortes.at(-1).y;
+        let rx = (bz - az) / L, rz = -(bx - ax) / L;
+        if (rx * cortes[0].rx + rz * cortes[0].rz < 0) { rx = -rx; rz = -rz; }
+        // Las defensas procedurales siguen la chicane: la fachada va por detrás de todas. Las medidas ya van rectas, y ahí
+        // un corte girado daría con una defensa lejana.
+        const fuera = tramos.length ? 0 : Math.max(0, ...cortes.map((c) => (c.x + c.rx * c.desde - ax) * rx + (c.z + c.rz * c.desde - az) * rz));
+        ax += rx * fuera; az += rz * fuera; bx += rx * fuera; bz += rz * fuera;
+        const N = Math.max(2, Math.round(L * (e1 - e0) / 4)); cortes.length = 0;
+        for (let k = 0; k <= N; k++) {
+          const t = e0 + (e1 - e0) * k / N, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = y0 + (y1 - y0) * t, alturas = [1]; // la fachada, justo en la línea
+          let otraCalle;
+          for (let l = PASO; l < 60; l += PASO) {
+            const d = trackDist(x + rx * l, z + rz * l), c = tdNear, borde = d - W_REAL * T.wr[c], otra = dCirc(c * T.ds, (f.s0 + f.s1) / 2) > (f.s1 - f.s0) / 2 + 60;
+            if (otra && borde < 2.2) { otraCalle = T.H[c] - y; break; }
+            alturas.push(Math.max(terrH(x + rx * l, z + rz * l) + 0.85, otra ? T.H[c] - 2.6 * Math.max(0, borde - 2.2) : -99) - y);
+          }
+          cortes.push({ x, y, z, rx, rz, desde: 0, otraCalle, alturas });
+        }
+      }
+      o.frente(f, cortes);
+      const { linea, fin } = lineas(cortes);
+      cortes.forEach((c, i) => { for (let d = linea[i] - 2; d < fin[i] + 1; d++) for (const t of [-2, 0, 2]) enFrente.add(celdaFrente(c.x + c.rx * d - c.rz * t, c.z + c.rz * d + c.rx * t)); });
+      yield;
+    }
+    const malla = (pos, mat, uv, color) => {
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      if (color) g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+      g.computeVertexNormals();
+      const m = add(new THREE.Mesh(g, mat)); m.castShadow = true; m.receiveShadow = true; m.name = "frentes";
+    };
+    const textura = (c) => { const t = srgb(new THREE.CanvasTexture(c)); t.anisotropy = 4; return t; };
+    const piedra = textura(lienzoMuro()); piedra.wrapS = piedra.wrapT = THREE.RepeatWrapping;
+    malla(o.muro, new THREE.MeshStandardMaterial({ map: piedra, roughness: 0.95, side: THREE.DoubleSide }), o.muroUv);
+    if (o.pared.length) malla(o.pared, new THREE.MeshStandardMaterial({ map: textura(lienzoFachadas()), roughness: 0.7, side: THREE.DoubleSide }), o.paredUv);
+    malla(o.liso, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), null, o.lisoColor);
+    malla(o.jardin, new THREE.MeshStandardMaterial({ color: 0x4a5c36, roughness: 1, side: THREE.DoubleSide }));
+    yield;
+    const VERDES = [0x3f5a2c, 0x4d6a35, 0x35502a, 0x5b7540], mata = new THREE.IcosahedronGeometry(1, 1), v = mata.attributes.position;
+    for (let k = 0; k < v.count; k++) { const r = 0.82 + 0.3 * Math.abs(Math.sin(v.getX(k) * 7 + v.getY(k) * 11 + v.getZ(k) * 5)); v.setXYZ(k, v.getX(k) * r, v.getY(k) * r * 0.85 + 0.45, v.getZ(k) * r); }
+    mata.computeVertexNormals();
+    const matas = add(new THREE.InstancedMesh(mata, new THREE.MeshStandardMaterial({ roughness: 1 }), o.plantas.length)), u = new THREE.Object3D(), cv = new THREE.Color();
+    o.plantas.forEach(([x, y, z, a], k) => {
+      const t = 1.1 + 1.3 * ((a * 17) % 1); u.position.set(x, y - 0.2, z); u.rotation.y = a * 40; u.scale.set(t * 1.2, t * (0.9 + 0.7 * ((a * 29) % 1)), t); u.updateMatrix();
+      matas.setMatrixAt(k, u.matrix); matas.setColorAt(k, cv.set(VERDES[Math.floor((a * 53) % 1 * 4)]));
+    });
+    matas.computeBoundingSphere(); matas.castShadow = true; matas.receiveShadow = true; matas.name = "jardines";
+    yield;
+  }
   // ---- mar, puertos, lagos y ríos: lámina de agua a su cota real (solo en circuitos que tienen agua en el entorno)
   if (T.env && T.env.hasWater) {
     const en = T.env.en, NE = en.n, md = new Uint8Array(NE * NE * 4), wm0 = T.env.wMask;
@@ -3613,7 +3689,7 @@ function* buildWorld() {
       const forma = new THREE.Shape(pto.agua.map(([x, z]) => new THREE.Vector2(x, -z)));
       const lamina = add(new THREE.Mesh(new THREE.ShapeGeometry(forma).rotateX(-Math.PI / 2).translate(0, T.env.sea + 0.24, 0), matAgua(lleno)));
       lamina.receiveShadow = true; lamina.name = "darsena";
-      const g = muelles(pto, T.env.sea + 1.5, T.env.sea, (x, z) => T.env.abs(x, z) <= 0.6);
+      const g = muelles(pto, T.env.sea + 1.2, T.env.sea, (x, z) => T.env.abs(x, z) <= 0.6);
       for (const p of pto.pantalanes) for (let i = 0; i < p.length; i++) {
         const [x0, z0] = p[i], [x1, z1] = p[(i + 1) % p.length], y = T.env.sea + 0.9;
         g.cuadro([x0, y, z0], [x1, y, z1], [x1, T.env.sea - 1, z1], [x0, T.env.sea - 1, z0]);
@@ -5048,7 +5124,7 @@ function* buildWorld() {
       return wp.lw * W_REAL * T.wr[i] + wp.lm + wp.thick + 0.55;
     };
     const sitio = (x, z) => {
-      if (troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
+      if (enFrente.has(celdaFrente(x, z)) || troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
       const i = tdNear, p = sample(i * T.ds, mkS()), lat = (x - p.x) * p.rx + (z - p.z) * p.rz;
       return Math.abs(lat) > bordePublico(i, Math.sign(lat)) + 1.8 &&
         !tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1)) &&
