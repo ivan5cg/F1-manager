@@ -71,7 +71,7 @@ Vuelta a bordo de Verstappen, clasificación de **2025** (https://www.youtube.co
 
 ## Superficies y defensas
 
-- **Pintura**: nueve colores planos, sin los dibujos. En la foto hay palmeras, camellos, coches y olas.
+- **Pintura**: nueve colores planos, sin los dibujos. Iván los dio por buenos el 31-12-2026. En la foto hay palmeras, camellos, coches y olas.
 - **Defensas**: 12,3 km de línea, de los que 1,3 km son de bloques acolchados. Van de 0,9 a 1,6 m de la línea en casi toda la vuelta. El punto más próximo está a 0,73 m, en 2307 m.
 - **Viales de servicio**: quedan fuera, detrás del muro. Solo son escapatoria las cuñas de asfalto que en la foto están por dentro del muro, como las de 2002, 2249, 3431 o 5338 m.
 - **Ida y vuelta**: ningún muro ni escapatoria de una pisa la otra.

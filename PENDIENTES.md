@@ -38,7 +38,7 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid, Singapur, Las Vegas, Sepang, Imola, Mugello, Fuji y Nürburgring. Con estos están los 31. Se ven con `?tramos=ID`.
 - [ ] **Repasar Madrid con la ortofoto de 2026** cuando el IGN la publique, durante 2027: se ha hecho sobre una foto de las obras (`docs/RECONSTRUCCION-MADRID.md`).
-- [ ] **Medir en un móvil los siete activados el 31-12-2026**: Barcelona, Zandvoort, Sepang, Imola, Mugello, Fuji y Nürburgring. Los 31 están activados (`ACTIVADOS`, en `src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Si alguno va a tirones, se quita de la lista.
+- Los 31 están activados para todos (`ACTIVADOS`, en `src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Iván dio por buena la fluidez en su móvil el 31-12-2026: los siete últimos (Barcelona, Zandvoort, Sepang, Imola, Mugello, Fuji y Nürburgring), Yeda, Lusail, México, Melbourne y Spa con lluvia.
 ### Qué hace falta de Iván
 
 Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, grabada a pantalla completa (1080p, horizontal, sin controles ni subtítulos) y adjuntada a la conversación. Si no cabe, en trozos. Se usan para medir y no se suben al repositorio.
@@ -53,10 +53,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 | Circuito | Qué se necesita de Iván | Para qué |
 |---|---|---|
-| Yeda | Decir si convencen los colores planos de las escapatorias | En la realidad llevan dibujos encima |
 | Portimão | Crear una cuenta en `cdd.dgterritorio.gov.pt`, bajar el modelo de alturas de 0,5 m de la zona del autódromo y adjuntarlo | Relieve y peraltes |
-
-**En el móvil**, que no se puede probar desde la nube: fluidez de una carrera con lluvia en Spa, y de Yeda, Lusail, México y Melbourne, que son los que más cargan. Si alguno va a tirones, decir el modelo de teléfono.
 
 **De los demás no hace falta nada**: Spa, Baréin, Interlagos, Suzuka, Red Bull Ring, Monza, Hungaroring, Austin, Lusail, Shanghái, Montreal y Yas Marina. Lo que les falta es trabajo nuestro o depende de datos que aún no se han publicado.
 
@@ -89,7 +86,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
       - Decorado: la grande de Tabac no cabe junto a boxes; y el agua empieza lejos de la pista, con casas en el muelle.
 - [ ] **Yeda**:
-      - Confirmar con Iván si los nueve colores planos de las escapatorias convencen.
       - Boxes: los garajes empiezan unos 200 m antes que los reales.
       - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
