@@ -18,14 +18,13 @@ import {GEOREF_BASE} from "../../src/ui/editor/datosCircuitosEditor";
 import {crearTramo,type Perfil} from "../../src/ui/map3d/tramoLocal";
 import {intervalos,medirCalzada} from "../../src/ui/map3d/conjunto";
 import {leer,registro} from "./registro";
+import {enLinea,mod,moverColores,moverCurvas,moverVisuales,textoCajones,textoCapas,textoCircuito} from "./referencias";
 
 const [id,...op]=process.argv.slice(2),aplicar=op.includes("--aplicar"),otra=op.includes("--variante")?leer(op[op.indexOf("--variante")+1]) as {tramo:string;izq:Punto[];der:Punto[];eje:Punto[]}:null;
 if(!id||!/^[a-z0-9-]+$/.test(id)||id==="monza")throw Error("Uso: recentrar.ts ID [--aplicar] (Monza guarda las uniones en el código)");
-const PASO=5,mod=(a:number,n:number)=>((a%n)+n)%n,r2=(x:number)=>+x.toFixed(2);
+const PASO=5,r2=(x:number)=>+x.toFixed(2);
 const guarda=(ruta:string,texto:string)=>{if(aplicar)writeFileSync(ruta,texto+"\n")};
 const escribe=(ruta:string,d:unknown,sangria=2)=>guarda(ruta,JSON.stringify(d,null,sangria));
-// En una línea, con espacios tras las comas, como los escriben capas.py y colores.py.
-const enLinea=(d:any):string=>Array.isArray(d)?`[${d.map(enLinea).join(", ")}]`:d&&typeof d==="object"?`{${Object.entries(d).filter(([,v])=>v!==undefined).map(([k,v])=>JSON.stringify(k)+": "+enLinea(v)).join(", ")}}`:JSON.stringify(d);
 const datos=(d:any)=>{const pista:any=buildTrack(d),t:any=buildTrackData(pista,id,null);return {pista,t}};
 type P2=[number,number]; // este, norte, en metros del trazado (sin centrar)
 
@@ -103,6 +102,7 @@ nuevo.ancho=Array.from({length:256},(_,i)=>{const m=i*L1/256,w=[-9,-6,-3,0,3,6,9
 if(otra&&Array.isArray(def.ancho)){const [za,zb]=zona!.map(i=>i*L1/puntos.length),N=def.ancho.length;nuevo.ancho=nuevo.ancho.map((w:number,i:number)=>{const m=i*L1/256;return m>za&&m<zb?w:def.ancho[Math.round(mod(anterior(m)/L0,1)*N)%N]})}
 if(Array.isArray(def.relieve?.m)){const h=def.relieve.m,N=h.length;nuevo.relieve={...def.relieve,m:h.map((_:number,i:number)=>{const x=mod(anterior(i*L1/N)/L0,1)*N,k=Math.floor(x);return +(h[k%N]+(h[(k+1)%N]-h[k%N])*(x-k)).toFixed(1)})}}
 if(!otra)nuevo.anchoFuente="distancia entre las líneas blancas, medida sobre la foto (scripts/reconstruccion/recentrar.ts)";
+if(def.salida)nuevo.salida=Math.round(metro(def.salida));
 nuevo.boxes={...def.boxes,entrada:Math.round(L1-metro(L0-def.boxes.entrada)),salida:Math.round(metro(def.boxes.salida))};
 nuevo.fuenteTrazado=`${def.fuenteTrazado}; ${otra?"con la chicane de Fórmula 1, medida":"eje llevado al centro de la calzada medida"} sobre la foto (${id}, docs/RECONSTRUCCION-${id.toUpperCase()}.md)`;
 ({pista:p1,t:t1}=datos(structuredClone(nuevo)));
@@ -112,9 +112,7 @@ const geo=GEOREF_BASE[id],D=[t1.cx-t0.cx,t1.cy-t0.cy] as Punto,z0=proyeccion({id
 const lon=gx/n19*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*gy/n19)))*180/Math.PI;
 const rutaGeo="src/ui/editor/datosCircuitosEditor.ts",codigo=readFileSync(rutaGeo,"utf8"),re=new RegExp(`(\\n  ${id}: \\{ lat: )[-\\d.]+(, lon: )[-\\d.]+`);
 if(!re.test(codigo))throw Error("No encuentro la georreferencia");
-if(aplicar)writeFileSync(rutaGeo,codigo.replace(re,`$1${lat.toFixed(7)}$2${lon.toFixed(7)}`)
-  // nombres de las curvas del editor
-  .replace(new RegExp(`\\n  ${id}: \\[[\\s\\S]*?\\n  \\]`),b=>b.replace(/\{ s: ([\d.]+)/g,(_,x)=>`{ s: ${vuelta(+x)}`)));
+if(aplicar)writeFileSync(rutaGeo,moverCurvas(codigo.replace(re,`$1${lat.toFixed(7)}$2${lon.toFixed(7)}`),id,{metro,L:L1}));
 
 // 6. Tramos.
 const salidas:Record<string,Perfil>={},corte=(s:number)=>3*Math.round(metro(s)/t1.ds);
@@ -128,20 +126,14 @@ for(const n of nombres){
   guarda(`data/tramos/${n}.json`,enLinea(d));ini=fin;
 }
 escribe(`data/tramos/vueltas/${id}.json`,plan);
-guarda(`data/circuitos/${id}.json`,`{${Object.entries(nuevo).map(([k,v])=>(["sentido","relieve","ancho"].includes(k)?"\n  ":"")+JSON.stringify(k)+":"+JSON.stringify(v)).join(",")}\n}`);
+guarda(`data/circuitos/${id}.json`,textoCircuito(nuevo));
 
 // 7. Decorado: todo lo que va en metros de vuelta. Los pilares, además, se miden desde el eje.
 const rutaV=`data/visuales/${id}.json`,vis=leer(rutaV);
 for(const b of vis.bridges??[])if(b.right!==undefined){const i=Math.floor(mod(b.s,L0)/t0.ds),o=(izq0[i]+der0[i])/2/Math.cos((b.angle??0)*Math.PI/180);b.right=+(b.right-o).toFixed(1);b.left=+(b.left+o).toFixed(1)}
-// Los tramos que cruzan la meta empiezan en un metro negativo: sin conservarlo, quedan del revés y no se dibujan (Bakú).
-const mover=(x:any)=>{if(Array.isArray(x))x.forEach(mover);else if(x&&typeof x==="object")for(const k in x){if(["s","s0","s1","sOver","sUnder","sMerge"].includes(k)&&typeof x[k]==="number")x[k]=x[k]<0?Math.round(metro(x[k])):vuelta(x[k]);else mover(x[k])}};
-mover(vis);
-for(const k of ["runoffZones","noTreeZones","forestCorridors","tecproZones"])if(vis[k])vis[k]=vis[k].map((z:number[])=>[vuelta(z[0]),vuelta(z[1]),...z.slice(2)]);
-if(vis.pitBoxRange)vis.pitBoxRange=vis.pitBoxRange.map(vuelta);
-if(vis.pitBoxVisual)vis.pitBoxVisual=vis.pitBoxVisual.map(vuelta);
+moverVisuales(vis,{metro,L:L1});
 escribe(rutaV,vis);
-// La simulación reparte los garajes con el mismo rango.
-if(vis.pitBoxRange&&aplicar){const f="src/sim/cajones.ts",t=readFileSync(f,"utf8"),q=new RegExp(`(\\b${id}: )\\[[^\\]]*\\]`);if(!q.test(t))throw Error("Faltan los garajes en "+f);writeFileSync(f,t.replace(q,`$1[${vis.pitBoxRange.join(", ")}]`))}
+if(vis.pitBoxRange&&aplicar){const f=textoCajones(id,vis.pitBoxRange);writeFileSync(f.ruta,f.texto)}
 
 // 8. Anotaciones de la reconstrucción: [metro, lateral] desde el eje.
 const punto=([s,l]:any[])=>{if(typeof l!=="number")return [r2(metro(s)*3/t1.ds),l];const s0=s*t0.ds/3,[m,q]=enEje(t1,enT0(mod(s0,L0),l),mod(metro(s0),L1),25);let v=m*3/t1.ds;v+=Math.round((metro(s0)*3/t1.ds-v)/(3*t1.n))*3*t1.n;return [r2(v),r2(q)]};
@@ -155,16 +147,11 @@ for(const n of nombres){
     else if(k.endsWith("XY"))continue;
     else if(Array.isArray(d[k]))d[k]=d[k].map((e:any)=>Array.isArray(e)?poli(e):e.p?{...e,p:poli(e.p)}:e);
   }
-  guarda(ruta,`{${Object.entries(d).map(([k,v])=>`"${k}":${Array.isArray(v)?`[${v.map(enLinea).join(",\n  ")}]`:enLinea(v)}`).join(",\n ")}}`);
+  guarda(ruta,textoCapas(d));
 }
 const rutaG=`scripts/reconstruccion/guias-bordes-${id}.json`;
 if(existsSync(rutaG))guarda(rutaG,`[${Array.from({length:t1.n},(_,i)=>[3*i,r2(lateral(0,i*t1.ds)),r2(lateral(1,i*t1.ds))]).map(enLinea).join(", ")}]`);
-const rutaC=`scripts/reconstruccion/colores-${id}.json`;
-if(existsSync(rutaC)){const d=leer(rutaC);for(const q of d.sinDefensas??[]){q[0]=m3(q[0]);q[1]=m3(q[1])}for(const k in d.soloEn??{})for(const q of d.soloEn[k]){q[0]=m3(q[0]);q[1]=m3(q[1])}
-  // Los pianos van como «lado metro metro ancho», y los alcances como [metro, metro, alcance].
-  for(const p of d.piezas??[])if(p.pianos)p.pianos=p.pianos.map((x:string)=>{const [l,a,b,...r]=x.split(" ");return [l,m3(+a),m3(+b),...r].join(" ")});
-  for(const q of d.alcances??[]){q[0]=m3(q[0]);q[1]=m3(q[1])}
-  escribe(rutaC,d,1)}
+const colores=moverColores(id,m3);if(colores)escribe(colores.ruta,colores.datos,1);
 
 // Informe.
 const dist=(a:Float32Array,b:Float32Array)=>{const v=Array.from(a,(x,i)=>Math.abs(x+b[i])/2).sort((x,y)=>x-y);return `mediana ${v[v.length>>1].toFixed(2)} m, p95 ${v[Math.floor(.95*v.length)].toFixed(2)} m, máximo ${v.at(-1)!.toFixed(2)} m`};

@@ -195,7 +195,7 @@ function* montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: 
   a: Extremo, b: Extremo, texturas: Record<string, {value: unknown}>,
   // terreno: cota del césped si es otra, por debajo de un tramo en paso superior.
   relieve?: ReturnType<typeof relieveComun>&{terreno?:(x:number,y:number)=>number}, suelo?: Punto[][],
-  acabado?: {paleta:number[];anuncios:unknown; murosLisos?:boolean; longitud:number; muestra:(s:number)=>Extremo&{centro:number}},
+  acabado?: {paleta:number[];anuncios:unknown; murosLisos?:boolean; longitud:number; salida?:number; muestra:(s:number)=>Extremo&{centro:number}},
   // intensidad de los focos del circuito, que sube de noche
   focos: {value: number} = { value: 0 }) {
   const geo = proyeccion(datos);
@@ -449,13 +449,16 @@ function* montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: 
     // Marcas de la misma parrilla escalonada que usa el asfalto procedural.
     const punto=(s:number,l:number)=>{const e=acabado.muestra(s);return borde(e,e.centro+l)};
     for(let i=0;i<22;i++){
-      const s=acabado.longitud-9-i*8;
+      const s=(acabado.longitud+(acabado.salida??0)-9-i*8)%acabado.longitud;
       if(s<datos.desde||s>=datos.hasta)continue;
       const l=(i%2?-1:1)*.43*acabado.muestra(s).ancho;
       banda(punto(s,l-1.36),punto(s,l+1.36),.12,.052,blanco);
       for(const v of [l-1.31,l+1.31])banda(punto(s,v),punto(s-1.65,v),.09,.052,blanco);
       banda(punto(s-1.28,l-.68),punto(s-1.28,l+.68),.08,.052,0xffc42a);
     }
+    // Donde la salida no está en la meta, su línea blanca de lado a lado.
+    const sal=acabado.salida??0,media=acabado.muestra(sal).ancho-.15;
+    if(sal>0&&sal>=datos.desde&&sal<datos.hasta)banda(punto(sal,-media),punto(sal,media),.3,.052,blanco);
     if(datos.desde===0)for(let i=0;i<16;i++)for(let j=0;j<2;j++){
       const l=(i-8)*.65,s=.65*j;
       superficie([punto(s,l),punto(s,l+.65),punto(s+.65,l+.65),punto(s+.65,l)],(i+j)%2?0x141414:blanco,.052);

@@ -65,7 +65,7 @@ import { contenerEnMuro, duraPerdida, esquiva, marchaPercance, trompo, limiteMur
 import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
-import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
+import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
@@ -463,7 +463,7 @@ const aguaTex = new THREE.DataTexture(new Uint8Array(1024 * 4), 1024, 1);
 aguaTex.magFilter = aguaTex.minFilter = THREE.LinearFilter; aguaTex.wrapS = THREE.RepeatWrapping;
 const U = {
   uCajon: { value: 0.82 }, uBoxes: { value: new THREE.Vector3() }, // inicio, longitud y paso de las plazas
-  uW: { value: 20 }, uDetail: { value: 0 }, uL: { value: 5000 }, uFlood: { value: 0 }, uLight: { value: 0.2 },
+  uW: { value: 20 }, uDetail: { value: 0 }, uL: { value: 5000 }, uSalida: { value: 0 }, uFlood: { value: 0 }, uLight: { value: 0.2 },
   uCloud: { value: null }, uTexR: { value: 3000 }, uTime: { value: 0 },
   uGrada: { value: new THREE.Vector4(0, 0, 0, 135) }, // centro del suceso, intensidad y alcance
   uLocalA: { value: new THREE.Color(aficion[0]) }, uLocalB: { value: new THREE.Color(aficion[1]) },
@@ -3356,7 +3356,7 @@ function* buildWorld() {
       if (T.pitCruce && s >= T.pitTunnel.s0 + BOCA_TUNEL && f <= T.pitTunnel.s1 - BOCA_TUNEL) continue; // aquí lo tapa la pista
       zanja.push([lado(s, a), lado(f, a), lado(f, b), lado(s, b)]);
     }
-    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,murosLisos:vis.adWalls,longitud:T.L,
+    const acabado=plan?{paleta:vis.kerbs??[],anuncios:adsTex,murosLisos:vis.adWalls,longitud:T.L,salida:track.salida,
       muestra:s=>({...sample(s,mkS()),ancho:lateralDe(T,s,1,W_REAL)-lateralDe(T,s,0,W_REAL),centro:lateralDe(T,s,0,W_REAL)})}:undefined;
     // La calzada de los tramos usa el asfalto del juego: agua, goma, reflejos y avisos. Su forma y sus cotas no cambian;
     // solo se le añade por dónde va cada vértice (metro de pista y lateral, de -1 a 1 entre los bordes medidos).
@@ -4154,9 +4154,9 @@ function* buildWorld() {
   // pórtico de salida con el semáforo: el de Blender (bloque 4a) estirado al ancho de la pista sin tocar los pilares
   // ni las luces, o el de cajas si no ha llegado
   porticoSalida: {
-    const minimo = SH * W_REAL + 1.2, q = sample(6, mkS());
+    const minimo = SH * W_REAL + 1.2, sPor = track.salida + 6, q = sample(sPor, mkS());
     // Reservar el carril completo (2,25 m por lado), más la base y el muestreo de la calle.
-    const apoyos = apoyosSalida(minimo, d => despejar(6, d, .75, 0) !== null &&
+    const apoyos = apoyosSalida(minimo, d => despejar(sPor, d, .75, 0) !== null &&
       !huecoCalle?.cerca(q.x + d * q.rx, q.z + d * q.rz, 2.15));
     if (!apoyos.length) { startL = null; break porticoSalida; }
     const half = Math.abs(apoyos[0]);
@@ -4177,7 +4177,7 @@ function* buildWorld() {
     }
     const gm = add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4, side: kPor ? THREE.DoubleSide : THREE.FrontSide })));
     gm.name="Pórtico";
-    sample(6, tmp); gm.matrixAutoUpdate = false;
+    sample(sPor, tmp); gm.matrixAutoUpdate = false;
     gm.matrix.set(tmp.tx, 0, tmp.rx, tmp.x, 0, 1, 0, tmp.y, tmp.tz, 0, tmp.rz, tmp.z, 0, 0, 0, 1); gm.castShadow = true; gm.frustumCulled = false;
     // las cinco luces (dos por caja), mirando a la parrilla
     startL = add(new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 12, 8).scale(0.4, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 10));
@@ -4979,19 +4979,20 @@ function* buildWorld() {
     }
     if (ok) { busy[sg === PS ? 0 : 1].push([s0, s1]); standS.push([(s0 + s1) / 2, sg, s1 - s0]); }
   };
-  // la grada de OSM más cercana a la línea de meta (a menos de 280 m), enfrente de boxes (-PS) y paralela a la recta es la principal
+  // la grada de OSM más cercana a la línea de salida (a menos de 280 m), enfrente de boxes (-PS) y paralela a la recta es la principal
   let osmMain = -1;
   if (osmGradas) {
     let bestD = 280 * 280;
+    const i0 = iOf(track.salida), i1 = (i0 + 1) % n;
     osmGradas.forEach(([gx, gy, , , ang], ci) => {
       const wx = gx - T.cx, wz = -(gy - T.cy);
-      const t0x = T.X[1] - T.X[0], t0z = T.Z[1] - T.Z[0], t0l = Math.hypot(t0x, t0z) || 1;
+      const t0x = T.X[i1] - T.X[i0], t0z = T.Z[i1] - T.Z[i0], t0l = Math.hypot(t0x, t0z) || 1;
       const r0x = -t0z / t0l, r0z = t0x / t0l;
-      const lat0 = (wx - T.X[0]) * r0x + (wz - T.Z[0]) * r0z;
+      const lat0 = (wx - T.X[i0]) * r0x + (wz - T.Z[i0]) * r0z;
       if (lat0 * PS >= 0 || Math.abs(lat0) > 75) return;
       const align = Math.abs(Math.cos(ang) * (t0x / t0l) - Math.sin(ang) * (t0z / t0l));
       if (align < 0.85) return;
-      const d2 = (wx - T.X[0]) ** 2 + (wz - T.Z[0]) ** 2;
+      const d2 = (wx - T.X[i0]) ** 2 + (wz - T.Z[i0]) ** 2;
       if (d2 < bestD) { bestD = d2; osmMain = ci; }
     });
   }
@@ -6436,7 +6437,7 @@ function* buildWorld() {
       return hd.datos;
     }).catch((e) => { console.warn("capa HD:", e); return null; });
   }
-  U.uL.value = T.L;
+  U.uL.value = T.L; U.uSalida.value = track.salida;
   wetT = -1e9;
   cloudReady = wxReady = false; cloudRow = wxRow = 0;
   lightInit = false; smoothClock = NaN; windInit = false;
@@ -8309,7 +8310,7 @@ function resolveTvShot(now) {
     || (sess.startLights ? sess.startLights() > 0 : false)
     || (sess.t === 0 && sess.flag === "green")
     || !!sess.restartHold
-    || (sess.t > 0 && sess.t < 20 && (sess.leaderLap ?? 0) === 0 && !!leadP && leadP.s < Math.min(480, T.L * 0.16))
+    || (sess.t > 0 && sess.t < 20 && (sess.leaderLap ?? 0) === 0 && !!leadP && leadP.s - (sess.track?.salida ?? 0) < Math.min(480, T.L * 0.16))
     || ((sess.launchT ?? 0) > 0 && sess.t - sess.launchT < 14)
   );
   let cand = null;
@@ -9380,13 +9381,13 @@ function drawFlags(now, W, k) {
   }
   flags.count = nf; flags.instanceMatrix.needsUpdate = true; if (flags.instanceColor) flags.instanceColor.needsUpdate = true;
   // coche de seguridad, delante del líder; con «entra en esta vuelta» (o llevando a la parrilla tras la roja) se mete
-  // por el pit-lane
+  // por el pit-lane (ver `scEnBoxes`)
   const { scCar, scBar } = world;
   let show = false;
   const lp = (fl === "sc" || fl === "sc_in") && pose.get(sess.leaderId);
   if (lp && lp.c.loc === "track") {
-    const ss = lp.s + 40 + 7 * k, pm = mod(ss, L), inLane = (fl === "sc_in" || sess.gridForm) && pm >= track.pit.entry, r = inLane ? pitRamp(ss) : 0;
-    show = !(inLane && r > 0.97);
+    const ss = lp.s + 40 + 7 * k, { r, oculto } = scEnBoxes(T, track, sess, lp.c, ss);
+    show = !oculto;
     if (show) {
       const latOf = (s2) => lateralDe(T, s2, arrAt(T.line, s2) * 0.5, W) * (1 - r) + T.PS * r * T.pitOff * W * arrAt(T.wr, s2);
       sample(ss, _sa); sample(ss + 3, _sb);

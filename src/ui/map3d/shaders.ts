@@ -37,7 +37,7 @@ vec4 agua = texture2D(uAgua, vec2(aV / uL, 0.5)); vCubierta = agua.a; vAcum = ag
 
 export const RIB_FH = `` + GLSL_NOISE + `
 uniform float uGoma, uArena;
-uniform float uW, uDetail, uL, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uCajon; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
+uniform float uW, uDetail, uL, uSalida, uFlood, uTexR, uTime, uNL, uNT, uLampK, uDry, uMow, uTacDrs, uTacWet, uSkyNight, uKerbN, uRunPat, uCloudShade, uCajon; uniform vec3 uBoxes, uYel, uSlopeCol, uSkyZen, uSkyHor, uSkySun, uSkySunCol, uSkyCloud, uKerbA, uKerbB, uKerbC, uBarA, uBarB, uRunAcc; uniform vec4 uLamps[16], uTails[6]; uniform sampler2D uCloud, uAds, uDet, uRock;
 varying float vU, vV, vWet, vWetOff, vAcum, vCubierta, vFrenada, vKerb, vDash, vLine, vWY, vWidth; varying vec3 vEdge; varying vec2 vXZ, vSide;
 `;
 
@@ -299,7 +299,8 @@ float cloudS = climaPista.g;
     float sl = marcas * step(vV, uW * 0.45) * step(a, 0.8);
     float chk = mod(floor(vU * 4.0) + floor(vV / (uW * 0.225)), 2.0);
     col = mix(col, mix(SR(vec3(0.95)), mix(SR(vec3(0.95)), SR(vec3(0.06)), chk), uDetail), sl);
-    float g = (uL - vV - 9.0) / 8.0;
+    float g = (mod(uSalida - vV, uL) - 9.0) / 8.0; // metros por detrás de la línea de salida
+    if (uSalida > 0.0) col = mix(col, SR(vec3(.93)), marcas * uDetail * step(abs(vV - uSalida), .15) * step(a, .97));
     float sideSel = mod(floor(g), 2.0) < .5 ? 1.0 : -1.0;
     float gz = abs(vU * sideSel - .43) * vWidth;
     float gx = fract(g) * 8.;

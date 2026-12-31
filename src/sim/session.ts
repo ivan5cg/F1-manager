@@ -1032,7 +1032,7 @@ export class Session {
   mandatoryWetStart = false;
   /** ¿La sesión tuvo pista mojada o uso de neumáticos de lluvia/intermedios? (Art. B6.3.8b / B6.3.9b). */
   sessionWet = false;
-  /** Distancia (m) tras la meta en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
+  /** Distancia (m) tras la línea de salida en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
   private launchClear = 330;
   private carsById: Car[] = [];
   private sectorMs: number[][] = [[], [], []];
@@ -1459,7 +1459,7 @@ export class Session {
     gridCars.forEach((id, i) => {
       const c = this.carById(id);
       c.loc = "track";
-      c.gridS = -12 - i * 8;
+      c.gridS = this.track.salida - 12 - i * 8;
       c.s = c.gridS;
       this.gridSlot(c, i);
       c.fuel = this.fuelLap(c) * this.laps * this.rng.range(0.985, 1.01) + 0.8;
@@ -1472,7 +1472,7 @@ export class Session {
       c.pitStart = true;
       c.pitStartOrder = pitIdx;
       c.lane = { t: 0, total: 0.5 + pitIdx * 0.5 };
-      c.gridS = -12 - (gridCars.length + pitIdx) * 8;
+      c.gridS = this.track.salida - 12 - (gridCars.length + pitIdx) * 8;
       c.s = c.gridS;
       c.v = 0;
       c.fuel = this.fuelLap(c) * this.laps * this.rng.range(0.985, 1.01) + 0.8;
@@ -1503,7 +1503,7 @@ export class Session {
 
   /** ¿Está arrancando desde la parrilla (salida o salida parada tras bandera roja)? */
   private launching(c: Car, d = 400): boolean {
-    if (this.lapsDone(c) === 0 && c.s < d) return true;
+    if (this.lapsDone(c) === 0 && c.s - this.track.salida < d) return true;
     return this.launchT > 0 && c.gridS > 0 && c.s - c.gridS < d;
   }
 
@@ -2487,8 +2487,9 @@ export class Session {
     if (rem / Math.max(30, first.v) <= tailOut) this.releaseTrain(false);
   }
 
-  /** Casillas de la parrilla en la línea `line` (s absoluta), en el orden de carrera. */
-  private formGrid(line: number) {
+  /** Casillas de la parrilla de la vuelta que empieza en la meta `meta` (s absoluta), en el orden de carrera. */
+  private formGrid(meta: number) {
+    const line = meta + this.track.salida;
     const ord = this.order().filter((c) => c.loc === "track");
     this.gridForm = true;
     this.gridFormT = this.t;
@@ -2515,7 +2516,7 @@ export class Session {
     this.unlapWait = 0;
     const ord = this.order().filter((c) => c.loc === "track");
     const line = (ord[0].gridAt ?? ord[0].s) + 12;
-    const lap = Math.round(line / this.L);
+    const lap = Math.round((line - this.track.salida) / this.L);
     this.drsEnabledFromLap = lap + 3;
     this.restartHold = true;
     this.startHold = 0;
@@ -5195,7 +5196,7 @@ export class Session {
       a.chased = b.followGap;
       // salida: la parrilla va en dos filas y hay sitio a los lados; hasta la primera frenada cada uno avanza con su
       // arrancada y los puestos se ganan o se pierden por pura tracción (sin empujar hacia atrás al que se queda)
-      if (race && this.flag === "green" && this.t < 14 && this.lapsDone(b) === 0 && b.s < this.launchClear && a.s < this.launchClear + 90) continue;
+      if (race && this.flag === "green" && this.t < 14 && this.lapsDone(b) === 0 && b.s - this.track.salida < this.launchClear && a.s - this.track.salida < this.launchClear + 90) continue;
       if (race && this.flag === "green" && this.launchT > 0 && this.t - this.launchT < 14 && b.gridS > 0 && b.s - b.gridS < this.launchClear) continue;
       // coche de seguridad: el doblado que se desdobla pasa a todos hasta llegar a la vuelta del líder
       if (b.unlap && race && (this.flag === "sc" || this.flag === "sc_in")) {
@@ -5549,21 +5550,7 @@ export class Session {
     const newK = Math.floor(c.s / this.L) * this.N + this.msIndexAt(c.s);
     for (let k = c.msK + 1; k <= newK; k++) {
       c.cross[k] = this.t;
-      if (k % this.N === 0) {
-        const lt = c.cross[k] - c.lapStart;
-        c.lapTimes.push(lt);
-        c.lapStart = c.cross[k];
-        const lap = k / this.N;
-        if (lap > this.leaderLap) { this.leaderLap = lap; this.onLeaderLap(lap); }
-        if (this.chequered) {
-          if (!p.changed && !p.serve) {
-            const set = c.e.sets.find((x) => x.id === p.setId);
-            if (set) { this.mount(c, set); if (p.noseChange) { c.wing = 0; c.meatball = undefined; c.nose = undefined; } c.slowPuncture = false; c.stops++; c.lastPitLap = this.lapsDone(c); }
-            p.changed = true;
-          }
-          this.finishCar(c, this.t); return;
-        }
-      }
+      if (k % this.N === 0 && this.pitLine(c, k)) return;
     }
     c.msK = Math.max(c.msK, newK);
     if (frac >= 1) {
@@ -5571,6 +5558,44 @@ export class Session {
       c.pit = undefined;
       c.pitOutT = this.t;
       if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale de boxes P${this.order().indexOf(c) + 1}`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
+    }
+  }
+
+  /** Pasa por la meta dentro del pit-lane. Devuelve si ha terminado la carrera. */
+  private pitLine(c: Car, k: number): boolean {
+    const p = c.pit!;
+    const lt = c.cross[k] - c.lapStart;
+    c.lapTimes.push(lt);
+    c.lapStart = c.cross[k];
+    const lap = k / this.N;
+    if (lap > this.leaderLap) { this.leaderLap = lap; this.onLeaderLap(lap); }
+    if (!this.chequered) return false;
+    if (!p.changed && !p.serve) {
+      const set = c.e.sets.find((x) => x.id === p.setId);
+      if (set) { this.mount(c, set); if (p.noseChange) { c.wing = 0; c.meatball = undefined; c.nose = undefined; } c.slowPuncture = false; c.stops++; c.lastPitLap = this.lapsDone(c); }
+      p.changed = true;
+    }
+    this.finishCar(c, c.cross[k]);
+    return true;
+  }
+
+  /**
+   * Una partida guardada antes de mover la meta (ver origen.ts): cierra la vuelta de los coches que ya habían pasado la
+   * de ahora, en el orden y a la hora en que lo hicieron.
+   */
+  cierraVueltas(cruces: { id: number; k: number; t: number }[]) {
+    for (const { id, k, t } of cruces) {
+      const c = this.carById(id);
+      c.cross[k] = t;
+      if (this._isRace && (c.loc === "out" || this.flag === "red")) {
+        // con la bandera roja, la vuelta no cuenta para el ritmo (como en `jumpTo()`)
+        c.lapTimes.push(c.loc === "out" ? t - c.lapStart : this.lapRefRace * 1.6);
+        c.lapStart = t;
+      } else if (c.loc === "pit") this.pitLine(c, k);
+      else if (c.loc === "track") {
+        this.sectorTiming(c, k, 0);
+        if (this._isRace) this.raceLine(c, k, k / this.N); else this.sessionLine(c, k);
+      }
     }
   }
 

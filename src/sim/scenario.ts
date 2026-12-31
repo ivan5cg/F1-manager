@@ -203,7 +203,9 @@ function callIn(sess: Session, idOf: Map<string, number>, p: ParadaEsc) {
 /** Coloca la carrera en la vuelta del escenario: posiciones, huecos, cronometraje, neumáticos, paradas y banderas. */
 function warp(sess: Session, def: EscenarioDef, idOf: Map<string, number>, agua: number, rng: Rng) {
   const N = def.vuelta, L = sess.L, NM = sess.track.ms.length;
-  const standing = def.bandera?.tipo === "parada";
+  const standing = def.bandera?.tipo === "parada", salida = sess.track.salida;
+  // con la línea de salida pasada la meta, los coches parados en la parrilla ya han cerrado la vuelta
+  const antes = standing && !salida;
   const lapT = sess.lapRefRace * (agua > 0.3 ? 1.12 : 1.03);
   const v = L / lapT; // m/s medios de una vuelta
   const t = N * lapT + (standing ? 0 : 1);
@@ -211,11 +213,11 @@ function warp(sess: Session, def: EscenarioDef, idOf: Map<string, number>, agua:
   sess.wall = t;
   sess.flag = "green"; sess.scLapsLeft = 0; sess.scWet = false;
   const runners = def.coches.filter((x) => !x.fuera);
-  const leadS = standing ? N * L - 12 : N * L + v * 1;
+  const leadS = standing ? N * L + salida - 12 : N * L + v * 1;
   for (const cs of def.coches) {
     const c = sess.carById(idOf.get(cs.k)!);
     const i = runners.indexOf(cs);
-    const s = cs.fuera ? Math.max(1, cs.fueraV ?? 1) * L - 300 : standing ? N * L - 12 - i * 8 : leadS - (cs.doblado ?? 0) * L - (cs.gap ?? 0) * v;
+    const s = cs.fuera ? Math.max(1, cs.fueraV ?? 1) * L - 300 : standing ? N * L + salida - 12 - i * 8 : leadS - (cs.doblado ?? 0) * L - (cs.gap ?? 0) * v;
     c.s = s;
     c.msK = Math.floor(s / L) * NM + sess.msIndexAt(s);
     c.cross = [];
@@ -264,8 +266,8 @@ function warp(sess: Session, def: EscenarioDef, idOf: Map<string, number>, agua:
     c.plan = planStrategy(sess, c, c.e.knowledge, done, comp, edad, rng.fork());
   }
   const order = runners.map((x) => idOf.get(x.k)!);
-  sess.lapOrder = Array.from({ length: (standing ? N - 1 : N) + 1 }, () => [...order]);
-  sess.leaderLap = standing ? N - 1 : N;
+  sess.lapOrder = Array.from({ length: (antes ? N - 1 : N) + 1 }, () => [...order]);
+  sess.leaderLap = antes ? N - 1 : N;
   sess.greenLeaderLaps = sess.leaderLap;
   sess.drsEnabledFromLap = standing ? N + 2 : 0;
   sess.events = [];

@@ -5,12 +5,15 @@ import type { Session, Car, SessionKind } from "./session";
 import type { WeekendState } from "./weekend";
 import type { WeatherState } from "./weather";
 import type { Compound } from "./tyres";
+import { origenDe, type Origen } from "./origen";
 
 export interface SessionSnapshot {
   v: 1;
   kind: SessionKind;
   savedAt: number; // ms (Date.now)
   weekend: WeekendState;
+  /** Dónde estaba la meta al guardarla (ver origen.ts). Las de antes del 31-12-2026 no lo llevan. */
+  origen?: Origen;
   sess: Record<string, unknown>;
 }
 
@@ -104,7 +107,7 @@ export function snapshotSession(sess: Session, st: WeekendState): string {
   s.cars = sess.cars.map((c) => carOut(c, sess.N));
   // la caché de perfiles de neumático se recalcula igual al volver (es una función pura): no se guarda
   const knowledge = Object.fromEntries(Object.entries(st.knowledge).map(([id, k]) => [id, { ...k, profile: {} }]));
-  const snap: SessionSnapshot = { v: 1, kind: sess.kind, savedAt: Date.now(), weekend: { ...st, knowledge }, sess: s };
+  const snap: SessionSnapshot = { v: 1, kind: sess.kind, savedAt: Date.now(), weekend: { ...st, knowledge }, origen: origenDe(sess.track), sess: s };
   return JSON.stringify(snap, replacer);
 }
 

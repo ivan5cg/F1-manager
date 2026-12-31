@@ -1,0 +1,55 @@
+// La meta y la línea de salida pueden ser dos líneas (México), y los metros de vuelta se renumeran al mover la meta.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { benchRace } from "../scripts/banco";
+import { moverVisuales } from "../scripts/reconstruccion/referencias";
+import { registro } from "../scripts/reconstruccion/registro";
+import { buildTrack } from "../src/sim/track";
+import mexico from "../data/circuitos/mexico.json";
+import silverstone from "../data/circuitos/silverstone.json";
+
+test("México sale 231 m después de la meta, y los demás desde ella", () => {
+  assert.equal(buildTrack(mexico).salida, 231);
+  assert.equal(buildTrack(silverstone).salida, 0);
+  const s = benchRace("mexico", 3), enParrilla = s.order();
+  enParrilla.forEach((c, i) => assert.equal(c.s, 231 - 12 - i * 8, `${c.d.abrev} en su casilla`));
+  while (s.leaderLap < 2) s.step();
+  // la primera vuelta no recorre los metros que hay entre las dos líneas
+  const lider = s.order()[0];
+  assert.equal(s.lapsDone(lider), 2);
+  assert.ok(lider.lapTimes.length >= 2);
+});
+
+test("México: con bandera roja se vuelve a la misma parrilla y la carrera da las vueltas justas", () => {
+  const s = benchRace("mexico", 3), L = s.L;
+  while (s.leaderLap < 12) s.step();
+  s.redFlag("prueba");
+  for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
+  const fila = s.order().filter((c) => c.loc === "track");
+  const meta = Math.round((fila[0].s - 231 + 12) / L) * L;
+  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 231 - 12 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  assert.equal(s.leaderLap, meta / L);
+  while (!s.finished) s.step();
+  assert.equal(s.results()[0].laps, s.laps);
+});
+
+test("mover la meta: los intervalos que la cruzan se siguen dibujando", () => {
+  const v = moverVisuales({
+    kerbZones: [{ s0: 3900, s1: 4100 }, { s0: 100, s1: 200 }], grandstands: [{ s0: -50, s1: 80 }], bridges: [{ s: 4000 }],
+    noTreeZones: [[3900, 4100, 1, 30]], forestCorridors: [[3900, 4100]], pitBoxRange: [3950, 150],
+  }, { metro: (s) => s + 200, L: 4200 });
+  assert.deepEqual(v.kerbZones, [{ s0: -100, s1: 100 }, { s0: 300, s1: 400 }]);
+  assert.deepEqual(v.grandstands, [{ s0: 150, s1: 280 }]);
+  assert.deepEqual(v.bridges, [{ s: 0 }]);
+  assert.deepEqual(v.noTreeZones, [[4100, 100, 1, 30]]);
+  assert.deepEqual(v.forestCorridors, [[4100, 4200], [0, 100]]);
+  assert.deepEqual(v.pitBoxRange, [4150, 350]);
+});
+
+test("México empieza en la meta nueva y no pierde piezas al partir el tramo", () => {
+  const t = Object.values(registro("mexico"));
+  assert.equal(t[0].desde, 0);
+  assert.equal(t.length, 11);
+  assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 38);
+  assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 54);
+});

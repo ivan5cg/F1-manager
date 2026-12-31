@@ -2,6 +2,7 @@
 // snapshot ni cronica, para mantenerlos fuera del paquete inicial).
 import { Rng } from "./rng";
 import type { Track } from "./track";
+import { desfaseMeta, mueveAgua, type Origen } from "./origen";
 import { HiddenTyre, TyreSet, allocation, testAllocation, applyNomination } from "./tyres";
 import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep, forecast } from "./weather";
 import { isRaceKind, type SessionKind, type Entrant, type TeamDef, type DriverDef, type ResultRow, type LongRun } from "./sessionMeta";
@@ -28,7 +29,7 @@ export interface WeekendState {
    * Cómo quedó la pista al cerrar la última sesión (bloque 7 de PLAN-REALISMO-EN-PISTA.md): el día, la hora (minutos),
    * el agua por minisector en la trazada y fuera de ella y la goma. La siguiente sesión del mismo día parte de aquí.
    */
-  cierre?: { kind: SessionKind; day: number; clock: number; water: number[]; waterOff: number[]; rubber: number };
+  cierre?: { kind: SessionKind; day: number; clock: number; water: number[]; waterOff: number[]; rubber: number; origen?: Origen };
   days: { scenario: Scenario; seed: number }[];
   anomaly: number;
   scoring?: Partial<Record<SessionKind, number[]>>; // puntos de una carrera acortada (si no, los normales)
@@ -365,7 +366,8 @@ export class WeekendInfo {
     let off: number[] | undefined;
     let rubberLoss = 0;
     const c = this.st.cierre;
-    const from = c && c.day === day && c.clock <= clock && c.water.length === ms.length ? c : undefined;
+    const D = c ? desfaseMeta(this.track, c.origen) : 0; // la meta se ha podido mover desde entonces
+    const from = c && c.day === day && c.clock <= clock && c.water.length === ms.length ? { clock: c.clock, water: mueveAgua(this.track, c.water, D), waterOff: mueveAgua(this.track, c.waterOff, D) } : undefined;
     while (w.clock < clock) {
       stepWeather(w, 1);
       if (from && !off && w.clock >= from.clock) { water = [...from.water]; off = [...from.waterOff]; rubberLoss = 0; }
