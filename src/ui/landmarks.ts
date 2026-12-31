@@ -105,8 +105,8 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "pabellon_ifema", nombre: "Pabellones IFEMA", sFrac: 0.06, side: -1, dist: 120, height: 26, shape: "grand_hall", color: 0xdce2e8, accent: 0xc21e26, prompt: "Stylized low-poly IFEMA Madrid modern glass and crimson steel exhibition hall" },
   ],
   baku: [
-    { id: "flame_towers", nombre: "Flame Towers", sFrac: 0.56, side: -1, dist: 195, height: 145, shape: "flames", color: 0x3b5875, accent: 0xff8c2b, glow: 0xff7824, prompt: "Stylized low-poly Baku Flame Towers trio of three curved flame-shaped glass skyscrapers glowing orange and blue" },
-    { id: "torre_doncella", nombre: "Torre de la Doncella", sFrac: 0.44, side: 1, dist: 46, closeTrack: true, height: 32, shape: "castle_tower", color: 0xdcc6a0, accent: 0xb89c72, prompt: "Stylized low-poly Maiden Tower Baku ancient cylindrical warm sandstone medieval fortress tower" },
+    { id: "flame_towers", nombre: "Flame Towers", sFrac: 0.5846, side: -1, dist: 195, height: 145, shape: "flames", color: 0x3b5875, accent: 0xff8c2b, glow: 0xff7824, prompt: "Stylized low-poly Baku Flame Towers trio of three curved flame-shaped glass skyscrapers glowing orange and blue" },
+    { id: "torre_doncella", nombre: "Torre de la Doncella", sFrac: 0.4646, side: 1, dist: 46, closeTrack: true, height: 32, shape: "castle_tower", color: 0xdcc6a0, accent: 0xb89c72, prompt: "Stylized low-poly Maiden Tower Baku ancient cylindrical warm sandstone medieval fortress tower" },
   ],
   singapur: [
     { id: "marina_sands", nombre: "Marina Bay Sands", sFrac: 0.62, side: -1, dist: 175, height: 145, shape: "sands", color: 0x6f8ca2, accent: 0xdbe3ea, glow: 0xffe4a8, prompt: "Stylized low-poly Marina Bay Sands Singapore three curved skyscrapers topped by the cantilevered boat-shaped SkyPark deck" },

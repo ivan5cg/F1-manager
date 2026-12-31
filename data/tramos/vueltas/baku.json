@@ -1,100 +1,107 @@
 {
+  "baku-00": {
+    "fin": 147,
+    "zoom": 19,
+    "titulo": "Recta de meta y entrada a boxes (desde la meta)",
+    "camara": 75,
+    "anchoMax": 21.4
+  },
   "baku-01": {
-    "fin": 348,
+    "fin": 495,
     "zoom": 19,
     "titulo": "Recta de meta y curva 1",
-    "camara": 210,
+    "camara": 357,
     "anchoMax": 20.4
   },
   "baku-02": {
-    "fin": 792,
+    "fin": 939,
     "zoom": 19,
     "titulo": "Curva 2",
-    "camara": 507
+    "camara": 654
   },
   "baku-03": {
-    "fin": 1191,
+    "fin": 1338,
     "zoom": 19,
     "titulo": "Recta hasta la curva 3",
-    "camara": 993
+    "camara": 1140
   },
   "baku-04": {
-    "fin": 1491,
+    "fin": 1638,
     "zoom": 19,
     "titulo": "Curva 3",
-    "camara": 1386
+    "camara": 1533
   },
   "baku-05": {
-    "fin": 1785,
+    "fin": 1932,
     "zoom": 19,
     "titulo": "Curva 4",
-    "camara": 1617
+    "camara": 1764
   },
   "baku-06": {
-    "fin": 2490,
+    "fin": 2637,
     "zoom": 19,
     "titulo": "Curvas 5 a 7",
-    "camara": 1998
+    "camara": 2145
   },
   "baku-07": {
-    "fin": 2877,
+    "fin": 3024,
     "zoom": 19,
     "titulo": "El castillo, curvas 8 a 12",
-    "camara": 2625,
+    "camara": 2772,
     "anchoMax": 17.1
   },
   "baku-08": {
-    "fin": 3276,
+    "fin": 3423,
     "zoom": 19,
     "titulo": "Curva 13",
-    "camara": 3174
+    "camara": 3321
   },
   "baku-09": {
-    "fin": 3699,
+    "fin": 3846,
     "zoom": 19,
     "titulo": "Curvas 14 y 15",
-    "camara": 3615,
+    "camara": 3762,
     "anchoMax": 18
   },
   "baku-10": {
-    "fin": 4164,
+    "fin": 4311,
     "zoom": 19,
     "titulo": "Curva 16",
-    "camara": 3969,
+    "camara": 4116,
     "anchoMax": 18
   },
   "baku-11": {
-    "fin": 4527,
+    "fin": 4674,
     "zoom": 19,
     "titulo": "Curvas 17 y 18",
-    "camara": 4404,
+    "camara": 4551,
     "anchoMax": 18.9
   },
   "baku-12": {
-    "fin": 4962,
+    "fin": 5109,
     "zoom": 19,
     "titulo": "Curvas 19 y 20",
-    "camara": 4581,
+    "camara": 4728,
     "anchoMax": 16.6
   },
   "baku-13": {
-    "fin": 5361,
+    "fin": 5508,
     "zoom": 19,
     "titulo": "Paseo marítimo",
-    "camara": 5160,
+    "camara": 5307,
     "anchoMax": 16.6
   },
   "baku-14": {
-    "fin": 5526,
+    "fin": 5673,
     "zoom": 19,
     "titulo": "Hasta la pasarela",
-    "camara": 5451
+    "camara": 5598
   },
   "baku-15": {
     "fin": 5973,
     "zoom": 19,
-    "titulo": "Recta de meta y entrada a boxes",
-    "camara": 5811,
+    "titulo": "Recta de meta y entrada a boxes (hasta la meta)",
+    "camara": 5958,
     "anchoMax": 21.4
   }
 }

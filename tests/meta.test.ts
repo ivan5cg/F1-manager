@@ -53,3 +53,24 @@ test("México empieza en la meta nueva y no pierde piezas al partir el tramo", (
   assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 38);
   assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 54);
 });
+
+test("Bakú: la meta cruza la parrilla, y todos dan las mismas vueltas", () => {
+  const s = benchRace("baku", 3), L = s.L, enParrilla = s.order();
+  enParrilla.forEach((c, i) => assert.equal(c.s, 111 - 12 - i * 8, `${c.d.abrev} en su casilla`));
+  assert.ok(enParrilla[12].s > 0 && enParrilla[13].s < 0);
+  while (s.leaderLap < 12) s.step();
+  const mal = s.cars.filter((c) => c.loc === "track" && c.lapTimes.length !== s.lapsDone(c));
+  assert.deepEqual(mal.map((c) => c.d.abrev), []);
+  s.redFlag("prueba");
+  for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
+  const fila = s.order().filter((c) => c.loc === "track"), meta = Math.round((fila[0].s - 99) / L) * L;
+  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 99 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  assert.equal(s.leaderLap, meta / L);
+  while (!s.finished) s.step();
+  const r = s.results();
+  assert.equal(r[0].laps, s.laps);
+  // los que han quedado en la vuelta del ganador llegan en orden de tiempo
+  const misma = r.filter((x) => x.status === "fin" && x.laps === s.laps).map((x) => s.carById(x.id).finishT);
+  assert.ok(misma.length > 5);
+  assert.deepEqual(misma, [...misma].sort((a, b) => a - b));
+});

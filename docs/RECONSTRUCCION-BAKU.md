@@ -1,6 +1,6 @@
 # Reconstrucción de Bakú
 
-Vuelta completa en 15 tramos sobre fotos de satélite, sin peraltes. Los jugadores la ven desde el 24-12-2026 (`ACTIVADOS`). **El eje, el ancho, el relieve y la entrada a boxes sí cambian para todos los jugadores**, y con ellos los resultados de Bakú. También cambian los puentes, las gradas y la muralla, en `data/visuales/baku.json`.
+Vuelta completa en 16 tramos sobre fotos de satélite, sin peraltes. Los jugadores la ven desde el 24-12-2026 (`ACTIVADOS`). **El eje, el ancho, el relieve y la entrada a boxes sí cambian para todos los jugadores**, y con ellos los resultados de Bakú. También cambian los puentes, las gradas y la muralla, en `data/visuales/baku.json`.
 
 ![Curvas 1, 2, 3 y 4, y debajo 5 a 7, 7, el castillo y 16, antes y ahora](visuales/baku/antes-despues.webp)
 
@@ -8,9 +8,45 @@ Vuelta completa en 15 tramos sobre fotos de satélite, sin peraltes. Los jugador
 
 ![A bordo: antes de la curva 2, el castillo, curva 12, antes de la curva 16, paseo marítimo y pasarela de la recta](visuales/baku/a-bordo.webp)
 
+## Meta y salida, dos líneas (31-12-2026)
+
+**Cambia los resultados de Bakú.** La línea del juego no era ni la meta ni la salida. La meta de verdad está 147 m antes, y ahora el metro 0 es ese. La línea de salida está 36 m antes que la de antes: a 111 m de la meta. El eje, los garajes, la calle de boxes y el decorado siguen en el mismo sitio. La parrilla y el pórtico se han movido 36 m, y la torre de tiempos, con la meta.
+
+**Los metros del resto de este documento son los de antes.** Para pasarlos a los de ahora, súmales 147 (y réstales 5972 si se pasan de la vuelta). El tramo 15 se ha partido por la meta: su segunda mitad es `baku-00`, y ahora son 16.
+
+| Prueba | Meta, desde la línea de antes | Salida |
+|---|---|---|
+| Línea pintada, fotos de 2021 y 2022 | −146,6 y −146,4 m | −43,2 m las dos, y la primera casilla en −45,3 |
+| Telemetría de clasificación, 12 vueltas de 2026 y 12 de 2024 | −149 (± 7) y −150 m (± 8) | |
+| Primer coche parado en la parrilla, de 2023 a 2026 | | −30,7, −30,4, −31,7 y −31,3 m |
+| Visa de la F2 de 2026, versión 2 (FIA, 24-09-2026) | | A 111 m de la meta: −36 m |
+| La misma, versión 1 | | A 107 m: −40 m |
+| Distancia oficial de la F1: 51 × 6,003 − 306,049 km | | A 104 m (± 25): −43 m |
+
+- **Por qué 111 y no 104.** El coche parado no está en la línea. En Zandvoort, la telemetría pone la pole 1 m por detrás de la línea pintada, y en México, 5 m por delante. Con −31 m, la línea de Bakú sale entre −36 y −30 m, y 111 m la dejan en −36. Con 104 m, la pole estaría 12 m por delante de su línea.
+- **Los 104 m son de otra época.** Casan con la pintura de las fotos de mayo de 2021 y abril de 2022 (103 m), y la distancia oficial no distingue: la longitud está redondeada al metro, y eso son ± 25 m en 51 vueltas. Lo más probable es que la salida se adelantara una casilla (8 m) antes de la carrera de 2023: desde entonces la pole para siempre en el mismo sitio. **Es una deducción**: ninguna foto posterior lo enseña, y la visa es de la F2, no de la F1.
+- **Ojo con las otras rayas.** Las de −150, −100, −51 y −1 m cruzan la avenida cada 50 m y ya estaban en 2018: son del tráfico. La línea de antes del juego coincide con una de ellas. La de −83 m sale en 2021 y 2022 y no se sabe qué es.
+- **Con la meta nueva**, `medir-meta.py` da −2 ± 7 m, y el primer coche parado, 116 m.
+- **La meta cruza la parrilla.** Los 13 primeros salen por delante de ella y los demás por detrás. Todos dan las mismas vueltas.
+- **La pole del juego sale unos 11 m por detrás de la pintada** (en −48 m). Es la separación de todos los circuitos y no se ha tocado.
+
+| | Antes | Ahora |
+|---|---|---|
+| Eje, muestra a muestra | | 0,1 mm de diferencia como mucho |
+| Bordes / ancho / alturas | | 0,011 / 0,43 / 0,041 m como mucho |
+| Pole simulada, mediana de 12 semillas (real: 102,526 s) | 102,476 s | 102,469 s |
+| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 49,7 (± 1,4) | 49,7 (± 1,7) |
+| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 1,93) | 1,79 (daría 44,9) | 1,60 (daría 45,1) |
+| Boxes: entrada antes de la meta / salida | 370 / 249 m | 223 / 396 m |
+| Con parada doble y bandera roja, semillas 42 y 7 | 82 paradas, 0 contactos con muros | 72 paradas, 0 contactos con muros |
+
+- **Ni `poleAjuste` ni el umbral cambian.** Con el umbral de ahora salen 49 adelantamientos sin contar la primera vuelta, y `calibra.ts` busca 47,5. Los umbrales de la tabla son orientativos, porque 18 carreras varían mucho.
+- **El ancho de la simulación** se vuelve a leer entre muestras, que van cada 23 m: 0,06 m de diferencia media, y hasta 0,43 donde la calle cambia de golpe. Los bordes que se ven no se mueven.
+- **Las partidas a medias se conservan** (`src/sim/origen.ts`), las de la versión anterior y las de la PR de México. Cada coche sigue en el mismo punto de la pista. La excepción son los que están en la parrilla, o llegando a ella tras una bandera roja: pasan a su casilla de ahora, para no quedar más allá del semáforo. Tras abrirla, la carrera no sigue igual que en la versión anterior.
+
 ## Cómo verla
 
-Con `npm run dev`: `/vuelta.html?circuito=baku&metro=2650` (con `&original`, la versión sin tramos) o `/?tramos=baku` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar baku` las descarga.
+Con `npm run dev`: `/vuelta.html?circuito=baku&metro=2797` (con `&original`, la versión sin tramos) o `/?tramos=baku` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar baku` las descarga.
 
 ## Fuentes
 
@@ -98,7 +134,7 @@ El modelo de satélite medía edificios. No hay LIDAR abierto. Se ha rehecho a m
 - **Muros lisos forrados de publicidad**, sin guardarraíl (`adWalls`).
 - **Ocho pórticos** más: 675, 820, 2175, 3710, 4100, 4635, 4920 y 5410 m (±30 m).
 - **La tribuna grande de fuera de la curva 16**, que no salía en las fotos de 2021 a 2023. Su distancia y su largo son estimados.
-- **La meta real está unos 165 m antes** que la del juego, según el cronómetro del vídeo. Moverla cambiaría los resultados y no se ha tocado.
+- **La meta real está unos 165 m antes** que la del juego, según el cronómetro del vídeo. Corregido el 31-12-2026, con mejores medidas: ver «Meta y salida».
 - **La frenada de la curva 1**: en la realidad hay un carril entero entre el piano y el muro. En el juego la calzada llega hasta el muro y el piano queda junto a él.
 
 ## Boxes
