@@ -261,6 +261,8 @@ test("los puentes admiten pilares medidos, juntos y con su ángulo", () => {
   const con = (b: object) => validarTrackVisualProfile({ ...clonarPerfil(getTrackVisual("austin")), bridges: [{ s: 1139, brand: 1, ...b }] }).ok;
   assert.equal(con({}), true);
   assert.equal(con({ right: 27, left: 42, angle: -8, cantilever: 1 }), true);
+  assert.equal(con({ right: 27, left: 42, cantilever: 1, cantileverNormal: -1 }), true);
+  assert.equal(con({ cantileverNormal: -1 }), false);
   assert.equal(con({ right: 27 }), false);
   assert.equal(con({ right: 27, left: 0 }), false);
   assert.equal(con({ right: 27, left: 42, angle: 80 }), false);
@@ -291,4 +293,13 @@ test("noTreeZones admite [s0, s1, lado, metros] y rechaza lo demás", () => {
   assert.equal(con([[900, 1250, 2, 50]]), false);
   assert.equal(con([[900, 1250, 0]]), false);
   assert.equal(con([900, 1250, 0, 50]), false);
+});
+
+test("ningún circuito publicado tiene errores que impidan guardar en el editor", () => {
+  const malos = Object.keys(CIRCUITS).flatMap((id) =>
+    analizarAvisos(getTrackVisual(id), buildTrack(CIRCUITS[id as keyof typeof CIRCUITS]))
+      .filter((a) => a.severidad === "error")
+      .map((a) => `${id}: ${a.mensaje}`));
+  assert.equal(Object.keys(CIRCUITS).length, 31);
+  assert.deepEqual(malos, []);
 });

@@ -63,9 +63,6 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "skyline_melbourne", nombre: "Skyline de Melbourne", sFrac: 0.5091, side: -1, dist: 235, height: 132, shape: "skyline", color: 0x5c738a, accent: 0xa6bacd, glow: 0xf2c94c, prompt: "Stylized low-poly Melbourne CBD glass skyscraper skyline with Eureka Tower seen across Albert Park Lake" },
     { id: "pabellon_albert_park", nombre: "Pabellón Albert Park", sFrac: 0.1491, side: 1, dist: 74, height: 22, shape: "canopy", color: 0xeef2f5, accent: 0x1680b8, prompt: "Stylized low-poly lakeside white tensile pavilion at Albert Park Melbourne" },
   ],
-  shanghai: [
-    { id: "loto_shanghai", nombre: "Pabellón del Loto", sFrac: 0.21, side: 1, dist: 96, height: 24, shape: "canopy", color: 0xebeef2, accent: 0xb82226, prompt: "Stylized low-poly lotus petal sculpted white race circuit grandstand canopy" },
-  ],
   suzuka: [
     { id: "noria", nombre: "Noria de Suzuka", sFrac: 0.78, side: 1, dist: 62, closeTrack: true, height: 64, shape: "ferris", color: 0xedf0f4, accent: 0xd42228, glow: 0xffd978, prompt: "Stylized low-poly white and red Suzuka Circuit Ferris wheel with A-frame support and gondolas" },
   ],

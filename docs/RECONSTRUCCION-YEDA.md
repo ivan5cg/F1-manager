@@ -144,3 +144,10 @@ Se han mirado las escapatorias y curvas desde arriba, las principales a bordo de
 - Cuál es la línea de meta: hay dos líneas de lado a lado, en 6112 y 177 m, y la parrilla pintada va de una a otra. En el juego la meta está en 0 m.
 - El peralte de la curva 13, que ya estaba declarado. Sin LIDAR abierto no se puede medir.
 - Rendimiento en un móvil. Pesa 1,25 M de triángulos como mucho; antes, 1,61 M.
+
+## Guardar desde el editor (31-12-2026)
+
+El editor no dejaba guardar porque los cuatro `wallMargins` (-1,2 a -1,3 m) daban error «sobre la pista». Ahora los cuatro `wallMargins` (-1,2 a -1,3 m) pasan a -0,7 m.
+
+- El editor estima el hueco con el ancho medio. El 3D usa el ancho local y 0,08 medias anchuras menos, así que estos márgenes siguen pidiendo la defensa sobre el asfalto y el 3D la deja a 0,42 m del piano, igual que antes.
+- Comprobado: con y sin reconstrucción, carrera con semilla 42, dobles paradas y bandera roja idéntica a la de los datos anteriores y sin contactos con muros. Sin medir en un móvil.

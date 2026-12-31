@@ -111,3 +111,10 @@ Se han mirado las curvas desde arriba, toda la vuelta a bordo y la pista mojada,
 - Los edificios de alrededor son los del juego, no los reales.
 - Rendimiento en un móvil.
 - **No se ha añadido a `muestras.npz`**: la mayoría de sus pianos son estimados.
+
+## Guardar desde el editor (31-12-2026)
+
+El editor no dejaba guardar porque los tres `wallMargins` (-1,2 / -1,3 / -1,2 m) daban error «sobre la pista». Ahora los tres `wallMargins` (-1,2 / -1,3 / -1,2 m) pasan a -0,8 m.
+
+- El editor estima el hueco con el ancho medio. El 3D usa el ancho local y 0,08 medias anchuras menos, así que estos márgenes siguen pidiendo la defensa sobre el asfalto y el 3D la deja a 0,42 m del piano, igual que antes.
+- Comprobado: con y sin reconstrucción, carrera con semilla 42, dobles paradas y bandera roja idéntica a la de los datos anteriores y sin contactos con muros. Sin medir en un móvil.
