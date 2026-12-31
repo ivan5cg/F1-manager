@@ -11,6 +11,7 @@ import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
 import { abrirHuecos, intervalos, medirCalzada, relieveComun, apoyosSalida, repartirPuente, sitioProtegido } from "../src/ui/map3d/conjunto";
+import { readdirSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
 import { arrAt, buildTrackData, lateralDe, sampleTrack, sitioCoche } from "../src/ui/map3d/trazado";
 import barcelona from "../data/circuitos/barcelona.json";
@@ -428,4 +429,12 @@ test("el pórtico de salida no recupera un pilar bloqueado por la calle de boxes
   assert.deepEqual(apoyosSalida(10, d => d < 0), [-10]);
   assert.deepEqual(apoyosSalida(10, d => d > 0), [10]);
   assert.deepEqual(apoyosSalida(10, () => false), []);
+});
+test("la pista no se hunde donde cruza por encima de una carretera",()=>{
+  // Un modelo del suelo mide lo de debajo del puente: en Nürburgring dejó tres hoyos de 5 a 7 m. En Spa el hoyo es Eau Rouge.
+  const tope:Record<string,number>={spa:4.5};
+  for(const f of readdirSync("data/circuitos").filter(f=>f.endsWith(".json"))){
+    const def=leer("data/circuitos/"+f),m:number[]=def.relieve.m,n=m.length,paso=buildTrack(def).length/n,k=Math.round(45/paso);
+    m.forEach((x,i)=>{const hondo=(m[(i+k)%n]+m[(i-k+n)%n])/2-x;assert.ok(hondo<(tope[def.id]??2),`${def.id} se hunde ${hondo.toFixed(1)} m en ${Math.round(i*paso)} m`)});
+  }
 });
