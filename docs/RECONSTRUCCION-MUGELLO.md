@@ -1,6 +1,6 @@
 # Reconstrucción de Mugello
 
-Vuelta completa de 5250 m en 13 tramos sobre ortofoto, con los peraltes y el desnivel medidos. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=mugello`. **Sin ese parámetro sí cambia el dibujo para todos los jugadores**: el relieve (`data/circuitos/mugello.json`), los peraltes y los puentes (`data/visuales/mugello.json`).
+Vuelta completa de 5250 m en 13 tramos sobre ortofoto, con los peraltes y el desnivel medidos. El eje no cambia. **El ancho y la entrada a boxes de la simulación, sí** (31-12-2026, abajo). Los tramos se ven en la carrera al añadir `?tramos=mugello`. **Sin ese parámetro sí cambia el dibujo para todos los jugadores**: el relieve (`data/circuitos/mugello.json`), los peraltes y los puentes (`data/visuales/mugello.json`).
 
 ![Antes y después](visuales/mugello/antes-despues.webp)
 
@@ -44,7 +44,7 @@ El error de borde es la distancia lateral media a 592 marcas claras de la foto. 
 ## Eje y anchura
 
 - El eje se aparta del centro real 0,48 m de mediana, 1,44 m en el percentil 95 y 2,19 m como mucho (metro 384). No pasa de 3 m en ningún sitio, así que **no se ha tocado** y no hay que recalibrar.
-- La calzada real mide 10,8 m de mediana. El juego usa 13 m en la simulación y en las vistas aéreas. No se ha cambiado.
+- El ancho de la simulación y de las vistas aéreas sale de los bordes medidos (`recentrar.ts mugello --solo-ancho`): 10,8 m de media, 10,0 de mediana y de 9,1 a 15,2. Antes, 13 m fijos.
 
 ## Relieve y peraltes
 
@@ -87,13 +87,23 @@ Lo de los puentes lo ven todos los jugadores.
 
 ## El carril de boxes real
 
-Medido en la foto, en metros de vuelta del juego. No se ha tocado el carril del juego.
+Medido en la foto, en metros de vuelta del juego. Desde el 31-12-2026, el carril del juego sigue este trazado (`pit` en `public/assets/env-tracks/mugello.json`, leído a mano sobre la foto enderezada, ±1 m).
 
 - **Entrada**: se separa por la derecha hacia 4845 m.
 - **Muro**: por la derecha, de 4990 a 100 m, a 12–13,5 m del eje. El carril va de 14 a 24 m y los garajes empiezan a 27 m.
 - **Salida**: se une a la pista entre 520 y 570 m.
-- **En el juego**: la simulación pone la entrada en 4869 m y el dibujo en 4809 m; la salida, en 260 y 460 m.
-- **Muro quitado**: el carril del juego sale por donde está el muro exterior de la salida real. De 100 a 235 m por la derecha no hay defensa (`sinDefensas`), para que los coches no la atraviesen.
+- **En el juego, la entrada**: la simulación entra en 4840 m, en la línea transversal pintada (antes, 4869). El carril va por el asfalto real y ya no cruza las flechas de 4860–4900 m.
+- **En el juego, la salida**: la simulación sale en 260 m, como antes. El carril se une hacia 345 m. La línea transversal donde acaba la salida real está en 541 m: no se ha llevado ahí.
+- **Muro quitado**: de 100 a 235 m por la derecha no hay defensa (`sinDefensas`). El carril ya no la cruza, pero los garajes del juego llegan hasta 210 m y los reales acaban antes.
+
+**Cambia los resultados.** No se ha tocado ningún ajuste:
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Pole, 6 semillas, frente al objetivo de 77,17 s | −0,40 s | −0,43 s |
+| Adelantamientos por carrera, 20 carreras (objetivo, 26; sin calibrar) | 49,1 | 45,6 |
+| Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 18,9 s | 18,9 s |
+| Choques entre coches dibujados, 8 carreras (contactos con muros) | 21 (0) | 25 (0) |
 
 ## Comprobaciones
 
@@ -112,7 +122,6 @@ Se han mirado todas las curvas en planta frente a la foto y las principales a bo
 
 ## Fallos del motor, sin tocar
 
-- **Entrada a boxes**: el carril dibujado cruza las flechas de 4860 a 4900 m.
 - **Saltos**: con los tramos, dos coches dan un salto de unos 6 m (4813 y 4534 m), más una frenada, un derrape y tres «movido» más que sin ellos, con la misma semilla.
 - **Cartel PIT EXIT** (239 m): arreglado el 31-12-2026. Ya no invade la calle; queda detrás del guardarraíl exterior y se lee a través de la reja.
 - **Choques en boxes**: 8, los mismos que sin los tramos.

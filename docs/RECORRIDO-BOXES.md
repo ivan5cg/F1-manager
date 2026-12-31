@@ -39,7 +39,7 @@ de la pista (positivos a la derecha): `latU = m / W_REAL`, `latM = 0` y ancla = 
 
 ## De dónde sale hoy
 
-- **`calleReal()`**: la polilínea real (`entorno.pit`), en los circuitos permanentes y en Singapur. Desde diciembre de 2026 se añaden nueve circuitos que antes usaban carril sintético: Portimão, Estambul, Lusail, Melbourne, Bakú (`useOsmPit: true`), Las Vegas (`useOsmPit: true`), Madrid (plano FIA 2026), Mónaco (`useOsmPit: true`, con boxes invertidos) y Shanghái (con `FILA_GARAJES` movida a `[5425, 325]`).
+- **`calleReal()`**: la polilínea real (`entorno.pit`), en los circuitos permanentes y en Singapur. La de Mugello está calcada sobre la foto. Desde diciembre de 2026 se añaden nueve circuitos que antes usaban carril sintético: Portimão, Estambul, Lusail, Melbourne, Bakú (`useOsmPit: true`), Las Vegas (`useOsmPit: true`), Madrid (plano FIA 2026), Mónaco (`useOsmPit: true`, con boxes invertidos) y Shanghái (con `FILA_GARAJES` movida a `[5425, 325]`).
 - **`calleSintetica()`**: paralela a la recta, a `pitOff` medias anchuras, en los demás (incluidos Yeda y Miami con `ejeInterior()`).
 
 En Miami y Yeda el asfalto y los coches comparten un eje calculado por `ejeInterior()`. El parámetro
@@ -86,7 +86,7 @@ Los valores de las dos primeras columnas se miden desde los garajes. Las dos sig
 | Mónaco | 30 | 20 | -305 | 295 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_monaco_grand_prix_-_race_directors_event_notes_-_circuit_map_pit_lane_map_ers_battery_containment_area_red_zones.pdf#page=3) (`env.pit` real, `useOsmPit`, invertido) |
 | Gilles Villeneuve | 75 | 16 | -463 | 399 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_canadian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_ers_battery_containment_area_red_zones.pdf#page=2) |
 | Monza | 46 | 42 | -249 | 492 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_italian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exit_map_quarantine_zone_and_red_zones.pdf#page=3) |
-| Mugello | 40 | 24 | -380 | 320 | [FIA 2020, pág. 11](https://www.fia.com/sites/default/files/decision-document/2020%20Tuscan%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=11) |
+| Mugello | 40 | 24 | -483 | 384 | [FIA 2020, pág. 11](https://www.fia.com/sites/default/files/decision-document/2020%20Tuscan%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=11) |
 | Nürburgring | 54 | 21 | -732 | 259 | [FIA 2020, pág. 13](https://www.fia.com/sites/default/files/decision-document/2020%20Eifel%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=13) |
 | Portimão | 60 | 35 | -420 | 310 | [FIA 2021, pág. 8](https://www.fia.com/sites/default/files/doc_7_-_2021_portuguese_grand_prix_-_race_directors_event_notes_version_2.pdf#page=8) (`env.pit` real desde `s=4215`) |
 | Sepang | 58 | 24 | -380 | 551 | Estimación local |
