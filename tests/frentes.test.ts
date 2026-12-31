@@ -34,3 +34,14 @@ test("delante de los edificios el suelo no trepa hacia la calle de arriba", () =
   assert.ok(Math.abs(ahora.altura(11, 200)) < 0.01 && ahora.altura(18, 200) < antes.altura(18, 200));
   assert.equal(ahora.altura(50, 200), antes.altura(50, 200));
 });
+test("el hotel de la horquilla deja libre el túnel que pasa por debajo", () => {
+  const o = new Obra(), planta: [number, number][] = [[0, 0], [60, 0], [60, 40], [0, 40]];
+  // el túnel cruza por x = 30, con el techo a 14 m; el resto baja hasta el suelo
+  o.hotel(planta, 18, (x) => (Math.abs(x - 30) < 12 ? 14 : 5));
+  const todo = [...o.pared, ...o.liso];
+  assert.ok(todo.length > 1000 && todo.every(Number.isFinite));
+  assert.equal(o.pared.length / 3, o.paredUv.length / 2);
+  assert.equal(o.liso.length, o.lisoColor.length);
+  for (let k = 0; k < todo.length; k += 3) if (Math.abs(todo[k] - 30) < 8) assert.ok(todo[k + 1] >= 14 - 1e-6, `baja a ${todo[k + 1]}`);
+  assert.ok(Math.min(...todo.filter((_, k) => k % 3 === 1)) < 6);
+});

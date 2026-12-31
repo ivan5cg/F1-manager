@@ -1,10 +1,14 @@
 // Lo que hay pegado a la calle donde el terreno sube de golpe (Mónaco): edificios de apartamentos con balcones o un muro de
 // mampostería con vegetación encima. Los estilos salen de fotos de la zona. Tapan el terreno, que ahí no se puede dibujar bien.
 // Solo es geometría: el perfil del terreno lo da quien llama. Solo es dibujo.
-export const ESTILOS = ["marmol", "columnas", "corrido", "cristal", "crema"] as const;
-export interface Frente { s0: number; s1: number; side: -1 | 1; muro?: number; edificio?: (typeof ESTILOS)[number]; plantas?: number;
+// @ts-expect-error three no lleva tipos
+import * as THREE from "three";
+export const ESTILOS = ["marmol", "columnas", "corrido", "cristal", "crema", "hotel"] as const;
+export interface Frente { s0: number; s1: number; side: -1 | 1; muro?: number; edificio?: Exclude<(typeof ESTILOS)[number], "hotel">; plantas?: number;
   /** Fachada recta entre s0 y s1, y qué parte ocupa (0–1): varios edificios pueden compartir la misma línea. */
-  recto?: readonly [number, number] }
+  recto?: readonly [number, number];
+  /** Con muro: metros de jardín arbolado detrás, haya ladera o no. */
+  jardin?: number }
 /** Un corte de la ladera: calle, sentido hacia fuera, metro desde el que se construye, altura del terreno sobre la calle y, si el corte acaba en otra calle, la de esa calle. */
 export interface Corte { x: number; y: number; z: number; rx: number; rz: number; desde: number; alturas: number[]; otraCalle?: number }
 export const PASO = 1; // m entre alturas del corte, empezando en «desde»
@@ -53,6 +57,7 @@ export class Obra {
 
   frente(f: Frente, cortes: Corte[]) {
     const { linea, fin } = lineas(cortes), n = cortes.length;
+    if (f.jardin) for (let i = 0; i < n; i++) { linea[i] = cortes[i].desde; fin[i] = Math.min(fin[i], linea[i] + f.jardin); }
     const p = (i: number, l: number, h: number): P3 => { const c = cortes[i]; return [c.x + c.rx * l, c.y + h, c.z + c.rz * l]; };
     const alto = f.edificio ? 0 : f.muro ?? 7, FILAS = 6;
     // el muro no sube más que la tierra que sujeta
@@ -84,11 +89,46 @@ export class Obra {
       // copas apretadas: setos junto al pretil y árboles detrás
       for (let k = 0; k < 9; k++) {
         const az = Math.abs(Math.sin(i * 12.9898 + k * 78.233 + f.s0) * 43758.5453) % 1, l = linea[i] + 1.4 + (fin[i] - linea[i] - 3.4) * ((k + az) / 9);
-        if (l < linea[i] + 1.3 || l > fin[i] - 1.8 || cruza(l + 2) || terreno(cortes, i, l) < 0.6) continue;
+        if (l < linea[i] + 1.3 || l > fin[i] - 1.8 || cruza(l + 2) || (!f.jardin && terreno(cortes, i, l) < 0.6)) continue;
         const [x, y, z] = p(i, l, Math.max(terreno(cortes, i, l), k < 2 ? muro[i] : 0)); this.plantas.push([x, y, z, az]);
       }
     }
     if (f.edificio) this.edificio(f, cortes, linea, fin);
+  }
+
+  /**
+   * El hotel de la horquilla, encima del túnel: bajo acristalado, cuatro plantas de terrazas tras una retícula de hormigón y ático.
+   * `calle` es la cota de su entrada y `pie(x, z)` hasta dónde baja cada fachada (sobre el túnel, solo hasta su techo).
+   */
+  hotel(planta: [number, number][], calle: number, pie: (x: number, z: number) => number) {
+    const e = ESTILOS.indexOf("hotel"), n = planta.length, BAJO = 4.6, PLANTA = 3.05, PLANTAS = 4, HORMIGON = [0.9, 0.82, 0.68], CANTO = [1, 0.93, 0.79], SOMBRA = [0.5, 0.46, 0.39];
+    const area = planta.reduce((s, a, i) => { const b = planta[(i + 1) % n]; return s + a[0] * b[1] - b[0] * a[1]; }, 0), sg = Math.sign(area), techo = calle + BAJO + PLANTAS * PLANTA;
+    planta.forEach((a, i) => {
+      const b = planta[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], fx = t[1] * sg, fz = -t[0] * sg;
+      const vanos = Math.max(1, Math.round(L / 3.6)), en = (u: number, fuera: number, y: number): P3 => [a[0] + t[0] * L * u + fx * fuera, y, a[1] + t[1] * L * u + fz * fuera];
+      for (let k = 0; k < vanos; k++) {
+        const u0 = k / vanos, u1 = (k + 1) / vanos, m = en((u0 + u1) / 2, 0, 0), y0 = Math.min(calle, pie(m[0], m[2])), c0 = (k % 3) / 3, c1 = c0 + 1 / 3;
+        if (y0 < calle - 0.1) this.plano(en(u0, 0, y0), en(u1, 0, y0), en(u1, 0, calle), en(u0, 0, calle), HORMIGON);
+        this.tela(en(u0, -0.4, calle), en(u1, -0.4, calle), en(u1, -0.4, calle + BAJO), en(u0, -0.4, calle + BAJO), e, true, c0, c1);
+        for (let q = 0; q <= PLANTAS; q++) {
+          const y = calle + BAJO + q * PLANTA, alto = q === PLANTAS ? 0.95 : 0.22;
+          this.plano(en(u0, 1.3, y - 0.3), en(u1, 1.3, y - 0.3), en(u1, 1.3, y + alto), en(u0, 1.3, y + alto), CANTO);
+          this.plano(en(u0, -0.4, y - 0.3), en(u1, -0.4, y - 0.3), en(u1, 1.3, y - 0.3), en(u0, 1.3, y - 0.3), SOMBRA);
+          this.plano(en(u0, -0.4, y + 0.02), en(u1, -0.4, y + 0.02), en(u1, 1.3, y + 0.02), en(u0, 1.3, y + 0.02), CANTO);
+          if (q === PLANTAS) continue;
+          this.tela(en(u0, -0.4, y), en(u1, -0.4, y), en(u1, -0.4, y + PLANTA), en(u0, -0.4, y + PLANTA), e, false, c0, c1);
+          // pilar entre vanos, a ras del canto
+          const w = 0.17 / L;
+          this.plano(en(u0 - w, 1.32, y), en(u0 + w, 1.32, y), en(u0 + w, 1.32, y + PLANTA), en(u0 - w, 1.32, y + PLANTA), CANTO);
+          for (const v of [u0 - w, u0 + w]) this.plano(en(v, 1.32, y), en(v, -0.4, y), en(v, -0.4, y + PLANTA), en(v, 1.32, y + PLANTA), HORMIGON);
+        }
+      }
+    });
+    // azotea, y un ático más pequeño encogido hacia el centro
+    const c = [0, 1].map((k) => planta.reduce((s, p) => s + p[k], 0) / n), atico = planta.map((p) => [c[0] + (p[0] - c[0]) * 0.8, c[1] + (p[1] - c[1]) * 0.86]);
+    const tapa = (f: number[][], y: number, color: P3) => { for (const t of triangula(f)) { for (const k of t) { this.liso.push(f[k][0], y, f[k][1]); this.lisoColor.push(...color); } } };
+    tapa(planta, techo, [0.6, 0.57, 0.52]); tapa(atico, techo + 3.3, CANTO); tapa(planta, Math.min(calle, techo) - 0.05, SOMBRA);
+    atico.forEach((a, i) => { const b = atico[(i + 1) % n]; this.tela([a[0], techo, a[1]], [b[0], techo, b[1]], [b[0], techo + 3.3, b[1]], [a[0], techo + 3.3, a[1]], e, false, 0, Math.min(1, Math.max(0.33, Math.hypot(b[0] - a[0], b[1] - a[1]) / 12))); });
   }
 
   private edificio(f: Frente, cortes: Corte[], linea: number[], fin: number[]) {
@@ -139,6 +179,7 @@ export class Obra {
   }
 }
 
+const triangula = (f: number[][]) => THREE.ShapeUtils.triangulateShape(f.map(([x, z]) => new THREE.Vector2(x, z)), []);
 const lienzo = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 const azar = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
@@ -184,5 +225,8 @@ export function lienzoFachadas(): HTMLCanvasElement {
   // 4 · crema liso, también para las traseras
   y = 4 * H; r(0, y, W, H, "#d3c4a5"); for (const x of [40, 170, 300, 420]) { ventana(x, y + 48, 60, 144, "#6a6d68", "#f1e8d4"); r(x - 22, y + 48, 16, 100, "#7d9094"); }
   r(W, y, W, H, "#b8a88b"); for (const x of [40, 210, 380]) ventana(W + x, y + 50, 96, 142, "#454a4b", "#e2d5b8");
+  // 5 · hotel de la horquilla: cristaleras hondas con barandilla de vidrio; abajo, el vestíbulo
+  y = 5 * H; r(0, y, W, H, "#8c8270"); for (let x = 0; x < 3; x++) { const x0 = x * W / 3; ventana(x0 + 12, y + 22, W / 3 - 24, 170, x === 1 ? "#a3aeaa" : "#7f8c8a", "#b5aa94"); r(x0 + 8, y + 120, W / 3 - 16, 72, "rgba(150,170,168,.45)"); r(x0 + 8, y + 116, W / 3 - 16, 5, "#c9c5b8"); }
+  r(W, y, W, H, "#2b3130"); for (let x = 0; x < W; x += 64) { ventana(W + x + 4, y + 62, 56, 130, "#6d7f7c", "#454b48"); } r(W, y, W, 40, "#4f7f74"); for (let x = 0; x < W; x += 32) r(W + x, y, 3, 40, "#86b3a6"); r(W, y + 40, W, 8, "#b9b4a4");
   return c;
 }

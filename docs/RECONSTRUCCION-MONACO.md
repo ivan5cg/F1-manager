@@ -156,9 +156,13 @@ Se han mirado todas las curvas desde arriba y a bordo, el túnel por dentro, la 
 
 ## El puerto
 
-`scripts/puerto.ts` escribe la clave `puerto` de `public/assets/env-tracks/monaco.json`: la orilla, los pantalanes y la piscina de OpenStreetMap, y 478 barcos en las filas de amarre leídas sobre la foto. Los barcos son de relleno: su número y eslora se parecen a los de la foto, pero no son los de un día concreto. `src/ui/map3d/puerto.ts` lo dibuja y quita las casas del muelle. Si se regenera ese archivo con `entorno.py`, hay que volver a pasar `puerto.ts`.
+`scripts/puerto.ts` escribe la clave `puerto` de `public/assets/env-tracks/monaco.json`: la orilla, los pantalanes, la piscina y la planta del hotel de la horquilla de OpenStreetMap, y 478 barcos en las filas de amarre leídas sobre la foto. Los barcos son de relleno: su número y eslora se parecen a los de la foto, pero no son los de un día concreto. `src/ui/map3d/puerto.ts` lo dibuja y quita las casas del muelle. Si se regenera ese archivo con `entorno.py`, hay que volver a pasar `puerto.ts`.
 
 La tribuna de Tabac son dos gradas rectas de 42 y 48 m: la grande de la realidad no cabe junto a boxes. Su sitio es estimado.
+
+## El hotel de la horquilla
+
+El Fairmont (antes Loews) está al fondo de la horquilla y encima del túnel. Su planta es la de OpenStreetMap (relación 2093796), en `puerto.hotel` de `env-tracks/monaco.json`, y lo dibuja `Obra.hotel` en `src/ui/map3d/frentes.ts`: bajo acristalado, cuatro plantas de terrazas y ático, contadas sobre las fotos. Donde pasa la pista no baja del techo del túnel. No lleva su nombre ni sus logotipos, y no están los dos patios interiores.
 
 ## Los frentes de edificios
 
@@ -166,6 +170,7 @@ La ladera sube 30 m en 20 m de ancho entre el puerto y la avenida de Ostende, y 
 
 | Metros | Qué es | Estilo |
 |---|---|---|
+| 1200–1286, derecha | Jardín en la ladera del Casino, que tenía casas inventadas | `muro` y `jardin` |
 | 1326–1404, izquierda | Muro de mampostería de la bajada del Loews | `muro` de 9 m |
 | 1924–1966 | Muro junto a la salida del túnel | `muro` de 7 m, estimado |
 | 1968–2036 | Edificio crema tras el túnel | `crema`, estimado |

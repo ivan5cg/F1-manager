@@ -3596,8 +3596,14 @@ function* buildWorld() {
       }
       o.frente(f, cortes);
       const { linea, fin } = lineas(cortes);
-      cortes.forEach((c, i) => { for (let d = linea[i] - 2; d < fin[i] + 1; d++) for (const t of [-2, 0, 2]) enFrente.add(celdaFrente(c.x + c.rx * d - c.rz * t, c.z + c.rz * d + c.rx * t)); });
+      cortes.forEach((c, i) => { for (let d = (f.jardin ? c.desde : linea[i]) - 2; d < Math.min(fin[i], f.jardin ? c.desde + f.jardin : 999) + 1; d++) for (const t of [-2, 0, 2]) enFrente.add(celdaFrente(c.x + c.rx * d - c.rz * t, c.z + c.rz * d + c.rx * t)); });
       yield;
+    }
+    // el hotel de la horquilla: su entrada, a la altura de la punta; por encima del túnel no baja de su techo
+    const planta = T.env?.puerto?.hotel;
+    if (planta) {
+      const calle = T.H[Math.floor(1290 / T.ds) % n] - 0.2;
+      o.hotel(planta, calle, (x, z) => { const d = trackDist(x, z); return d < 34 && enTunel(tdNear * T.ds, 12) ? T.H[tdNear] + 8.2 : terrH(x, z) - 1; });
     }
     const malla = (pos, mat, uv, color) => {
       if (!pos.length) return;
@@ -3610,8 +3616,10 @@ function* buildWorld() {
     const textura = (c) => { const t = srgb(new THREE.CanvasTexture(c)); t.anisotropy = 4; return t; };
     const piedra = textura(lienzoMuro()); piedra.wrapS = piedra.wrapT = THREE.RepeatWrapping;
     malla(o.muro, new THREE.MeshStandardMaterial({ map: piedra, roughness: 0.95, side: THREE.DoubleSide }), o.muroUv);
-    if (o.pared.length) malla(o.pared, new THREE.MeshStandardMaterial({ map: textura(lienzoFachadas()), roughness: 0.7, side: THREE.DoubleSide }), o.paredUv);
-    malla(o.liso, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), null, o.lisoColor);
+    // un poco de luz propia: hace de rebote de la calle en las fachadas en sombra
+    const fachadas = textura(lienzoFachadas());
+    malla(o.pared, new THREE.MeshStandardMaterial({ map: fachadas, emissiveMap: fachadas, emissive: 0xffffff, emissiveIntensity: 0.14, roughness: 0.7, side: THREE.DoubleSide }), o.paredUv);
+    malla(o.liso, new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffe9c8, emissiveIntensity: 0.09, roughness: 0.85, side: THREE.DoubleSide }), null, o.lisoColor);
     malla(o.jardin, new THREE.MeshStandardMaterial({ color: 0x4a5c36, roughness: 1, side: THREE.DoubleSide }));
     yield;
     const VERDES = [0x3f5a2c, 0x4d6a35, 0x35502a, 0x5b7540], mata = new THREE.IcosahedronGeometry(1, 1), v = mata.attributes.position;
@@ -5124,7 +5132,7 @@ function* buildWorld() {
       return wp.lw * W_REAL * T.wr[i] + wp.lm + wp.thick + 0.55;
     };
     const sitio = (x, z) => {
-      if (enFrente.has(celdaFrente(x, z)) || troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
+      if (enFrente.has(celdaFrente(x, z)) || T.env?.puerto?.enHotel(x, z) || troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
       const i = tdNear, p = sample(i * T.ds, mkS()), lat = (x - p.x) * p.rx + (z - p.z) * p.rz;
       return Math.abs(lat) > bordePublico(i, Math.sign(lat)) + 1.8 &&
         !tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1)) &&
@@ -5513,7 +5521,7 @@ function* buildWorld() {
       for (const [px, pz] of P) {
         const td = trackDist(px, pz), i = tdNear, sm = i * T.ds;
         const need = Math.max(T.SH * T.Wov + 8, T.SH * W_REAL * T.wr[i] + Math.max(T.rP[i], T.rO[i]) + 32);
-        if (td < need || T.env.wet(px, pz) || T.env.puerto?.enExplanada(px, pz)) { ok = false; break; }
+        if (td < need || T.env.wet(px, pz) || T.env.puerto?.enExplanada(px, pz) || T.env.puerto?.enHotel(px, pz) || enFrente.has(celdaFrente(px, pz))) { ok = false; break; }
         if (realPit && realPit.dist(px, pz) < 25) { ok = false; break; }
         sample(sm, sq);
         const sg = (px - sq.x) * sq.rx + (pz - sq.z) * sq.rz >= 0 ? 1 : -1, run0 = T.SH * W_REAL * T.wr[i] + (sg === PS ? T.rP[i] : T.rO[i]);
@@ -5667,6 +5675,7 @@ function* buildWorld() {
             T.env.wet(pc.x + pc.rx * lat1 + btx, pc.z + pc.rz * lat1 + btz) ||
             T.env.wet(pc.x + pc.rx * lat1 - btx, pc.z + pc.rz * lat1 - btz) ||
             // ni en el muelle ni en la explanada del puerto
+            (enFrente.size && [lat0, latC, lat1].some((l) => [0, 0.5, 1, -0.5, -1].some((k) => enFrente.has(celdaFrente(pc.x + pc.rx * l + btx * k, pc.z + pc.rz * l + btz * k))))) ||
             (T.env.puerto && [lat0, latC, lat1].some((l) => [0, 1, -1].some((k) => !T.env.puerto.casa(pc.x + pc.rx * l + btx * k, pc.z + pc.rz * l + btz * k))))
           );
           // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres

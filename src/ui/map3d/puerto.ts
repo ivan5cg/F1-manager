@@ -1,13 +1,13 @@
 // Puerto a escala real (Mónaco): orilla, pantalanes y amarres de env-tracks/ID.json («puerto», lo escribe scripts/puerto.ts).
 // La rejilla de alturas del entorno es demasiado gruesa para una dársena junto a la pista. Solo es dibujo.
-export interface DatosPuerto { agua: number[]; pantalanes: number[][]; barcos: number[][]; sinCasas: number[]; piscina?: number[] }
+export interface DatosPuerto { agua: number[]; pantalanes: number[][]; barcos: number[][]; sinCasas: number[]; piscina?: number[]; hotel?: number[] }
 type P2 = [number, number];
-const CELDA = 2.5, AGUA = 1, SIN_CASAS = 2, MUELLE = 24; // m sin edificios junto al agua
+const CELDA = 2.5, AGUA = 1, SIN_CASAS = 2, HOTEL = 4, MUELLE = 24; // m sin edificios junto al agua
 
 /** Mapa de celdas con el agua y la explanada, para preguntar en cualquier punto de la escena (x, z). */
 export function creaPuerto(d: DatosPuerto, cx: number, cy: number) {
   const anillo = (p: number[]): P2[] => Array.from({ length: p.length / 2 }, (_, i) => [p[2 * i] - cx, cy - p[2 * i + 1]]);
-  const agua = anillo(d.agua), explanada = anillo(d.sinCasas), todos = agua.concat(explanada);
+  const agua = anillo(d.agua), explanada = anillo(d.sinCasas), hotel = d.hotel ? anillo(d.hotel) : null, todos = agua.concat(explanada, hotel ?? []);
   const x0 = Math.min(...todos.map((p) => p[0])) - 5, z0 = Math.min(...todos.map((p) => p[1])) - 5;
   const nx = Math.ceil((Math.max(...todos.map((p) => p[0])) + 5 - x0) / CELDA), nz = Math.ceil((Math.max(...todos.map((p) => p[1])) + 5 - z0) / CELDA);
   const celdas = new Uint8Array(nx * nz);
@@ -19,7 +19,7 @@ export function creaPuerto(d: DatosPuerto, cx: number, cy: number) {
       for (let c = 0; c + 1 < cortes.length; c += 2) for (let i = Math.max(0, Math.ceil((cortes[c] - x0) / CELDA - 0.5)); i < nx && x0 + (i + 0.5) * CELDA < cortes[c + 1]; i++) celdas[j * nx + i] |= bit;
     }
   };
-  pinta(agua, AGUA); pinta(explanada, SIN_CASAS);
+  pinta(agua, AGUA); pinta(explanada, SIN_CASAS); if (hotel) pinta(hotel, HOTEL);
   const en = (x: number, z: number) => {
     const i = Math.floor((x - x0) / CELDA), j = Math.floor((z - z0) / CELDA);
     return i < 0 || j < 0 || i >= nx || j >= nz ? 0 : celdas[j * nx + i];
@@ -33,10 +33,11 @@ export function creaPuerto(d: DatosPuerto, cx: number, cy: number) {
   return {
     agua, hayAgua, cercaAgua,
     enExplanada: (x: number, z: number) => (en(x, z) & SIN_CASAS) > 0,
-    /** Ni en la explanada ni en el muelle hay casas. */
-    casa: (x: number, z: number) => !(en(x, z) & SIN_CASAS) && !cercaAgua(x, z, MUELLE),
+    /** Ni en la explanada, ni en el muelle, ni en el hotel hay casas. */
+    casa: (x: number, z: number) => !(en(x, z) & (SIN_CASAS | HOTEL)) && !cercaAgua(x, z, MUELLE),
     pantalanes: d.pantalanes.map(anillo),
     piscina: d.piscina ? anillo(d.piscina) : null,
+    hotel, enHotel: (x: number, z: number) => (en(x, z) & HOTEL) > 0,
     /** [x, z, eslora, ángulo sobre el eje Y] */
     barcos: d.barcos.map(([x, y, l, a]) => [x - cx, cy - y, l, a]),
   };

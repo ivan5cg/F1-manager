@@ -744,12 +744,13 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     else raw.frentes.forEach((z, i) => {
       const f = `${pref}frentes[${i}]`;
       if (!esObj(z)) { errores.push(`${f} debe ser un objeto.`); return; }
-      compruebaClaves(z, new Set(["s0", "s1", "side", "muro", "edificio", "plantas", "recto"]), f, errores);
+      compruebaClaves(z, new Set(["s0", "s1", "side", "muro", "edificio", "plantas", "recto", "jardin"]), f, errores);
       if (!esNum(z.s0) || !esNum(z.s1) || !esSide2(z.side)) errores.push(`${f} requiere s0, s1 y side (-1 o 1).`);
       if ((z.muro === undefined) === (z.edificio === undefined)) errores.push(`${f} lleva muro o edificio, uno de los dos.`);
       if (z.muro !== undefined && !esNum(z.muro)) errores.push(`${f}.muro debe ser la altura en metros.`);
-      if (z.edificio !== undefined && !(ESTILOS as readonly unknown[]).includes(z.edificio)) errores.push(`${f}.edificio debe ser ${ESTILOS.join(", ")}.`);
+      if (z.edificio !== undefined && !(ESTILOS as readonly unknown[]).includes(z.edificio) || z.edificio === "hotel") errores.push(`${f}.edificio debe ser ${ESTILOS.join(", ")}.`);
       if (z.recto !== undefined && !(Array.isArray(z.recto) && z.recto.length === 2 && z.recto.every(esNum))) errores.push(`${f}.recto debe ser [desde, hasta], de 0 a 1.`);
+      if (z.jardin !== undefined && !esNum(z.jardin)) errores.push(`${f}.jardin debe ser el fondo en metros.`);
       if (z.plantas !== undefined && !esNum(z.plantas)) errores.push(`${f}.plantas debe ser un número.`);
     });
   }

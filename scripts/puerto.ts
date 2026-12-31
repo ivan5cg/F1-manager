@@ -3,6 +3,7 @@
 //   npx tsx scripts/puerto.ts [osm.json]     sin fichero, lo baja de Overpass
 // - agua y pantalanes: OpenStreetMap (ODbL), relación 2221179 (Port Hercule) y man_made=pier.
 // - piscina: la de los juegos náuticos, OpenStreetMap.
+// - hotel: la planta del de la horquilla, OpenStreetMap.
 // - barcos: filas de amarre leídas sobre la foto de un fin de semana de gran premio (fuentes.json, «foto»).
 // - sinCasas: la explanada entre la recta de meta y el puerto, donde solo hay tribunas, la piscina y carpas.
 import {creaPuerto} from "../src/ui/map3d/puerto";
@@ -47,7 +48,7 @@ const SUELTOS:[Punto,number,number][]=[
 ];
 async function osm(){
   if(process.argv[2])return JSON.parse(readFileSync(process.argv[2],"utf8"));
-  const q=`[out:json][timeout:40];(relation(2221179);way["man_made"="pier"](${CAJA});way(167625723););out geom;`;
+  const q=`[out:json][timeout:40];(relation(2221179);way["man_made"="pier"](${CAJA});way(167625723);relation(2093796););out geom;`;
   const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:new URLSearchParams({data:q}),headers:{"User-Agent":"muro-de-boxes/1.0"}});
   if(!r.ok)throw Error("Overpass "+r.status);return r.json();
 }
@@ -62,6 +63,7 @@ async function principal(){
   if(igual(agua[0],agua.at(-1)!))agua.pop();
   const pantalanes=elements.filter((e:any)=>e.tags?.man_made==="pier"&&e.geometry?.length>3).map((e:any)=>de(e.geometry).slice(0,-1));
   const piscina=de(elements.find((e:any)=>e.id===167625723).geometry).slice(0,-1); // la olímpica del Stade Nautique
+  const hotel=de(elements.find((e:any)=>e.id===2093796).members.find((x:any)=>x.role==="outer").geometry).slice(0,-1); // el de la horquilla, encima del túnel
   const orilla=creaPuerto({agua:plano(agua),pantalanes:[],barcos:[],sinCasas:[]},0,0);
   let semilla=7;const azar=()=>(semilla=(semilla*1664525+1013904223)>>>0)/4294967296,barcos:number[][]=[];
   for(const [,p,q,lado,e0,e1,paso] of FILAS){
@@ -73,7 +75,7 @@ async function principal(){
   for(const [p,r,L] of SUELTOS){const c=m(p);barcos.push([r1(c[0]),r1(c[1]),L,+(r*Math.PI/180+giro).toFixed(2)])}
   const sinCasas:Punto[]=[];for(let s=2385;s<t.L+215;s+=12){const q:any=sampleTrack(t,s,{});sinCasas.push([q.x+t.cx,-q.z+t.cy])}
   const env=JSON.parse(readFileSync(RUTA,"utf8"));
-  env.puerto={fuente:"OpenStreetMap (ODbL) y amarres leídos sobre foto aérea",agua:plano(agua),pantalanes:pantalanes.map(plano),piscina:plano(piscina),barcos,sinCasas:plano(sinCasas)};
+  env.puerto={fuente:"OpenStreetMap (ODbL) y amarres leídos sobre foto aérea",agua:plano(agua),pantalanes:pantalanes.map(plano),piscina:plano(piscina),hotel:plano(hotel),barcos,sinCasas:plano(sinCasas)};
   writeFileSync(RUTA,JSON.stringify(env));
   console.log(`agua ${agua.length} puntos, ${pantalanes.length} pantalanes, ${barcos.length} barcos`,agua.slice(0,2),t.cx,t.cy);
 }
