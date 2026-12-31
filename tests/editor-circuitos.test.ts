@@ -294,3 +294,12 @@ test("noTreeZones admite [s0, s1, lado, metros] y rechaza lo demás", () => {
   assert.equal(con([[900, 1250, 0]]), false);
   assert.equal(con([900, 1250, 0, 50]), false);
 });
+
+test("ningún circuito publicado tiene errores que impidan guardar en el editor", () => {
+  const malos = Object.keys(CIRCUITS).flatMap((id) =>
+    analizarAvisos(getTrackVisual(id), buildTrack(CIRCUITS[id as keyof typeof CIRCUITS]))
+      .filter((a) => a.severidad === "error")
+      .map((a) => `${id}: ${a.mensaje}`));
+  assert.equal(Object.keys(CIRCUITS).length, 31);
+  assert.deepEqual(malos, []);
+});

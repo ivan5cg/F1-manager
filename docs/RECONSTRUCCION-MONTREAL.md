@@ -139,3 +139,10 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - **Peraltes**: medidos el 24-12-2026 en el LIDAR de 1 m de Canadá (residuo de 1 cm). Ninguna curva llega a 2°, así que no se ha puesto ninguno.
 - Las alturas y formas de los pianos y las defensas.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Guardar desde el editor (31-12-2026)
+
+El editor no dejaba guardar porque el quinto `wallMargins` (3945–4050 m) daba error «sobre la pista». Ahora el quinto `wallMargins` (3945–4050 m) pasa de -1,8 a -1,5 m.
+
+- El editor estima el hueco con el ancho medio. El 3D usa el ancho local y 0,08 medias anchuras menos, así que estos márgenes siguen pidiendo la defensa sobre el asfalto y el 3D la deja a 0,42 m del piano, igual que antes.
+- Comprobado: con y sin reconstrucción, carrera con semilla 42, dobles paradas y bandera roja idéntica a la de los datos anteriores y sin contactos con muros. Sin medir en un móvil.
