@@ -2553,14 +2553,16 @@ function* buildWorld() {
   };
   // Donde lo tapan la calzada o la escapatoria, el arcén se hunde. Cada cinta parte sus tramos por su diagonal, y en una
   // curva con pendiente la hierba asomaba en cuñas sobre el asfalto.
-  // Sin reconstrucción y con medidas (vis.sinTramos), entre la pista y la defensa hay césped: solo se pinta la grava.
+  // Sin reconstrucción y con medidas (vis.sinTramos), entre la pista y la defensa hay césped: solo se pinta la grava,
+  // salvo donde se hayan cambiado las capas del perfil.
   const medido = tramos.length ? undefined : vis.sinTramos;
-  const conEscape = !medido && (!street || !!vis.runoffZones?.length);
+  const sueloEditado = (k, abs) => !!T.sueloEditado?.[abs < 0 ? 0 : 1][mod(k, n)];
+  const conEscape = (i, lado) => (medido ? T.escapatoriaBaseEditada || sueloEditado(i, lado * T.PS) : !street || !!vis.runoffZones?.length);
   const escape = (i, r) => [i - 1, i, i + 1].every((k) => r[(k + n) % n] > 0.15);
   const bajoEscape = (i, wp, r, lado, fin, y, bk) => {
     // en un puente el arcén se recoge: nada puede sobresalir de su borde
     if (bk > 0) return [1 / 3, 2 / 3].map((t) => [lado * (1 + (fin[0] - 1) * t), lado * fin[1] * t, y * t, 0]);
-    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape && d > 1.6 && total > d && escape(i, r);
+    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape(i, lado) && d > 1.6 && total > d && escape(i, r);
     const en = (m) => (tapa ? -0.4 : y * clamp(m / Math.max(0.1, total), 0, 1));
     const a = Math.min(0.4, d * 0.25), b = d - a;
     return [[lado, lado * a, en(a), 0], [lado * wp.lw, lado * (wp.lm - a), en(b), 0]];
@@ -2657,6 +2659,20 @@ function* buildWorld() {
     };
     const rOCols = columnasEscape("O", -1), rPCols = columnasEscape("P", 1);
     yield;
+    // Los tramos seguidos de un lado que pintan las capas del perfil: la vuelta entera, o solo lo que se ha cambiado.
+    const trechos = (signo) => {
+      const abs = signo * T.PS;
+      if (!medido || sueloEditado(0, abs) && Array.from({ length: n }, (_, i) => i).every((i) => sueloEditado(i, abs))) return [[0, n]];
+      const r = [];
+      for (let i = 0; i < n; i++) {
+        if (!sueloEditado(i, abs) || sueloEditado((i - 1 + n) % n, abs)) continue;
+        let k = 1;
+        while (sueloEditado((i + k) % n, abs)) k++;
+        r.push([i, k]);
+      }
+      return r;
+    };
+    const lados = [["O", absO, rOCols], ["P", absP, rPCols]];
     if (medido) {
       const gMat = ribbonMat(bio.gravel, 4, -3);
       for (const z of medido.grava) {
@@ -2668,27 +2684,38 @@ function* buildWorld() {
           const k = Math.max(1, z.puntos.findIndex((q) => mod(q.s - s0, T.L) >= x));
           const a = z.puntos[k - 1], b = z.puntos[k], t = clamp((x - mod(a.s - s0, T.L)) / (mod(b.s - a.s, T.L) || 1), 0, 1);
           const tope = wallPos(i, lado).distFromEdge;
-          const desde = Math.min(tope, a.desde + (b.desde - a.desde) * t), hasta = Math.min(tope, a.hasta + (b.hasta - a.hasta) * t);
+          const desde = Math.min(tope, a.desde + (b.desde - a.desde) * t);
+          const hasta = sueloEditado(i, z.side) ? desde : Math.min(tope, a.hasta + (b.hasta - a.hasta) * t);
           const cols = [[signo, signo * desde, .0175, 0], [signo, signo * hasta, .0175, hasta - desde]];
           return signo > 0 ? cols : cols.reverse();
         }, gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
       }
-    } else if (painted && hasCustomGravel) {
+    }
+    // cambiar la escapatoria base la enseña en toda la vuelta, por debajo de la grava medida
+    if (medido && T.escapatoriaBaseEditada) {
+      for (const [, signo, columnas] of lados) {
+        ribbon(0, n, i => columnas(i, 1, .0138), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
+      }
+    }
+    if (painted && hasCustomGravel) {
       const gMat = ribbonMat(bio.gravel, 4, -3);
       // La grava entra desde el muro. Su borde y el final del asfalto
       // comparten la misma sección, incluida la transición al arcén.
-      for (const [lado, signo, columnas] of [["O", absO, rOCols], ["P", absP, rPCols]]) {
+      for (const [lado, signo, columnas] of lados) {
         const inicio = (i, ga) => {
           const total = wallPos(i, lado).distFromEdge + .2;
           return total + (Math.min(total, ga.startOffset) - total) * ga.k;
         };
-        ribbon(0, n, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
-        ribbon(0, n, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        for (const [i0, cnt] of trechos(signo)) {
+          ribbon(i0, cnt, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
+          ribbon(i0, cnt, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        }
       }
     } else {
       const rl = painted ? "escapatorias" : "grava";
-      ribbon(0, n, i => rOCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
-      ribbon(0, n, i => rPCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
+      for (const [, signo, columnas] of lados) {
+        for (const [i0, cnt] of trechos(signo)) ribbon(i0, cnt, i => columnas(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
+      }
     }
     yield;
     if (painted && normStrips.length) {

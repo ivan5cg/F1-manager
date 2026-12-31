@@ -5,6 +5,8 @@ import { CIRCUITS } from "../src/ui/data";
 import { buildTrack } from "../src/sim/track";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { getTrackVisual, setTrackVisualOverride } from "../src/ui/trackVisuals";
+import { cambiosSinTramos } from "../src/ui/map3d/sinTramos";
+import { aplicarCambioEnLote, guardarListaCapa } from "../src/ui/editor/estado";
 
 test("las defensas medidas se aplican solo al circuito sin tramos", () => {
   const track = buildTrack(CIRCUITS.melbourne) as any, vis = getTrackVisual("melbourne");
@@ -22,4 +24,57 @@ test("las defensas medidas se aplican solo al circuito sin tramos", () => {
     const sin = buildTrackData(track, "melbourne", null, 2.15, conTramos) as any;
     for (const k of ["rO", "rP", "wOffO", "wOffP"]) assert.deepEqual(reconstruido[k], sin[k], k + " cambia con tramos");
   } finally { setTrackVisualOverride("melbourne", null); }
+});
+
+/** Construye el circuito sin tramos con ese perfil, pasado antes por JSON como al guardarlo y recargarlo. */
+function conPerfil(perfil: unknown) {
+  const track = buildTrack(CIRCUITS.melbourne) as any;
+  setTrackVisualOverride("melbourne", JSON.parse(JSON.stringify(perfil)));
+  try { return buildTrackData(track, "melbourne", null) as any; }
+  finally { setTrackVisualOverride("melbourne", null); }
+}
+const marcados = (T: any) => (T.sueloEditado as Uint8Array[]).map((m) => Array.from(m, (x, i) => (x ? Math.round(i * T.ds) : -1)).filter((s) => s >= 0));
+
+test("sin cambios en las capas mandan las medidas en toda la vuelta", () => {
+  const vis = getTrackVisual("melbourne"), T = conPerfil(vis);
+  assert.deepEqual(marcados(T), [[], []]);
+  assert.equal(T.escapatoriaBaseEditada, false);
+});
+
+test("cambiar una escapatoria en el editor se ve sin tramos, solo en su trecho, y sigue tras recargar", () => {
+  const vis = getTrackVisual("melbourne"), antes = conPerfil(vis);
+  // la de [992, 1136] por la izquierda
+  const i = vis.runoffZones!.findIndex((z) => z[0] === 992);
+  const editado = aplicarCambioEnLote(vis, [{ capa: "escapatorias", indice: i }], { width: 2 });
+  const T = conPerfil(editado), en = (T0: any, s: number) => T0.rO[Math.floor(s / T0.ds)] + T0.rP[Math.floor(s / T0.ds)];
+  const [izq, der] = marcados(T);
+  assert.ok(izq.includes(1064) || izq.some((s) => Math.abs(s - 1064) < 4));
+  assert.ok(izq.every((s) => s > 992 - 20 && s < 1136 + 20));
+  assert.deepEqual(der, []);
+  assert.notDeepEqual([...T.rO, ...T.rP], [...antes.rO, ...antes.rP]);
+  for (const s of [200, 2200, 4420]) assert.equal(en(T, s), en(antes, s), "cambia lejos de lo editado, en " + s);
+  // deshacer el cambio devuelve las medidas
+  assert.deepEqual(marcados(conPerfil(aplicarCambioEnLote(editado, [{ capa: "escapatorias", indice: i }], { width: 24 }))), [[], []]);
+});
+
+test("cambiar, borrar o añadir grava en el editor marca su trecho; la defensa medida no se mueve", () => {
+  const vis = getTrackVisual("melbourne"), antes = conPerfil(vis), lista = [...vis.gravelZones!];
+  for (const nueva of [lista.slice(1), [{ ...(lista[0] as object), startOffset: 12 }, ...lista.slice(1)], [...lista, { s0: 2200, s1: 2300, side: 1 }]]) {
+    const T = conPerfil(guardarListaCapa(vis, "grava", nueva));
+    assert.ok(marcados(T).flat().length > 10);
+    for (const k of ["rO", "rP", "wOffO", "wOffP"]) assert.deepEqual(T[k], antes[k], k);
+  }
+});
+
+test("cambiar el color de la escapatoria base se enseña", () => {
+  const vis = getTrackVisual("melbourne");
+  assert.equal(conPerfil({ ...vis, runoff: { ...vis.runoff, color: 0x224466 } }).escapatoriaBaseEditada, true);
+});
+
+test("una escapatoria partida por la meta al trasladarla no cuenta como cambio", () => {
+  const vis = getTrackVisual("melbourne"), L = 5278.4, z = { s0: 5200, s1: 60, side: -1 as const, w: 9 };
+  const base = { runoff: vis.runoff, runoffZones: [z] };
+  const perfil = { ...vis, gravelZones: undefined, wallMargins: undefined, sinTramos: { ...vis.sinTramos!, base },
+    runoffZones: [[5200, 5278, -1, 9], [0, 60, -1, 9]] as [number, number, -1, number][] };
+  assert.deepEqual(cambiosSinTramos(perfil, L).defensa, []);
 });
