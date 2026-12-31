@@ -1,5 +1,7 @@
-"""dtm.py con una nube de puntos EPT de prueba, escrita en disco: no descarga nada."""
-import json, sys, tempfile, unittest
+"""dtm.py con una nube de puntos EPT de prueba, escrita en disco, y un servicio de Valonia de pega: no descarga nada."""
+import json, sys, tempfile, unittest, urllib.parse, urllib.request
+from types import SimpleNamespace
+from urllib.parse import parse_qs
 from pathlib import Path
 import numpy as np
 import laspy, rasterio
@@ -83,6 +85,51 @@ class Dtm(unittest.TestCase):
             self.assertIn("clases 2, 20", usados[0])
             self.assertEqual(g["FUENTES"]["interlagos"], "ept")
             self.assertEqual(g["INFO"]["ept"]["licencia"], "GPL v3")
+
+    def test_spa_pide_solo_los_nodos_de_la_rejilla(self):
+        def carga(nombre):
+            ruta = RAIZ / "scripts" / nombre
+            g = {"__file__": str(ruta), "__name__": nombre[:-3]}
+            exec(compile(ruta.read_text(encoding="utf8"), str(ruta), "exec"), g)
+            return g
+
+        lotes = []
+
+        class Respuesta:
+            def __init__(self, req, timeout):
+                q = json.loads(parse_qs(req.data.decode())["geometry"][0])["points"]
+                base = sum(lotes)
+                lotes.append(len(q))
+                v = ["NoData" if base + i == 1 else str(base + i) for i in range(len(q))]
+                self.texto = json.dumps({"results": [{"attributes": {"Stretch.Pixel Value": x}} for x in v]})
+
+            def read(self):
+                return self.texto
+
+        with tempfile.TemporaryDirectory() as tmp:
+            argv, sys.argv = sys.argv, ["x", tmp]
+            try:
+                dtm, entorno = carga("dtm.py"), carga("entorno.py")
+            finally:
+                sys.argv = argv
+            dtm["CACHE"] = entorno["CACHE"] = tmp
+            dtm["georef"] = lambda cid: (None, lambda xy: xy, 50.44, 5.97, 111132.0, 70900.0)
+            dtm["urllib"] = SimpleNamespace(parse=urllib.parse, request=SimpleNamespace(Request=urllib.request.Request, urlopen=Respuesta))
+            dtm["time"] = SimpleNamespace(sleep=lambda s: None)
+            env = json.loads((RAIZ / "public/assets/env-tracks/spa.json").read_text(encoding="utf8"))
+            rejilla = env["x0"], env["y0"], env["paso"], env["n"]
+            self.assertIsNone(entorno["leer_malla"]("spa", *rejilla))
+            dtm["spw"]("spa")
+            dtm["spw"]("spa")  # lo que ya está en la caché no se vuelve a pedir
+            self.assertEqual(lotes, [300] * 17 + [84])
+            m = entorno["leer_malla"]("spa", *rejilla)
+            self.assertEqual((m["h"][0], m["h"][1], m["h"][-1], m["licencia"]), (0.0, None, 5183.0, "CC BY 4.0"))
+            # un nodo sin dato sale de terrarium y no cuenta como medido
+            entorno["elevation"] = lambda la, lo: -7.0
+            h, medidos = entorno["alturas_malla"](m, [0] * 5184, [0] * 5184)
+            self.assertEqual((h[1], h[2], medidos), (-7.0, 2.0, 5183))
+            with self.assertRaises(SystemExit):
+                entorno["leer_malla"]("spa", env["x0"] + 20, *rejilla[1:])
 
 
 if __name__ == "__main__":
