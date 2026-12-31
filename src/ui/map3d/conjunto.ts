@@ -108,6 +108,17 @@ export function repartirPuente(der:number,izq:number,borde:number,lejos=22):[num
   return [d?der:borde,i?izq:borde,d,i];
 }
 
+// Sitios que se prueban, por orden, para un puente que no cabe donde dice la foto. der e izq son lo que hay de cada
+// pilar a su sitio de partida; lados, los que apoyan (1 derecha, -1 izquierda). El extremo en voladizo declarado no se
+// toca: no lleva pilar, y alargarlo para que «quepa» cambiaría lo medido. Con voladizo se prueban antes los pilares tal
+// cual, porque el primer intento también cuenta el tablero, que va por encima.
+export function reajustesPuente(der:number,izq:number,holgura:number,lados:number[],voladizo?:number){
+  const grupos=lados.length===2?[lados,[lados[0]],[lados[1]]]:[lados];
+  const sitio=(mas:number)=>({der:voladizo===1?der:Math.max(der,holgura+mas),izq:voladizo===-1?izq:Math.max(izq,holgura+mas)});
+  return [...(voladizo?[{der,izq,lados}]:[]),
+    ...[0,3,7].flatMap(mas=>grupos.map(quien=>({...sitio(mas),lados:quien})))];
+}
+
 export function intervalos(tramos: Tramo[], id: string, n:number, ds:number) {
   const ocupados = new Uint8Array(n);
   const lista = tramos.filter(t=>t.id===id).map(tramo=>{

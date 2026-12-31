@@ -22,6 +22,7 @@ import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmVal
 import * as THREE from "three";
 import { hundirTerreno } from "./map3d/hundirTerreno";
 import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
+import { reajustesPuente } from "./map3d/conjunto";
 import { completar, porTandas, respirar } from "./map3d/tandas";
 import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
@@ -5381,18 +5382,18 @@ function* buildWorld() {
       };
       let r = colocar();
       // En las vistas en las que la pista se ensancha, un pilar medido puede quedar demasiado cerca, o pisar otro tramo.
-      // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado.
+      // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado. Un voladizo declarado no se alarga.
       if (!r && !auto) {
         const van = lados.map((q) => q[0]);
-        intentos: for (const mas of [0, 3, 7]) for (const quien of van.length === 2 ? [van, [van[0]], [van[1]]] : [van]) {
-          rR = Math.max(der - base, holgura + mas); rL = Math.max(izq - base, holgura + mas);
-          lados = quien.map((sg) => [sg, sg > 0 ? rR : rL, true]);
+        for (const p of reajustesPuente(der - base, izq - base, holgura, van, cantilever)) {
+          rR = p.der; rL = p.izq;
+          lados = p.lados.map((sg) => [sg, sg > 0 ? rR : rL, true]);
           // el tablero va por encima de la pista: solo cuentan los pilares
           const m = B.mark();
           if (tryAdd(pilares || apoyos, 0.2, undefined, 2.25)) {
             B.undo(m);
             r = ponerFijo(pasarela, pilares);
-            break intentos;
+            break;
           }
         }
       }
