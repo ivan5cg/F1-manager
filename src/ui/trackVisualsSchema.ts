@@ -251,13 +251,24 @@ export interface TrackVisualGeoref {
 /**
  * Lo que solo vale para el circuito sin reconstruir (`sin tramos`), medido sobre los tramos: césped hasta la defensa,
  * sin escapatorias de asfalto, y la grava con su forma. Las distancias van en metros desde el borde de la calzada y
- * entre puntos se interpola. Con esto puesto, `runoffZones`, `gravelZones` y `wallMargins` solo cuentan con tramos.
+ * entre puntos se interpola. Con esto puesto, sin tramos `runoffZones`, `gravelZones` y `wallMargins` solo cuentan
+ * donde difieren de `base`: lo que se toque en el editor se ve, y el resto conserva las formas medidas.
  */
 export interface TrackSinTramos {
   /** Distancia a la defensa. side -1 o 1. */
   muro: readonly { s: number; side: -1 | 1; d: number }[];
   /** Trampas de grava: cada una, con su borde de dentro y de fuera a lo largo de la vuelta. */
   grava: readonly { side: -1 | 1; puntos: readonly { s: number; desde: number; hasta: number }[] }[];
+  /**
+   * Las capas del perfil tal como estaban al medir; se actualizan solo si se vuelve a medir. Van como objetos con s0 y
+   * s1 para que se muevan con ellas al trasladar la meta.
+   */
+  base: {
+    runoff: { mode: RunoffMode; color?: number };
+    runoffZones?: readonly { s0: number; s1: number; side: -1 | 0 | 1; w: number }[];
+    gravelZones?: TrackVisualProfile["gravelZones"];
+    wallMargins?: TrackVisualProfile["wallMargins"];
+  };
 }
 
 export interface TrackVisualProfile {
@@ -635,13 +646,18 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
   }
 
   if (raw.sinTramos !== undefined) {
-    const z = raw.sinTramos as { muro?: unknown; grava?: unknown };
+    const z = raw.sinTramos as { muro?: unknown; grava?: unknown; base?: unknown };
     const punto = (p: unknown, claves: string[]) => esObj(p) && claves.every((k) => esNum(p[k]) && (p[k] as number) >= 0);
     const muroOk = esObj(z) && Array.isArray(z.muro) && z.muro.every((p) => punto(p, ["s", "d"]) && esSide2(p.side));
     const gravaOk = esObj(z) && Array.isArray(z.grava) && z.grava.every((g) => esObj(g) && esSide2(g.side) && Array.isArray(g.puntos) &&
       g.puntos.length >= 2 && g.puntos.every((p) => punto(p, ["s", "desde", "hasta"]) && (p as { hasta: number; desde: number }).hasta >= (p as { desde: number }).desde));
     if (!muroOk) errores.push(`${pref}sinTramos.muro debe ser una lista de { s, side: -1 o 1, d >= 0 }.`);
     if (!gravaOk) errores.push(`${pref}sinTramos.grava debe ser una lista de { side, puntos: [{ s, desde, hasta >= desde }] }.`);
+    const base = esObj(z) ? z.base : undefined;
+    const zonas = (l: unknown) => l === undefined || (Array.isArray(l) && l.every((p) => esObj(p) ? esNum(p.s0) && esNum(p.s1) : Array.isArray(p)));
+    if (!esObj(base) || !esObj(base.runoff) || !["runoffZones", "gravelZones", "wallMargins"].every((k) => zonas(base[k]))) {
+      errores.push(`${pref}sinTramos.base debe llevar runoff y las zonas que había al medir.`);
+    }
   }
 
   for (const clave of ["runoffZones", "noTreeZones"]) {

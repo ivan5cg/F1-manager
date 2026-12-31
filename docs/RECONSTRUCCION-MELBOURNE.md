@@ -188,9 +188,10 @@ Con «Circuitos detallados» apagado (o `?tramos=ninguno`) había asfalto pintad
 
 **Límites**
 
-- En las trampas grandes, la defensa y la grava se quedan cortas: el motor limita el ancho según la curva y las calles vecinas (curva 1: 29 m en vez de 59; curva 13: 37 en vez de 57).
+- En las trampas grandes, la grava se queda corta: el motor limita el ancho según la curva y las calles vecinas. Borde de fuera pintado frente a medido: curva 1, 29 m por 58 (metro 360); curva 3, 22 por 44 (1070); curva 6, 38 por 48 (1870); curva 12, 37 por 53 (4390).
 - Por dentro de las curvas cerradas, el mismo límite hace un pico en la defensa.
 - No entran el asfalto (bocas de calles, ensanche de la curva 10, aparcamiento) ni la pintura de detrás de los pianos.
 - Las defensas siguen siendo las del circuito normal: cambia dónde están, no su modelo.
-- El editor sigue mostrando `runoffZones` y `gravelZones`, que en Melbourne ya no cambian lo que se ve sin tramos.
+- En el editor, donde `runoffZones`, `wallMargins`, `gravelZones` o la escapatoria base difieren de `sinTramos.base`, mandan sus datos: ese trecho pierde la forma medida y vuelve al dibujo genérico. Al deshacer el cambio, la recupera. Diferencias de 1 m en los extremos no cuentan. `base` solo se actualiza al volver a medir.
+- El editor no deja guardar Melbourne por tres errores de `wallMargins` negativos, anteriores a este cambio. La edición se conserva en el borrador local.
 - Comprobado: carrera en 3D sin tramos (semilla 42, parada doble y bandera roja) con 0 contactos con muros y los mismos recuentos que antes; con tramos, las capturas no cambian (menos del 0,01 % de los píxeles); en cinco cámaras, como mucho 2000 triángulos más (en tres, menos). Sin medir en un móvil real.
