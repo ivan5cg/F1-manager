@@ -19,8 +19,8 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
-- [ ] **DTM de los circuitos que faltan** (16 hechos, ver el plan):
-      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado: desde un PC sí responde, y `dgm1-nurburgring.vrt` ya lee el modelo de 1 m) y Melbourne (ELVIS, 403 del WAF):
+- [ ] **DTM de los circuitos que faltan** (17 hechos, ver el plan):
+      - Spa (Valonia, sin WCS) y Melbourne (ELVIS, 403 del WAF):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
 
 ## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)

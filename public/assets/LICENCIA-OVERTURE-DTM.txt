@@ -79,3 +79,6 @@ campo "h" de public/assets/env-tracks/*.json)
 
 - Silverstone: LIDAR Composite DTM 2022, 1 m, Environment Agency (Open Government Licence v3.0).
   Contains public sector information licensed under the Open Government Licence v3.0. © Environment Agency copyright and/or database right 2022. All rights reserved.
+- Nürburgring (campo "h" de env-tracks): DGM1 de 1 m, LIDAR del 22-03-2025. ©GeoBasis-DE / LVermGeoRP (2026),
+  dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de [Daten bearbeitet]. Con cambios:
+  remuestreado a la rejilla de entorno y redondeado al metro.

@@ -20,6 +20,7 @@ import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, parti
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
+import { hundirTerreno } from "./map3d/hundirTerreno";
 import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
 import { completar, porTandas, respirar } from "./map3d/tandas";
 import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
@@ -3284,7 +3285,7 @@ function* buildWorld() {
   yield;
   // Salchichas 3D disuasorias y bolardos flexibles FIA (sausageKerbs)
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
-  const celdasLocales=celdasHd;
+  const celdasLocales=celdasHd, bajoTramos=[];
   if (tramos.length) {
     // Sin carril real, distancia al sintético, que corre paralelo a la recta.
     const carril = [];
@@ -3351,6 +3352,7 @@ function* buildWorld() {
       yield* tramo.montarPorPasos(THREE, o=>{
         if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
         if(o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        else if(vis.terrenoBajoTramos && o.userData.editorLayer!=="anuncios" && o.geometry?.attributes.position) bajoTramos.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
         elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
@@ -3472,6 +3474,9 @@ function* buildWorld() {
   yield;
   const ti = [];
   for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) { const p = a * (G + 1) + b; ti.push(p, p + 1, p + G + 1, p + 1, p + G + 2, p + G + 1); }
+  // Las superficies de los tramos siguen la cota del eje y el suelo real puede subir por encima lejos de la pista
+  // (la grava de la Goodyear Kehre del Nürburgring): se hunden los tres vértices del triángulo que las taparía.
+  hundirTerreno(tp, terrRawH, G, bajoTramos);
   const tg = new THREE.BufferGeometry();
   tg.setAttribute("position", new THREE.BufferAttribute(tp, 3));
   tg.setAttribute("color", new THREE.BufferAttribute(tc, 3));
