@@ -124,7 +124,6 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
   ],
   interlagos: [
     { id: "torre_interlagos", nombre: "Torre de Interlagos", sFrac: 0.04, side: 1, dist: 62, closeTrack: true, height: 32, shape: "tower", color: 0xeceae2, accent: 0x1a8f46, glow: 0xffd22b, prompt: "Stylized low-poly Interlagos Sao Paulo race control tower in white, green and yellow" },
-    { id: "skyline_saopaulo", nombre: "Skyline de São Paulo", sFrac: 0.52, side: -1, dist: 190, height: 112, shape: "sands", color: 0x768494, accent: 0xd0d6dc, glow: 0xffe09c, prompt: "Stylized low-poly Sao Paulo distant residential and office high-rise skyline behind Interlagos" },
   ],
   lasvegas: [
     { id: "esfera", nombre: "The Sphere", sFrac: 0.3152, side: -1, dist: 118, gameXY: [324.2, 480.3], plaza: true, height: 96, shape: "sphere", color: 0x22d8ff, accent: 0xff2ea8, glow: 0xffd028, prompt: "Stylized low-poly Las Vegas MSG Sphere giant glowing LED exosphere arena with vibrant cyan and magenta patterns" },

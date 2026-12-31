@@ -126,6 +126,13 @@
       "brand": 14
     },
     {
+      "s": 3610,
+      "right": 14,
+      "left": 14,
+      "width": 17,
+      "angle": 4
+    },
+    {
       "s": 4720,
       "brand": 4
     }
@@ -289,7 +296,10 @@
       "type": "tecpro"
     }
   ],
-  "pitLimites": [46, 42],
+  "pitLimites": [
+    46,
+    42
+  ],
   "pitBoxRange": [
     5685,
     250
