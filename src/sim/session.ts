@@ -137,7 +137,6 @@ const SPRINT_WINDOW = 5400;
 // bandera roja: ritmo hasta el pit-lane (fracción de la referencia y tope, m/s) y la fila del fast lane (m)
 const RED_PACE = 0.55;
 const RED_VMAX = 40;
-const RED_Q_HEAD = 25; // del primero de la fila a la salida del pit-lane
 const RED_Q_GAP = 9; // entre coches de la fila
 const RED_BRAKE = 25; // frenada (m/s²) con la que un coche aún puede entrar al pit-lane al salir la bandera roja
 /** Fracción del agua de la trazada que aparta cada coche al pasar (a ritmo de carrera). */
@@ -2240,7 +2239,7 @@ export class Session {
     for (const c of ord0) c.redLapped = leadS - c.s > L;
     for (const c of this.cars) { c.pitAt = undefined; c.scTyres = undefined; } // con la roja se cambian gomas y planes
     const ord = [...ord0.filter((c) => c.redLapped), ...ord0.filter((c) => !c.redLapped)];
-    const gap = (this.redGap = Math.max(7.5, Math.min(RED_Q_GAP, (laneDist - RED_Q_HEAD - 20) / Math.max(1, ord.length))));
+    const gap = (this.redGap = Math.max(7.5, Math.min(RED_Q_GAP, (laneDist - tr.pit.fila - 20) / Math.max(1, ord.length))));
     this.trainHold = false;
     ord.forEach((c, i) => {
       c.scGoT = undefined;
@@ -2262,7 +2261,7 @@ export class Session {
         const entry = c.pit.entryS;
         c.pit = undefined;
         c.loc = "track";
-        c.redQ = { entry, at: Math.max(c.s, entry + laneDist - RED_Q_HEAD - i * gap), held: false };
+        c.redQ = { entry, at: Math.max(c.s, entry + laneDist - tr.pit.fila - i * gap), held: false };
       } else {
         // la próxima entrada al pit-lane (si ya ha pasado la de esta vuelta o la boca del carril, o llega tan deprisa que
         // no puede frenar para tomarla, la de la siguiente: esa vuelta no cuenta, ver `redDrive()`)
@@ -2272,7 +2271,7 @@ export class Session {
         const enCarril = falta >= 0 && falta < tr.pit.boca && !!c.pitRequest && !c.pitHold;
         const extra = !enCarril && falta < Math.max(frena, tr.pit.boca);
         if (extra) entry += L;
-        c.redQ = { entry, at: entry + laneDist - RED_Q_HEAD - i * gap, held: false, extra };
+        c.redQ = { entry, at: entry + laneDist - tr.pit.fila - i * gap, held: false, extra };
       }
       c.pitRequest = null;
       c.maneuver = undefined;

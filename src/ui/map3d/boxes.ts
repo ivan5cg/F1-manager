@@ -888,7 +888,7 @@ export class PasoBoxes {
       if (libre && !dentro) { e.modo = "pista"; return null; }
       // La fila de la simulación acaba junto a la salida, donde solo caben dos coches a lo ancho: mientras dura la
       // bandera roja se dibuja unos metros más atrás, delante de los garajes. Al reanudar, alcanzan a la simulación.
-      const cola = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) : 0, atras = cola * sstep(0, R.dA, dSim);
+      const cola = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - (track.pit.fila ?? 25) - (R.dB - 6)), R.dA * 0.4) : 0, atras = cola * sstep(0, R.dA, dSim);
       // Mientras se va quedando atrás, su sitio avanza más despacio que la simulación. Si se le siguiera a la velocidad de
       // esta, iría unos 8 m por delante de su sitio, y al abrir la partida daría un salto.
       const u = clamp(dSim / R.dA, 0, 1), vSitio = c.v * (1 - (cola * 6 * u * (1 - u)) / R.dA);
