@@ -12,6 +12,8 @@ relieve.py y entorno.py usan ese fichero si existe y vuelven a «terrarium» don
 Cualquier GeoTIFF que se deje en dtm-<id>.tif sirve igual (con su .json al lado para la fuente).
 
 Fuentes que se descargan solas:
+  - Alemania (Renania-Palatinado), DGM1 de 1 m del LVermGeoRP (LIDAR 2025, dl-de/by-2-0): nurburgring.
+    Se leen por HTTP las hojas que junta scripts/reconstruccion/dgm1-nurburgring.vrt.
   - Países Bajos, AHN (PDOK, WCS «dtm_05m», 0,5 m, CC0 1.0): zandvoort.
   - EE. UU., USGS 3DEP 1 m (API de The National Map y COG en prd-tnm, dominio público): austin, miami,
     lasvegas. Se leen solo las ventanas que hacen falta de cada GeoTIFF; si hay varios proyectos, manda el
@@ -23,8 +25,16 @@ Fuentes que se descargan solas:
   - Austria, ALS DTM 1 m del BEV (COG de 50 km, CC BY 4.0): spielberg.
   - Italia, TINITALY 1.1 del INGV (teselas zip de 50 km, 10 m, CC BY 4.0): monza, imola, mugello.
   - Francia y Mónaco, RGE ALTI 1 m del IGN (WMS-R de la Géoplateforme, Licence Ouverte 2.0): monaco.
+  - Bélgica (Valonia), MNT 2021-2022 del SPW (LIDAR de 0,5 m, CC BY 4.0): spa. No hay descarga por recorte: se pide
+    la cota de cada nodo de la rejilla de entorno a su MapServer y sale dtm-spa-malla.json, sin ráster.
+  - Australia, DEM de LIDAR de 5 m de Geoscience Australia (CC BY 4.0): melbourne. Como en Spa, solo se pide la
+    cota de cada nodo, a su servicio público (no al portal ELVIS), y sale dtm-melbourne-malla.json.
+  - Brasil, LIDAR 2017 de la Prefeitura de São Paulo (GeoSampa, nube de puntos EPT en AWS, GPL v3): interlagos.
+    Media de los puntos de suelo (clases 2 y 20) en celdas de 1 m, con rejilla_ept de reconstruccion/alturas.py;
+    la dirección, el CRS y las clases salen de reconstruccion/fuentes.json. Necesita laspy y lazrs.
 """
-import json, math, os, sys, urllib.parse, urllib.request
+import json, math, os, sys, time, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
 import numpy as np
 
 lib_path = os.path.join(os.path.dirname(__file__), "relieve.py")
@@ -37,12 +47,30 @@ ROOT, CACHE, fetch, resample, fit, CIRCUITS = g["ROOT"], g["CACHE"], g["fetch"],
 RES_M = 2.0
 MARGEN = 300.0
 FUENTES = {
+    "nurburgring": "rlp",
     "zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep",
     "barcelona": "cnig", "madrid": "cnig", "silverstone": "defra", "suzuka": "gsi", "fuji": "gsi",
     "montreal": "nrcan", "spielberg": "bev", "monza": "tinitaly", "imola": "tinitaly", "mugello": "tinitaly",
-    "monaco": "ign",
+    "monaco": "ign", "interlagos": "ept", "spa": "spw", "melbourne": "ga",
 }
+# Fuentes sin ráster: se pide la cota de cada nodo de la rejilla con «identify», en este sistema de coordenadas
+EPSG_NODOS = {"spw": 3812, "ga": 4283}
 INFO = {
+    "ga": {
+        "fuente": "Geoscience Australia, DEM de LIDAR de 5 m, un punto por nodo de la rejilla",
+        "licencia": "CC BY 4.0",
+        "datum": "AHD",
+    },
+    "spw": {
+        "fuente": "SPW, Relief de la Wallonie, MNT 2021-2022 (LIDAR de 0,5 m), un punto por nodo de la rejilla",
+        "licencia": "CC BY 4.0",
+        "datum": "DNG",
+    },
+    "rlp": {
+        "fuente": "DGM1 (LIDAR, 1 m) de Renania-Palatinado, vuelo del 22-03-2025",
+        "licencia": "dl-de/by-2-0, ©GeoBasis-DE / LVermGeoRP (2026), www.lvermgeo.rlp.de, datos modificados",
+        "datum": "DHHN2016",
+    },
     "ahn": {
         "fuente": "AHN (Actueel Hoogtebestand Nederland), DTM 0,5 m, vía PDOK",
         "licencia": "CC0 1.0",
@@ -88,7 +116,14 @@ INFO = {
         "licencia": "Licence Ouverte 2.0 (Etalab)",
         "datum": "NGF-IGN69",
     },
+    "ept": {
+        "fuente": "LIDAR de São Paulo (GeoSampa), vuelo de 2017, puntos de suelo en celdas de 1 m",
+        "licencia": "GPL v3",
+        "datum": "el de la nube publicada (no lo declara)",
+    },
 }
+# Huecos de la nube (bajo edificios y árboles densos) que se rellenan con el suelo de al lado; más lejos, sin dato
+RELLENO_EPT_M = 20
 UA = {"User-Agent": "muro-de-boxes/1.0"}
 
 
@@ -150,6 +185,13 @@ def a_rejilla(path_o_url, tr, W, H):
             a = vrt.read(1).astype("float32")
     a[(a < -1000) | (a > 9000)] = np.nan
     return a
+
+
+def rlp(cid, bbox, tr, W, H):
+    """DGM1 de Renania-Palatinado: el VRT junta las hojas de 1 km (EPSG:25832) y GDAL lee solo lo que hace falta."""
+    vrt = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reconstruccion", f"dgm1-{cid}.vrt")
+    hojas = [el.text.removeprefix("/vsicurl/") for el in ET.parse(vrt).getroot().iter("SourceFilename")]
+    return a_rejilla(vrt, tr, W, H), hojas
 
 
 def ahn(cid, bbox, tr, W, H):
@@ -419,6 +461,69 @@ def usgs_3dep(cid, bbox, tr, W, H):
     return out, usados
 
 
+def ept(cid, bbox, tr, W, H):
+    """Nube de puntos de "alturas" en fuentes.json, rasterizada en su CRS y llevada a la rejilla de destino."""
+    from pyproj import Transformer
+    aqui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reconstruccion")
+    sys.path.insert(0, aqui)
+    from alturas import rejilla_ept
+    f = json.load(open(os.path.join(aqui, "fuentes.json"), encoding="utf8"))[cid]["alturas"]
+    w, s, e, n = bbox
+    t = Transformer.from_crs("EPSG:4326", f["crs"], always_xy=True)
+    xs, ys = zip(*[t.transform(x, y) for x in (w, e) for y in (s, n)])
+    caja_m = (math.floor(min(xs)) - 10, math.ceil(max(xs)) + 10, math.floor(min(ys)) - 10, math.ceil(max(ys)) + 10)
+    # la caja va en el nombre: si cambia el trazado o el margen, no se reutiliza el recorte viejo
+    raw_path = os.path.join(CACHE, f"dtm-raw-{cid}-ept-{'-'.join(map(str, caja_m))}.tif")
+    if not os.path.exists(raw_path):
+        print(f"   {f['ept']}ept.json, x {caja_m[0]}-{caja_m[1]}, y {caja_m[2]}-{caja_m[3]} ({f['crs']})", flush=True)
+        rejilla_ept(f, caja_m, raw_path + ".part", RELLENO_EPT_M)
+        os.replace(raw_path + ".part", raw_path)
+    return a_rejilla(raw_path, tr, W, H), [
+        f"{f['ept']}ept.json, clases {', '.join(map(str, f['clases']))}, {f['crs']} x {caja_m[0]}-{caja_m[1]}, "
+        f"y {caja_m[2]}-{caja_m[3]}, huecos rellenos hasta {RELLENO_EPT_M} m"
+    ]
+
+
+def nodos(cid):
+    """Sin recorte del modelo: solo se pide la cota de cada nodo de la rejilla de entorno que ya tiene el
+    juego, con «identify», de 300 en 300 y en serie (18 consultas). No sale un ráster, sino dtm-<id>-malla.json, que
+    lee entorno.py. Lo que ya está en la caché no se vuelve a pedir."""
+    from pyproj import Transformer
+    env = json.load(open(os.path.join(ROOT, "..", "..", "public", "assets", "env-tracks", cid + ".json"), encoding="utf8"))
+    malla = {k: env[k] for k in ("n", "x0", "y0", "paso")}
+    tipo = FUENTES[cid]
+    epsg = EPSG_NODOS[tipo]
+    out = os.path.join(CACHE, f"dtm-{cid}-malla.json")
+    if os.path.exists(out) and {k: v for k, v in json.load(open(out, encoding="utf8")).items() if k in malla} == malla:
+        print(f"{cid:12s} {tipo:5s} ya está en la caché: {out}", flush=True)
+        return
+    url = json.load(open(os.path.join(ROOT, "..", "..", "scripts", "reconstruccion", "fuentes.json"),
+                         encoding="utf8"))[cid]["suelo"]["identify"]
+    _, to_map, lat0, lon0, mlat, mlon = georef(cid)
+    m = to_map(np.array([[env["x0"] + i * env["paso"], env["y0"] + j * env["paso"]]
+                         for j in range(env["n"]) for i in range(env["n"])]))
+    t = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    p = np.column_stack(t.transform(lon0 + m[:, 0] / mlon, lat0 + m[:, 1] / mlat)).round(7 if epsg == 4283 else 2)
+    h = []
+    for i in range(0, len(p), 300):
+        q = p[i:i + 300]
+        margen = 0.0005 if epsg == 4283 else 50  # unos 50 m, en grados o en metros
+        caja_q = ",".join(map(str, (*(q.min(0) - margen), *(q.max(0) + margen))))
+        datos = urllib.parse.urlencode(dict(
+            f="json", geometry=json.dumps(dict(points=q.tolist(), spatialReference=dict(wkid=epsg))),
+            geometryType="esriGeometryMultipoint", sr=epsg, layers="all", tolerance=0, mapExtent=caja_q,
+            imageDisplay="400,400,96", returnGeometry="false")).encode()
+        r = json.loads(urllib.request.urlopen(urllib.request.Request(url, datos, UA), timeout=90).read())["results"]
+        if len(r) != len(q):
+            raise SystemExit(f"El servicio de alturas devuelve {len(r)} cotas para {len(q)} puntos")
+        for k in r:  # responde en el mismo orden
+            v = k["attributes"]["Stretch.Pixel Value"]
+            h.append(None if v == "NoData" else round(float(v), 2))
+        time.sleep(1)
+    json.dump(dict(INFO[tipo], **malla, h=h), open(out, "w", encoding="utf8"), ensure_ascii=False)
+    print(f"{cid:12s} {tipo:5s} {len(h)} nodos, con dato {sum(v is not None for v in h)} -> {out}", flush=True)
+
+
 def main():
     import rasterio
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
@@ -430,10 +535,13 @@ def main():
         if not tipo:
             print(f"{cid:12s} sin fuente DTM conocida: sigue con terrarium", flush=True)
             continue
+        if tipo in EPSG_NODOS:
+            nodos(cid)
+            continue
         bbox = caja(cid)
         tr, W, H = rejilla(bbox)
-        fn = {"ahn": ahn, "3dep": usgs_3dep, "cnig": cnig, "defra": defra, "gsi": gsi, "nrcan": nrcan,
-              "bev": bev, "tinitaly": tinitaly, "ign": ign}[tipo]
+        fn = {"rlp": rlp, "ahn": ahn, "3dep": usgs_3dep, "cnig": cnig, "defra": defra, "gsi": gsi, "nrcan": nrcan,
+              "bev": bev, "tinitaly": tinitaly, "ign": ign, "ept": ept}[tipo]
         a, usados = fn(cid, bbox, tr, W, H)
         out = os.path.join(CACHE, f"dtm-{cid}.tif")
         with rasterio.open(out, "w", driver="GTiff", width=W, height=H, count=1, dtype="float32", crs="EPSG:4326",

@@ -97,4 +97,21 @@ La misma prueba en los otros circuitos encontró dos barreras que cruzaban el ca
 
 ## Relieve corregido
 
-El relieve salía de un modelo de satélite que mide las copas de los árboles, e inventaba lomas y bajadas de hasta el 15 %. Desde diciembre de 2026 sale del modelo de suelo de Valonia (SPW, MNT 2021-2022, LIDAR de 0,5 m), leído cada 14 m sobre el eje. El anterior se apartaba 2,6 m de mediana y 9,8 m en 3268 m. El desnivel es de 102 m, y las pendientes van del −7 % en la bajada a Pouhon y Stavelot al 14 % en Raidillon. El terreno a más de unos 135 m de la pista sigue con el modelo antiguo. La simulación no usa el relieve.
+El relieve salía de un modelo de satélite que mide las copas de los árboles, e inventaba lomas y bajadas de hasta el 15 %. Desde diciembre de 2026 sale del modelo de suelo de Valonia (SPW, MNT 2021-2022, LIDAR de 0,5 m), leído cada 14 m sobre el eje. El anterior se apartaba 2,6 m de mediana y 9,8 m en 3268 m. El desnivel es de 102 m, y las pendientes van del −7 % en la bajada a Pouhon y Stavelot al 14 % en Raidillon. La simulación no usa el relieve.
+
+## Terreno de alrededor
+
+Sale del mismo modelo que el eje (antes, de «terrarium», que cuenta las copas de los árboles). Lo ven todos los jugadores.
+
+```bash
+python3 scripts/dtm.py <caché> spa          # 18 consultas en serie; deja dtm-spa-malla.json
+python3 scripts/entorno.py <caché> spa --solo-relieve
+```
+
+- Valonia no deja recortar el modelo, así que solo se pide la celda de 0,5 m que cae en cada nodo de la rejilla (72 × 72, cada 55,78 m, alturas al metro). No es un terreno de 0,5 m: entre nodos se interpola, y lo más estrecho que la celda no se ve.
+- Los 5184 nodos tienen dato. Quitando el desfase común, cambian 5,8 m de media y 15 m en el percentil 95.
+- Diferencia entre el terreno en el eje y el perfil de la pista, quitando el desfase común: mediana de 2,87 a 0,66 m, p95 de 9,36 a 2,96 m y peor de 13 a 5,1 m.
+- El trazado se sitúa como el resto del entorno (bacinger/f1-circuits); se aparta 2,6 m de mediana de la georreferencia corregida.
+- Junto a la pista no cambia: el motor ciñe ahí el terreno por debajo del asfalto, así que los taludes pegados a la calzada siguen sin verse. Cambian las lomas y los valles lejanos, con poco contraste en las tomas.
+- Ningún vértice de grava, escapatorias, pianos ni barreras de los tramos queda tapado, así que no hace falta `terrenoBajoTramos`.
+- Mismos triángulos y memoria; el JSON crece 78 bytes. Sin medir en un móvil real.
