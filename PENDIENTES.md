@@ -52,9 +52,9 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 ### Lo que cambia resultados, por orden
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
-- [ ] **Líneas de meta**: la real está antes que la del juego en Melbourne (75). Es una medida del cronómetro del vídeo, aproximada: en Mónaco falló hasta el signo. Mover una obliga a mover todos los metros del circuito: tramos, pianos, defensas, boxes, garajes, puentes, gradas y nombres de curvas. Lo hace `trasladar-meta.ts`, y `medir-meta.py` la sitúa con telemetría (GUIA.md, «Mover la meta»; México, Bakú, Miami y Mónaco ya están hechos). Mira antes si la línea del juego es la de salida, como pasaba en México: entonces se mueve la meta y la parrilla se queda. Si no es ninguna de las dos, como en Bakú, se mueven las dos. En Yeda falta confirmar cuál es la buena.
+- [ ] **Líneas de meta**: en Yeda falta confirmar cuál es la buena. México, Bakú, Miami, Mónaco y Melbourne ya están hechos. Mover una obliga a mover todos los metros del circuito: lo hace `trasladar-meta.ts`, y `medir-meta.py` la sitúa con telemetría (GUIA.md, «Mover la meta»). No te fíes del cronómetro del vídeo: en Mónaco falló hasta el signo. Mira antes si la línea del juego es la de salida, como pasaba en México: entonces se mueve la meta y la parrilla se queda. Si no es ninguna de las dos, como en Bakú, se mueven las dos.
 - [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40).
-- [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México, Bakú y Miami. `calibra.ts` busca el dato del circuito por 1,25, sin contar la primera vuelta: 32,5, 60, 37,5, 47,5 y 37,5. El 31-12-2026 salían 32, 92, 62, 43 y 52 (18 carreras cada uno; México y Miami, 144). Los que se alejan son Shanghái, México y Miami. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
+- [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México, Bakú y Miami. `calibra.ts` busca el dato del circuito por 1,25, sin contar la primera vuelta: 32,5, 60, 37,5, 47,5 y 37,5. El 31-12-2026 salían 26, 92, 62, 43 y 52 (18 carreras cada uno; Melbourne, México y Miami, 144). Los que se alejan son Shanghái, México y Miami. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
 
 ### Por circuito y por tema
 
@@ -87,7 +87,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
 - [ ] **Melbourne**:
-      - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
       - Boxes: los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después (`pitBoxVisual` ajustado parcialmente).
       - Sin «Circuitos detallados»: la grava se recorta en las curvas 1, 3, 6 y 12 (en la 1, 29 m por 58 medidos), y por dentro de las curvas cerradas la defensa hace picos.
 - [ ] **Bakú**:

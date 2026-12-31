@@ -78,3 +78,15 @@ test("una escapatoria partida por la meta al trasladarla no cuenta como cambio",
     runoffZones: [[5200, 5278, -1, 9], [0, 60, -1, 9]] as [number, number, -1, number][] };
   assert.deepEqual(cambiosSinTramos(perfil, L).defensa, []);
 });
+
+test("lo medido sigue en su sitio del plano, esté donde esté la meta", () => {
+  // el metro 0 ha cambiado una vez (31-12-2026): si los metros no se renumeran, o se renumeran dos veces, esto se va 48 m
+  const { xs, ys, ds } = buildTrack(CIRCUITS.melbourne) as any, vis = getTrackVisual("melbourne"), { grava, muro, base } = vis.sinTramos!;
+  const cerca = (s: number, x: number, y: number, que: string) => {
+    const i = Math.round(s / ds) % xs.length, d = Math.hypot(xs[i] - x, ys[i] - y);
+    assert.ok(d < 4, `${que}: a ${d.toFixed(1)} m`);
+  };
+  cerca(grava![0].puntos[3].s, -373.9, -162.4, "trampa de la curva 1");
+  cerca(muro.find((p) => p.side === -1 && p.d === 54)!.s, -377.8, -170.5, "defensa de la curva 1");
+  for (const [que, z] of [["la del editor", vis.gravelZones![0]], ["la de referencia", base.gravelZones![0]]] as const) cerca((z as { s0: number }).s0, -358.5, -218.2, `grava, ${que}`);
+});

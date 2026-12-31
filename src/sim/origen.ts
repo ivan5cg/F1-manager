@@ -18,6 +18,7 @@ const META_ANTES: Record<string, Origen> = {
   baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
   miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538 },
   monaco: { x: -320.1, y: -260.6, L: 3329.6540465371004 },
+  melbourne: { x: -152.47665899999998, y: -428.06943899999993, L: 5263.282460334753 },
 };
 
 /**
@@ -147,12 +148,20 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
       // la meta, justo donde acaba su casilla de entonces (Miami, la 19): la pasó al colocarse, no al llegar
       const falta = o.gridS - a, encaja = colocado !== undefined && t0 !== undefined && colocado >= t0 && colocado <= (t1 ?? ahora);
       if (encaja && falta >= 0 && falta < AL_COLOCARSE) return colocado;
+      const alRitmo = () => { // desde que entró en el minisector, al ritmo del anterior
+        const tp = paso(j - 1), ritmo = tp === undefined ? 1 : (t0! - tp) / (r0 - ref(inicio(j - 1) + D));
+        return t0! + ritmo * (ref(q) - r0);
+      };
+      // pasó la meta y se paró después en su casilla: la espera hasta los semáforos no cuenta (Melbourne, las cinco primeras)
+      if (encaja && falta > 0) return Math.min(colocado, alRitmo());
+      // y al revés: arrancó de su casilla y pasó la meta acelerando, como en la salida
+      const b = t1 !== undefined ? inicio(j + 1) : o.s;
+      if (encaja && falta <= 0 && b > a) return colocado + ((t1 ?? ahora) - colocado) * Math.sqrt(-falta / (b - o.gridS));
       if (t0 !== undefined && t1 !== undefined) return t0 + ((t1 - t0) * (ref(q) - r0)) / (ref(inicio(j + 1) + D) - r0);
       if (t0 !== undefined && j === ultimo) {
         // el minisector por el que va: hasta donde está ahora o, si se ha parado, al ritmo del anterior
         if (o.loc === "track" && o.v > 5 && c.s > q) return t0 + ((ahora - t0) * (ref(q) - r0)) / (ref(c.s) - r0);
-        const tp = paso(j - 1), ritmo = tp === undefined ? 1 : (t0 - tp) / (r0 - ref(inicio(j - 1) + D));
-        const x = t0 + ritmo * (ref(q) - r0);
+        const x = alRitmo();
         return D < 0 && o.loc === "fin" ? x : Math.min(ahora, x); // (dos que acaban de llegar no pueden empatar)
       }
       // vueltas viejas: solo se guardó el paso por la meta
