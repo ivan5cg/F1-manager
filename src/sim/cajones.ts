@@ -2,7 +2,7 @@
 // (`pitBoxRange` en data/visuales/), copiada aquí porque de ella salen los tiempos de la parada: cambiarla mueve los
 // resultados con la misma semilla. Un test comprueba que las dos coinciden.
 export const FILA_GARAJES: Record<string, [number, number]> = {
-  austin: [5410, 290], bahrein: [5243, 360], baku: [5872, 262], barcelona: [4410, 215], estambul: [5047, 165],
+  austin: [5, 366], bahrein: [5243, 360], baku: [5872, 262], barcelona: [4410, 215], estambul: [5047, 165],
   fuji: [4225, 220], hungaroring: [4235, 200], imola: [4665, 200], interlagos: [4198, 250], jeddah: [6181, 281],
   lasvegas: [5963, 78], lusail: [5065, 255], madrid: [5165, 120], melbourne: [5015, 213], mexico: [6, 307],
   miami: [5401, 301], monaco: [3141, 91], montreal: [4015, 145], monza: [5685, 250], mugello: [5125, 210],
