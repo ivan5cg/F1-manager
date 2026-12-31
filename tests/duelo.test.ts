@@ -8,9 +8,9 @@ import type { Session } from "../src/sim/session";
 const curva = (id: string, vertice: number) => circuit(id).track.curvas.find((c) => Math.abs(c.vertice - vertice) < 30);
 
 test("las curvas de las tres zonas: frenada, vértice y lado de dentro", () => {
-  const sd = curva("monaco", 243)!;
+  const sd = curva("monaco", 219)!;
   assert.ok(sd, "Santa Devota");
-  assert.ok(Math.abs(sd.frena - 150) < 15 && sd.interior === 1 && sd.r < 40, `Santa Devota: ${JSON.stringify(sd)}`);
+  assert.ok(Math.abs(sd.frena - 126) < 15 && sd.interior === 1 && sd.r < 40, `Santa Devota: ${JSON.stringify(sd)}`);
   // primera variante de Monza: se frena desde el final de la recta (no desde la mitad de la chicane) y el primer
   // vértice, el que decide quién va por dentro, es a derechas
   const v1 = curva("monza", 975)!;

@@ -141,7 +141,7 @@ test("carrera: entra, para quieto y sale sin saltos, también en la cola del com
     let hecho = false, cola = 0;
     const r = sigueBoxes(id, "RACE", (s) => s.leaderLap >= 12, (s) => {
       for (const c of s.cars) if (c.pit?.wait > 0) cola++;
-      if (hecho || s.leaderLap < 5) return;
+      if (hecho || s.leaderLap < 3) return; // pronto, con el pelotón junto: más tarde, que coincidan los compañeros es azar
       hecho = true;
       for (const e of [0, 5, 10]) for (const c of s.cars.filter((c: any) => c.team.id === TEAMS[e].id)) c.pitRequest ??= c.e.sets.find((k: any) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H"))!.id;
     });

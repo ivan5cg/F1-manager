@@ -29,7 +29,7 @@ function conMetaEn(id: string, m: number) {
 test("México: la meta de antes está 231 m después de la de ahora", () => {
   assert.ok(Math.abs(D - 231.06) < 0.05, String(D));
   assert.equal(desfaseMeta(mexico, origenDe(mexico)), 0);
-  for (const id of ["silverstone", "monaco", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
+  for (const id of ["silverstone", "montreal", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
 });
 
 test("Bakú: la meta de antes está 147 m después de la de ahora, y la salida, 36 m después de la de ahora", () => {
@@ -46,24 +46,33 @@ test("Miami: la meta de antes está 156 m después de la de ahora, y la salida n
   assert.equal(desfaseMeta(track, origenDe(track)), 0);
 });
 
+test("Mónaco: la meta de antes está 24 m antes que la de ahora, y la salida va con ella", () => {
+  const { track } = circuit("monaco"), d = desfaseMeta(track);
+  assert.ok(Math.abs(d + 24) < 0.05, String(d));
+  assert.equal(track.salida, 0);
+  assert.equal(desfaseMeta(track, origenDe(track)), 0);
+});
+
 /** La meta que guardaban las partidas de #492 y #497, que ya llevaban la referencia. */
 const META_GUARDADA: Record<string, Origen> = {
   baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
   miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538, salida: 0 },
+  monaco: { x: -320.1, y: -260.6, L: 3329.6540465371004, salida: 0 },
 };
 
-for (const id of ["mexico", "baku", "miami"]) for (const n of [...MOMENTOS, ...(id === "mexico" ? [] : ["llegando-a-la-parrilla"]), ...(id === "miami" ? ["espera-en-parrilla"] : [])]) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
+for (const id of ["mexico", "baku", "miami", "monaco"]) for (const n of [...MOMENTOS, ...(id === "mexico" ? [] : ["llegando-a-la-parrilla"]), ...(id === "miami" || id === "monaco" ? ["espera-en-parrilla"] : []), ...(id === "monaco" ? ["fila-roja"] : [])]) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
   const { track } = circuit(id), L = track.length, N = track.ms.length, D = desfaseMeta(track);
-  // las casillas van con la línea de salida: en México y Miami no se movió, y en Bakú sí
-  const G = id === "baku" ? track.salida : D;
+  // las casillas van con la línea de salida: en México y Miami no se movió, y en Bakú y en Mónaco sí
+  const G = id === "baku" || id === "monaco" ? track.salida : D;
   const horas = JSON.parse(readFileSync(carpeta(id) + "horas.json", "utf8")) as Record<string, Record<string, Record<string, number>>>;
   const raw = lee(n, id), p = parseSnapshot(raw)!, a = p.sess as any, s = abre(raw, track), carrera = p.kind === "RACE";
   assert.equal(p.origen, undefined, "las de main no llevan referencia");
   const vivos = (xs: any[]) => xs.filter((c) => c.loc !== "out" && c.loc !== "garage").sort((x, y) => y.s - x.s).map((c) => c.id);
   assert.deepEqual(vivos(s.cars), vivos(a.cars), "mismo orden en pista");
   const cierran = new Set(trasladaInstantanea(p, track).cruces.map((x) => x.id));
-  // en Miami la vuelta mide 0,4 m menos al volver a medir el eje: los metros acumulados se pasan en proporción
-  const k = id === "miami" ? L / META_GUARDADA.miami.L : 1;
+  // en Miami la vuelta mide 0,4 m menos al volver a medir el eje, y en Mónaco, 0,9: los metros acumulados se pasan en proporción
+  const k = id === "miami" || id === "monaco" ? L / META_GUARDADA[id].L : 1;
+  let entreMetas = 0; // con la meta más adelante (Mónaco): los que ya habían cerrado la vuelta y no han llegado a la de ahora
   for (const guardado of a.cars) {
     const o = { ...guardado, s: guardado.s * k, gridS: guardado.gridS * k };
     for (const [obj, campos] of [["pit", ["entryS"]], ["redQ", ["entry", "at"]]] as const) if (o[obj]) o[obj] = { ...o[obj], ...Object.fromEntries(campos.map((q) => [q, o[obj][q] * k])) };
@@ -71,13 +80,26 @@ for (const id of ["mexico", "baku", "miami"]) for (const n of [...MOMENTOS, ...(
     const c = s.carById(o.id), quien = `${c.d.abrev} (${o.loc})`;
     // parado en la parrilla, en su casilla de ahora; si iba hacia ella y ya la ha pasado, también; si no, donde estaba
     const parado = ["parrilla", "parrilla-tras-roja", "espera-en-parrilla"].includes(n) && o.loc === "track";
+    const vueltas = Math.floor(o.s / L), entre = D < 0 && !parado && o.msK >= 0 && o.s >= 0 && o.s + D < vueltas * L, corre = o.loc !== "fin" && o.loc !== "out";
+    if (entre && !corre) { // ya no corre: en la meta, que es lo que cuenta sus vueltas
+      assert.ok(c.s >= vueltas * L && c.s < vueltas * L + 0.1 && s.lapsDone(c) === vueltas && c.cerradas === undefined, quien);
+      assert.deepEqual(c.lapTimes, o.lapTimes, quien);
+      continue;
+    }
+    if (entre) entreMetas++;
+    assert.equal(c.cerradas, entre ? vueltas : undefined, quien);
     const sitio = parado ? o.s + G : o.gridAt !== undefined ? Math.min(o.s + D, o.gridAt + G) : o.s + D;
     assert.ok(Math.abs(c.s - sitio) < 1e-6, `${quien}: a ${c.s - sitio} m de su sitio`);
     // lo que ya tenía cerrado no cambia; el que está entre las dos metas cierra una vuelta más
     assert.deepEqual(c.lapTimes.slice(0, o.lapTimes.length), o.lapTimes, quien);
     assert.equal(c.lapTimes.length - o.lapTimes.length <= (cierran.has(o.id) ? 1 : 0), true, quien);
     if (o.msK < 0) continue;
-    assert.equal(c.msK, Math.floor(c.s / L) * N + s.msIndexAt(c.s), quien);
+    assert.equal(c.msK, entre ? vueltas * N : Math.floor(c.s / L) * N + s.msIndexAt(c.s), quien);
+    if (entre) { // la vuelta está cerrada, a su hora si está parado o, si va en marcha, a la que pasará por la de ahora
+      const cerro = o.crossArr[vueltas * N - o.crossFrom], x = c.cross[vueltas * N];
+      assert.ok(s.lapsDone(c) === vueltas && c.lapStart === (o.lapStart > 0 ? x : 0), quien);
+      assert.ok(o.pit || o.redQ ? x === cerro : x > cerro && x < a.t + 1.2, `${quien}: ${x}, y cerró a las ${cerro}`);
+    }
     if (carrera && o.loc !== "out") assert.equal(c.lapTimes.length, s.lapsDone(c), `${quien}: tantos tiempos como vueltas`);
     if (o.pit) assert.ok(Math.abs(c.s - (c.pit?.entryS ?? c.s) - (o.s - o.pit.entryS)) < 1e-6, `${quien}: mismo sitio del pit-lane`);
     if (o.redQ) for (const k of ["entry", "at"]) assert.ok(Math.abs(c.redQ[k] - o.redQ[k] - D) < 1e-6, quien);
@@ -90,6 +112,7 @@ for (const id of ["mexico", "baku", "miami"]) for (const n of [...MOMENTOS, ...(
       if (n === "entre-metas" && cierran.has(o.id) && +v === s.lapsDone(c)) assert.ok(Math.abs(x - t) < 0.05 && c.lapStart === x, `${quien}: cierra la vuelta a su hora`);
     }
   }
+  if (id === "monaco" && ["lider-entre-metas", "entre-metas", "boxes", "fila-roja", "clasificacion"].includes(n)) assert.ok(entreMetas >= ({ "entre-metas": 2, "fila-roja": 3 }[n] ?? 1), `solo ${entreMetas} entre las dos metas`);
   if (carrera && a.flag !== "red") assert.equal(s.leaderLap, Math.max(a.leaderLap, ...s.cars.filter((c: any) => c.loc !== "out").map((c: any) => s.lapsDone(c))));
   assert.equal(s.msParada, benchRace(id, 3).msParada, "el punto donde se decide parar es el de este circuito");
   const media = (w: ArrayLike<number>) => Array.from(w).reduce((x, y, i) => x + y * (track.ms[i].s1 - track.ms[i].s0), 0) / L;
@@ -108,16 +131,17 @@ for (const id of ["mexico", "baku", "miami"]) for (const n of [...MOMENTOS, ...(
   assert.deepEqual(new Weekend(p.weekend, track, TEAMS, "-").restore(p).cars.map((c) => c.s), s.cars.map((c: any) => c.s));
 });
 
-for (const id of ["mexico", "baku", "miami"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
-  for (const n of ["parrilla", "roja", "parrilla-tras-roja", "cuadros"]) {
+for (const id of ["mexico", "baku", "miami", "monaco"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
+  for (const n of ["parrilla", "roja", "parrilla-tras-roja", "cuadros", ...(id === "monaco" ? ["entre-metas", "boxes", "fila-roja"] : [])]) {
     const s = abre(lee(n, id), circuit(id).track), antes = s.order().filter((c: any) => c.loc === "fin").map((c: any) => c.id);
     if (n === "cuadros") {
       assert.equal(antes[0], (parseSnapshot(lee(n, id))!.sess as any).cars.filter((c: any) => c.loc === "fin").sort((x: any, y: any) => x.finishT - y.finishT)[0].id, "el ganador sigue siendo el que ya había llegado");
       assert.ok(antes.length > 1);
     }
     while (!s.finished) s.step();
+    for (const c of s.cars as any[]) if (c.loc === "fin") assert.equal(c.lapTimes.length, s.lapsDone(c), `${n}: ${c.d.abrev}, ni una vuelta de más ni de menos`);
     const r = s.results();
-    assert.equal(r[0].laps, { mexico: 71, baku: 51, miami: 57 }[id], n);
+    assert.equal(r[0].laps, { mexico: 71, baku: 51, miami: 57, monaco: 78 }[id], n);
     assert.deepEqual(r.slice(0, antes.length).map((x: any) => x.id), antes, n);
   }
 });
@@ -146,6 +170,29 @@ test("Miami, casilla 19: el que espera justo encima de la meta la pasa al coloca
     const p = parseSnapshot(raw)!;
     Object.assign(p.sess, { restartHold: false, launchT: p.sess.t });
     bien(new Weekend(p.weekend, track, TEAMS, "-").restore(p), "guardada al apagarse");
+  }
+});
+
+test("Mónaco, tras la bandera roja: ninguna casilla cae cerca de la meta nueva, y esperar más no cambia las vueltas", () => {
+  const { track } = circuit("monaco"), D = desfaseMeta(track);
+  // la hora de paso solo es dudosa si la meta cae justo antes de una casilla (Miami, la 19): aquí la primera queda a 36 m
+  const falta = Array.from({ length: 22 }, (_, i) => -12 - 8 * i + D);
+  assert.ok(falta.every((x) => Math.abs(x) > 35), falta.join(" "));
+  for (const n of ["parrilla-tras-roja", "espera-en-parrilla"]) {
+    const raw = lee(n, "monaco"), a = parseSnapshot(raw)!.sess as any, s = abre(raw, track), t = s.t;
+    assert.ok(s.restartHold && a.restartHold);
+    const fila = s.order().filter((c: any) => c.loc === "track"), meta = Math.round((fila[0].s + 12) / s.L) * s.L;
+    fila.forEach((c: any, i: number) => assert.ok(Math.abs(c.s - (meta - 12 - i * 8)) < 0.6, `${n}: ${c.d.abrev} en su casilla`));
+    const horas = new Map(s.cars.map((c: any) => [c.id, [c.lapStart, c.lapTimes.length]]));
+    while (s.restartHold) s.step();
+    assert.equal(s.t, t, "el reloj no corre con los semáforos");
+    for (const c of fila) assert.deepEqual([c.lapStart, c.lapTimes.length], horas.get(c.id), `${n}: ${c.d.abrev}`);
+    // al arrancar, cada uno cierra la vuelta al pasar por la meta, en orden y con su tiempo
+    while (fila.some((c: any) => c.loc === "track" && c.s < meta + 100)) s.step();
+    for (const c of fila) if (c.loc === "track") {
+      const [antes, vueltas] = horas.get(c.id) as number[], k = Math.round(meta / s.L) * s.N;
+      assert.ok(c.lapTimes.length === vueltas + 1 && c.cross[k] > t && Math.abs(c.lapTimes.at(-1) - (c.cross[k] - antes)) < 1e-6, `${n}: ${c.d.abrev}`);
+    }
   }
 });
 
@@ -191,8 +238,8 @@ test("instantáneas nuevas: guardan su meta, siguen igual y se abren si otro cir
       assert.ok(Math.abs(desfaseMeta(otro.track, p.origen) - otro.D) < 0.1);
       for (const c of s.cars) {
         const y = x.carById(c.id), [x0, y0] = punto(track, c.s), [x1, y1] = punto(otro.track, y.s);
-        // (con la meta más adelante, el que ya había cerrado la vuelta espera en ella: no la pierde)
-        if (m > 0 || mod(c.s, s.L) > 200) assert.ok(Math.hypot(x1 - x0, y1 - y0) < 0.5, `${id} ${m} ${c.d.abrev} ${c.loc} ${c.s} → ${y.s} (${otro.D}), a ${Math.hypot(x1 - x0, y1 - y0)} m`);
+        // (el que ya no corre se deja en la meta, que es lo que cuenta sus vueltas)
+        if (m > 0 || mod(c.s, s.L) > 200 || c.loc === "track" || c.loc === "pit") assert.ok(Math.hypot(x1 - x0, y1 - y0) < 0.5, `${id} ${m} ${c.d.abrev} ${c.loc} ${c.s} → ${y.s} (${otro.D}), a ${Math.hypot(x1 - x0, y1 - y0)} m`);
         if (c.loc !== "out") assert.equal(y.lapTimes.length, x.lapsDone(y), `${id} ${m} ${c.d.abrev}`);
       }
     }

@@ -17,6 +17,7 @@ const META_ANTES: Record<string, Origen> = {
   mexico: { x: -1.97, y: 2.73, L: 4273.18228347599 },
   baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
   miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538 },
+  monaco: { x: -320.1, y: -260.6, L: 3329.6540465371004 },
 };
 
 /**
@@ -99,20 +100,19 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
     if (o.redQ) o.redQ = { ...o.redQ, entry: m(o.redQ.entry), at: m(o.redQ.at) };
     if (o.pit) o.pit = { ...o.pit, entryS: m(o.pit.entryS), dist: m(o.pit.dist) };
     for (const k of ["gridS", "gridAt", "unlapFrom"] as const) if (guardado[k] === undefined) delete (o as Partial<Car>)[k];
-    const c: CocheGuardado = { ...o }, vueltaAntes = Math.floor(o.s / L);
-    const mueve = (s: number) => {
-      // con la meta más adelante, el que está entre las dos ya tiene la vuelta cerrada: se queda en la nueva
-      const k = Math.floor(s / L) * L;
-      return D < 0 && s >= 0 && s + D < k ? k + (s - k) * 1e-3 : s + D;
-    };
-    const parado = enParrilla(o);
-    c.s = parado ? o.s + G : mueve(o.s);
-    if (o.gridS !== undefined) c.gridS = parado ? o.gridS + G : mueve(o.gridS);
+    const c: CocheGuardado = { ...o }, vueltaAntes = Math.max(o.cerradas ?? 0, Math.floor(o.s / L));
+    // Con la meta más adelante, el que está entre las dos ya tiene la vuelta cerrada y no la vuelve a cerrar: sigue en su
+    // sitio, con esa vuelta contada (`cerradas`). El que ya no corre se deja en la meta: es lo que cuenta sus vueltas.
+    const parado = enParrilla(o), entre = !parado && o.msK >= 0 && o.s >= 0 && o.s + D < vueltaAntes * L;
+    c.s = parado ? o.s + G : entre && (o.loc === "fin" || o.loc === "out") ? vueltaAntes * L + (o.s - vueltaAntes * L) * 1e-3 : o.s + D;
+    delete c.cerradas;
+    if (entre && c.s < vueltaAntes * L) c.cerradas = vueltaAntes;
+    if (o.gridS !== undefined) c.gridS = o.gridS + (parado ? G : D);
     if (o.gridAt !== undefined) {
       c.gridAt = o.gridAt + G;
       if (G < D) c.s = Math.min(c.s, c.gridAt); // el que ya ha pasado su casilla de ahora espera en ella
     }
-    if (o.unlapFrom !== undefined) c.unlapFrom = mueve(o.unlapFrom);
+    if (o.unlapFrom !== undefined) c.unlapFrom = o.unlapFrom + D;
     if (o.redQ) c.redQ = { ...o.redQ, entry: o.redQ.entry + D, at: o.redQ.at + D };
     if (o.pit) c.pit = { ...o.pit, entryS: o.pit.entryS + D };
     if (o.maneuver?.duel) c.maneuver = { ...o.maneuver, duel: { ...o.maneuver.duel, cv: curvas[o.maneuver.duel.cv] ?? 0 } };
@@ -152,28 +152,33 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
         // el minisector por el que va: hasta donde está ahora o, si se ha parado, al ritmo del anterior
         if (o.loc === "track" && o.v > 5 && c.s > q) return t0 + ((ahora - t0) * (ref(q) - r0)) / (ref(c.s) - r0);
         const tp = paso(j - 1), ritmo = tp === undefined ? 1 : (t0 - tp) / (r0 - ref(inicio(j - 1) + D));
-        return Math.min(ahora, t0 + ritmo * (ref(q) - r0));
+        const x = t0 + ritmo * (ref(q) - r0);
+        return D < 0 && o.loc === "fin" ? x : Math.min(ahora, x); // (dos que acaban de llegar no pueden empatar)
       }
       // vueltas viejas: solo se guardó el paso por la meta
       const v = Math.round(k / N), tm = k % N ? undefined : paso(k);
       return tm === undefined ? undefined : tm - ((ref(q + D) - ref(q)) * (o.lapTimes[v - 1] ?? cum[n])) / cum[n];
     };
-    const vuelta = Math.floor(c.s / L), largo = o.crossArr.length;
-    c.msK = vuelta * N + msDe(c.s);
+    const vuelta = c.cerradas ?? Math.floor(c.s / L), largo = o.crossArr.length;
+    // Al que está entre las dos metas con la vuelta cerrada le falta por pasar la de ahora: si va en marcha, la hora a la
+    // que llegará; si está parado en boxes o en la fila de la roja, la hora a la que cerró la vuelta.
+    const cerro = paso(vuelta * N), llega = o.loc === "track" && o.v > 5 && !o.redQ ? ahora + (vuelta * L - c.s) / o.v : cerro;
+    const pasa = (k: number) => (c.cerradas === undefined || inicio(k) <= c.s ? hora(k) : k === vuelta * N ? llega : cerro);
+    c.msK = vuelta * N + (c.cerradas === undefined ? msDe(c.s) : 0);
     c.crossFrom = Math.max(0, c.msK + 1 - largo);
-    c.crossArr = Array.from({ length: c.msK + 1 - c.crossFrom }, (_, i) => hora(c.crossFrom + i) ?? null);
-    c.crossLines = Array.from({ length: Math.ceil(c.crossFrom / N) }, (_, v) => hora(v * N) ?? null);
+    c.crossArr = Array.from({ length: c.msK + 1 - c.crossFrom }, (_, i) => pasa(c.crossFrom + i) ?? null);
+    c.crossLines = Array.from({ length: Math.ceil(c.crossFrom / N) }, (_, v) => pasa(v * N) ?? null);
     // el que ya ha acabado pasó antes por la meta nueva, como los que quedan por llegar
     const fin = paso(vuelta * N), finAhora = hora(vuelta * N);
     if (o.loc === "fin" && o.finishT !== undefined && fin !== undefined && finAhora !== undefined) c.finishT = o.finishT + finAhora - fin;
 
     const cierra = vuelta > vueltaAntes && vuelta >= 1 && (carrera || (o.loc === "track" && !!o.run));
     const enCurso = cierra ? vuelta - 1 : vuelta;
-    if (o.lapStart > 0) c.lapStart = hora(enCurso * N) ?? o.lapStart;
+    if (o.lapStart > 0) c.lapStart = pasa(enCurso * N) ?? o.lapStart;
     // sectores de la vuelta en curso, con los puntos de cronometraje de ahora
     if (carrera || ((o.run?.phase === "push" || o.run?.phase === "long") && o.lapValid)) {
       const k = [0, 1, 2].map((j) => enCurso * N + t.ms.findIndex((m) => m.sector === j));
-      const h = k.map((x) => (x <= c.msK ? hora(x) : undefined) ?? NaN);
+      const h = k.map((x) => (x <= c.msK ? pasa(x) : undefined) ?? NaN);
       c.secCur = [h[1] - h[0], h[2] - h[1], NaN];
     }
     if (cierra) cruces.push({ id: o.id, k: vuelta * N, t: hora(vuelta * N) ?? ahora });

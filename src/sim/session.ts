@@ -589,6 +589,8 @@ export interface Car {
   /** Solo para dibujar (mapa 3D): el último percance y cuándo fue (segundos de sesión). No cambia nada de la carrera. */
   fx?: { k: "spin" | "off" | "lock" | "crash"; t: number; loss?: number };
   msK: number;
+  /** Solo en partidas guardadas antes de adelantar la meta (origen.ts): vueltas cerradas en la de entonces, si aún no ha pasado la de ahora. */
+  cerradas?: number;
   /**
    * Posición lateral (plan lateral, fase 1): metros desde el centro de la pista (positivo a la derecha en el sentido de
    * la marcha). Sale de la trazada y de `latOff`, lo que se aparta de ella. Por ahora no cambia nada de la carrera: es
@@ -1635,7 +1637,7 @@ export class Session {
     });
   }
 
-  lapsDone(c: Car) { return Math.max(0, Math.floor(c.s / this.L)); }
+  lapsDone(c: Car) { return Math.max(c.cerradas ?? 0, Math.floor(c.s / this.L)); }
 
   gapBetween(ahead: Car, behind: Car): number {
     const k = behind.msK;
@@ -2278,6 +2280,7 @@ export class Session {
         q.extra = false;
         c.s -= this.L; c.msK -= this.N; q.entry -= this.L; q.at -= this.L;
         c.lapTimes.pop();
+        c.cerradas = undefined;
       }
       const pos = ((c.s % this.L) + this.L) % this.L;
       const pi = Math.min(tr.vref.length - 1, Math.floor(pos / tr.ds));

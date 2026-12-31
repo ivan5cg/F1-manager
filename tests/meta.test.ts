@@ -87,6 +87,19 @@ test("Miami: la meta cae en la casilla 19 de la parrilla, y todos dan las mismas
   assert.deepEqual(misma, [...misma].sort((a, b) => a - b));
 });
 
+test("Mónaco adelanta la meta 24 m con la salida, y no pierde piezas al partir el tramo", () => {
+  const t = Object.values(registro("monaco"));
+  assert.equal(t[0].desde, 0);
+  assert.equal(t.length, 13);
+  assert.equal(Object.keys(registro("monaco")).at(-1), "monaco-13", "lo que queda antes de la meta va detrás del último");
+  assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 18);
+  assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 53);
+  const s = benchRace("monaco", 3);
+  s.order().forEach((c, i) => assert.equal(c.s, -12 - i * 8, `${c.d.abrev} en su casilla`));
+  while (s.leaderLap < 5) s.step();
+  for (const c of s.cars) if (c.loc === "track") assert.equal(c.lapTimes.length, s.lapsDone(c), c.d.abrev);
+});
+
 test("Bakú: la meta cruza la parrilla, y todos dan las mismas vueltas", () => {
   const s = benchRace("baku", 3), L = s.L, enParrilla = s.order();
   enParrilla.forEach((c, i) => assert.equal(c.s, 111 - 12 - i * 8, `${c.d.abrev} en su casilla`));
