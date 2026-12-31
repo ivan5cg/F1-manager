@@ -20,7 +20,9 @@ import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, parti
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
+import { hundirTerreno } from "./map3d/hundirTerreno";
 import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
+import { reajustesPuente } from "./map3d/conjunto";
 import { completar, porTandas, respirar } from "./map3d/tandas";
 import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
 import { crearRuidoNubes, LADO_NUBES, VERTICE_CIELO, VOLUMEN_NUBES } from "./nubes3d";
@@ -1876,6 +1878,67 @@ function creaHueco(R) {
     cerca: (x, z, r) => N.some((p) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (0.95 + r) ** 2),
   };
 }
+/**
+ * ¿Un cartel puesto ahí, de través (rx, rz), atraviesa una barrera o un muro de boxes ya dibujados, o una defensa de
+ * un tramo reconstruido? Se cortan los triángulos cercanos con el plano del cartel y se mira si tocan el tablero o
+ * los postes: un muro bajo que pasa entre los dos postes no cuenta. y es la altura del suelo.
+ */
+function creaCorteDefensas(escena, W) {
+  // tablero y postes en el plano del cartel: [de lado, a lado, de alto, a alto] (m). El pie no cuenta: es el suelo.
+  const PIEZAS = [[-0.74, 0.74, 1.08, 2.04], [-0.58, -0.46, 0.15, 2.1], [0.46, 0.58, 0.15, 2.1]];
+  let cerca = [], cx = Infinity, cz = Infinity;
+  const sacar = () => {
+    const r = [];
+    escena.traverse((o) => {
+      const capa = o.userData?.editorLayer, a = o.geometry?.attributes, ix = o.geometry?.index;
+      if (!o.isMesh || o.userData.suelo || (capa !== "boxes" && capa !== "barreras") || !a) return;
+      const local = o.userData.tramoLocal;
+      if (!local && !(a.aGeo && a.aSide && a.aWr && ix)) return;
+      o.updateWorldMatrix(true, false);
+      const m = o.matrixWorld.elements, P = a.position;
+      const punto = (v) => {
+        let x = P.getX(v), y = P.getY(v), z = P.getZ(v);
+        if (!local) { // como el sombreador (shaders.ts): anchura y altura van en atributos
+          const l = W * a.aGeo.getX(v) * a.aWr.getX(v) + a.aGeo.getY(v);
+          x += a.aSide.getX(v) * l; y += a.aGeo.getZ(v); z += a.aSide.getZ(v) * l;
+        }
+        return [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]);
+      };
+      for (let i = 0, n = ix ? ix.count : P.count; i < n; i += 3) {
+        const u = ix ? ix.getX(i) : i;
+        // en las cintas la posición es el eje de la pista y el muro puede quedar lejos de él
+        if (Math.abs(P.getX(u) + m[12] - cx) > 90 || Math.abs(P.getZ(u) + m[14] - cz) > 90) continue;
+        const t = [punto(u), punto(ix ? ix.getX(i + 1) : i + 1), punto(ix ? ix.getX(i + 2) : i + 2)];
+        if (Math.abs(t[0][0] - cx) < 30 && Math.abs(t[0][2] - cz) < 30) r.push(t);
+      }
+    });
+    return r;
+  };
+  return (x, y, z, rx, rz) => {
+    if (Math.abs(x - cx) > 20 || Math.abs(z - cz) > 20) { cx = x; cz = z; cerca = sacar(); }
+    return cerca.some((t) => {
+      // cada vértice en el cartel: [de lado, de alto, a qué lado del plano]
+      const v = t.map(([px, py, pz]) => [(px - x) * rx + (pz - z) * rz, py - y, (pz - z) * rx - (px - x) * rz]);
+      const c = [];
+      for (let k = 0; k < 3; k++) {
+        const a = v[k], b = v[(k + 1) % 3];
+        if (a[2] > 0 !== b[2] > 0) { const f = a[2] / (a[2] - b[2]); c.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+      }
+      if (c.length < 2) return false;
+      const [[o0, h0], [o1, h1]] = c;
+      return PIEZAS.some(([oa, ob, ha, hb]) => {
+        // recorte del segmento contra el rectángulo
+        let t0 = 0, t1 = 1;
+        for (const [p, q] of [[o0 - o1, o0 - oa], [o1 - o0, ob - o0], [h0 - h1, h0 - ha], [h1 - h0, hb - h0]]) {
+          if (p === 0) { if (q < 0) return false; }
+          else if (p < 0) t0 = Math.max(t0, q / p);
+          else t1 = Math.min(t1, q / p);
+        }
+        return t0 <= t1;
+      });
+    });
+  };
+}
 const inspeccionar=import.meta.env?.DEV && new URLSearchParams(globalThis.location?.search).has("auditar");
 function propBuilder() {
   const P = [], AN = [], SD = [], LW = [], CO = [], PA = [], CH = [], LV = [], f = mkS();
@@ -2491,12 +2554,16 @@ function* buildWorld() {
   };
   // Donde lo tapan la calzada o la escapatoria, el arcén se hunde. Cada cinta parte sus tramos por su diagonal, y en una
   // curva con pendiente la hierba asomaba en cuñas sobre el asfalto.
-  const conEscape = !street || !!vis.runoffZones?.length;
+  // Sin reconstrucción y con medidas (vis.sinTramos), entre la pista y la defensa hay césped: solo se pinta la grava,
+  // salvo donde se hayan cambiado las capas del perfil.
+  const medido = tramos.length ? undefined : vis.sinTramos;
+  const sueloEditado = (k, abs) => !!T.sueloEditado?.[abs < 0 ? 0 : 1][mod(k, n)];
+  const conEscape = (i, lado) => (medido ? T.escapatoriaBaseEditada || sueloEditado(i, lado * T.PS) : !street || !!vis.runoffZones?.length);
   const escape = (i, r) => [i - 1, i, i + 1].every((k) => r[(k + n) % n] > 0.15);
   const bajoEscape = (i, wp, r, lado, fin, y, bk) => {
     // en un puente el arcén se recoge: nada puede sobresalir de su borde
     if (bk > 0) return [1 / 3, 2 / 3].map((t) => [lado * (1 + (fin[0] - 1) * t), lado * fin[1] * t, y * t, 0]);
-    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape && d > 1.6 && total > d && escape(i, r);
+    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape(i, lado) && d > 1.6 && total > d && escape(i, r);
     const en = (m) => (tapa ? -0.4 : y * clamp(m / Math.max(0.1, total), 0, 1));
     const a = Math.min(0.4, d * 0.25), b = d - a;
     return [[lado, lado * a, en(a), 0], [lado * wp.lw, lado * (wp.lm - a), en(b), 0]];
@@ -2593,22 +2660,63 @@ function* buildWorld() {
     };
     const rOCols = columnasEscape("O", -1), rPCols = columnasEscape("P", 1);
     yield;
+    // Los tramos seguidos de un lado que pintan las capas del perfil: la vuelta entera, o solo lo que se ha cambiado.
+    const trechos = (signo) => {
+      const abs = signo * T.PS;
+      if (!medido || sueloEditado(0, abs) && Array.from({ length: n }, (_, i) => i).every((i) => sueloEditado(i, abs))) return [[0, n]];
+      const r = [];
+      for (let i = 0; i < n; i++) {
+        if (!sueloEditado(i, abs) || sueloEditado((i - 1 + n) % n, abs)) continue;
+        let k = 1;
+        while (sueloEditado((i + k) % n, abs)) k++;
+        r.push([i, k]);
+      }
+      return r;
+    };
+    const lados = [["O", absO, rOCols], ["P", absP, rPCols]];
+    if (medido) {
+      const gMat = ribbonMat(bio.gravel, 4, -3);
+      for (const z of medido.grava) {
+        const signo = z.side * T.PS, lado = signo > 0 ? "P" : "O";
+        const s0 = z.puntos[0].s, largo = mod(z.puntos[z.puntos.length - 1].s - s0, T.L);
+        ribbon(Math.floor(s0 / T.ds), Math.ceil(largo / T.ds), (i, s) => {
+          // lo que se lleva recorrido de la trampa, sin pasarse de sus extremos
+          const x = clamp(mod(s - s0 + T.ds, T.L) - T.ds, 0, largo);
+          const k = Math.max(1, z.puntos.findIndex((q) => mod(q.s - s0, T.L) >= x));
+          const a = z.puntos[k - 1], b = z.puntos[k], t = clamp((x - mod(a.s - s0, T.L)) / (mod(b.s - a.s, T.L) || 1), 0, 1);
+          const tope = wallPos(i, lado).distFromEdge;
+          const desde = Math.min(tope, a.desde + (b.desde - a.desde) * t);
+          const hasta = sueloEditado(i, z.side) ? desde : Math.min(tope, a.hasta + (b.hasta - a.hasta) * t);
+          const cols = [[signo, signo * desde, .0175, 0], [signo, signo * hasta, .0175, hasta - desde]];
+          return signo > 0 ? cols : cols.reverse();
+        }, gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+      }
+    }
+    // cambiar la escapatoria base la enseña en toda la vuelta, por debajo de la grava medida
+    if (medido && T.escapatoriaBaseEditada) {
+      for (const [, signo, columnas] of lados) {
+        ribbon(0, n, i => columnas(i, 1, .0138), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
+      }
+    }
     if (painted && hasCustomGravel) {
       const gMat = ribbonMat(bio.gravel, 4, -3);
       // La grava entra desde el muro. Su borde y el final del asfalto
       // comparten la misma sección, incluida la transición al arcén.
-      for (const [lado, signo, columnas] of [["O", absO, rOCols], ["P", absP, rPCols]]) {
+      for (const [lado, signo, columnas] of lados) {
         const inicio = (i, ga) => {
           const total = wallPos(i, lado).distFromEdge + .2;
           return total + (Math.min(total, ga.startOffset) - total) * ga.k;
         };
-        ribbon(0, n, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
-        ribbon(0, n, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        for (const [i0, cnt] of trechos(signo)) {
+          ribbon(i0, cnt, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
+          ribbon(i0, cnt, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        }
       }
     } else {
       const rl = painted ? "escapatorias" : "grava";
-      ribbon(0, n, i => rOCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
-      ribbon(0, n, i => rPCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
+      for (const [, signo, columnas] of lados) {
+        for (const [i0, cnt] of trechos(signo)) ribbon(i0, cnt, i => columnas(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
+      }
     }
     yield;
     if (painted && normStrips.length) {
@@ -3223,7 +3331,7 @@ function* buildWorld() {
   yield;
   // Salchichas 3D disuasorias y bolardos flexibles FIA (sausageKerbs)
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
-  const celdasLocales=celdasHd;
+  const celdasLocales=celdasHd, bajoTramos=[];
   if (tramos.length) {
     // Sin carril real, distancia al sintético, que corre paralelo a la recta.
     const carril = [];
@@ -3290,6 +3398,7 @@ function* buildWorld() {
       yield* tramo.montarPorPasos(THREE, o=>{
         if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
         if(o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        else if(vis.terrenoBajoTramos && o.userData.editorLayer!=="anuncios" && o.geometry?.attributes.position) bajoTramos.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
         elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
@@ -3411,6 +3520,9 @@ function* buildWorld() {
   yield;
   const ti = [];
   for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) { const p = a * (G + 1) + b; ti.push(p, p + 1, p + G + 1, p + 1, p + G + 2, p + G + 1); }
+  // Las superficies de los tramos siguen la cota del eje y el suelo real puede subir por encima lejos de la pista
+  // (la grava de la Goodyear Kehre del Nürburgring): se hunden los tres vértices del triángulo que las taparía.
+  hundirTerreno(tp, terrRawH, G, bajoTramos);
   const tg = new THREE.BufferGeometry();
   tg.setAttribute("position", new THREE.BufferAttribute(tp, 3));
   tg.setAttribute("color", new THREE.BufferAttribute(tc, 3));
@@ -5257,11 +5369,12 @@ function* buildWorld() {
     }
     // En las vistas aéreas el pilar engorda con la pista: su cara interior se acerca 0,7 m por cada vez que crece.
     const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
-    bridges.forEach(({ s, brand, right, left, angle, cantilever, width }, bk) => {
+    bridges.forEach(({ s, brand, right, left, angle, cantilever: enFoto, cantileverNormal, width }, bk) => {
       // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
       // que compensarlo (salvo en los automáticos, que siguen solo donde ya cabían), o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
       const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined && !width, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
       const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds), medido=right!==undefined;
+      const cantilever=reconstruido?enFoto:cantileverNormal??enFoto;
       // con los pilares medidos en la foto no se busca sitio
       const ang=(angle??0)*Math.PI/180, hondo=medido?-6:-2;
       const [der,izq,pilarD,pilarI]=medido?[right,left,cantilever!==1,cantilever!==-1]:reconstruido?apoyosPuente(s,wr):
@@ -5316,18 +5429,18 @@ function* buildWorld() {
       };
       let r = colocar();
       // En las vistas en las que la pista se ensancha, un pilar medido puede quedar demasiado cerca, o pisar otro tramo.
-      // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado.
+      // Si no cabe, se aparta lo justo y, si aún así no, acaba en voladizo por un lado. Un voladizo declarado no se alarga.
       if (!r && !auto) {
         const van = lados.map((q) => q[0]);
-        intentos: for (const mas of [0, 3, 7]) for (const quien of van.length === 2 ? [van, [van[0]], [van[1]]] : [van]) {
-          rR = Math.max(der - base, holgura + mas); rL = Math.max(izq - base, holgura + mas);
-          lados = quien.map((sg) => [sg, sg > 0 ? rR : rL, true]);
+        for (const p of reajustesPuente(der - base, izq - base, holgura, van, cantilever)) {
+          rR = p.der; rL = p.izq;
+          lados = p.lados.map((sg) => [sg, sg > 0 ? rR : rL, true]);
           // el tablero va por encima de la pista: solo cuentan los pilares
           const m = B.mark();
           if (tryAdd(pilares || apoyos, 0.2, undefined, 2.25)) {
             B.undo(m);
             r = ponerFijo(pasarela, pilares);
-            break intentos;
+            break;
           }
         }
       }
@@ -6156,6 +6269,7 @@ function* buildWorld() {
     desvioBoxes: realPit?.sEntry ?? mod(track.pit.entry - (T.pitLead ?? 0), T.L),
     lineaSalida: puntoDe(calleKit, calleKit.lineaSalida, W_REAL, {}).s,
     estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
+    cortaDefensa: creaCorteDefensas(scene, W_REAL),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
     trasDefensa:tramos.length?trasDefensa:undefined,

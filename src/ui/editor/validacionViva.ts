@@ -100,7 +100,10 @@ export function analizarAvisos(perfil: TrackVisualProfile, track: Track): AvisoE
     }
   }
 
-  // 3. Barrera que cruza o invade la pista (margen negativo excesivo en wallMargins)
+  // 3. Barrera que cruza o invade la pista (margen negativo excesivo en wallMargins).
+  // Es una estimación: usa el ancho medio de la pista y las escapatorias de la simulación, que pueden
+  // diferir de las dibujadas. Bloquea si la estimación sitúa la barrera sobre el asfalto o si el margen es
+  // de −8 m o menos.
   const shoulderBase = perfil.shoulderBase ?? (track.street ? 1.32 : 1.55);
   const baseGap = (shoulderBase - 1.0) * track.wReal;
   const kerbW = perfil.kerbWidth ?? (track.street ? 0.9 : 1.35);
@@ -115,11 +118,19 @@ export function analizarAvisos(perfil: TrackVisualProfile, track: Track): AvisoE
       minRunoff = 0;
     }
     if (!Number.isFinite(minRunoff)) minRunoff = 0;
-    if (baseGap + minRunoff + wm.margin < kerbW * 0.5 || wm.margin <= -8) {
+    // Sobre el asfalto es un error. En la franja del piano solo avisa: el 3D no deja que la defensa la pise
+    // (`wallPos`, en map3d.ts), y hay circuitos publicados con márgenes así.
+    const hueco = baseGap + minRunoff + wm.margin;
+    const error = hueco < 0 || wm.margin <= -8;
+    if (error || hueco < kerbW * 0.5) {
       avisos.push({
-        severidad: "error",
+        severidad: error ? "error" : "aviso",
         tipo: "barrera_pista",
-        mensaje: `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) acerca la barrera sobre el piano/pista.`,
+        mensaje: error
+          ? hueco < 0
+            ? `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) pone la barrera sobre la pista (estimado).`
+            : `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) es de −8 m o menos (estimado).`
+          : `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) acerca la barrera al piano (estimado). El 3D mantiene libre el piano en el modo normal.`,
         ref: { capa: "margenMuro", indice: idx },
         s: (wm.s0 + wm.s1) * 0.5,
         side: wm.side,

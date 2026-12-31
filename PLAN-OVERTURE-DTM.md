@@ -134,6 +134,7 @@ Añadir una función `extract_overture_buildings(cid, geojson_path, pts, pit_sid
 > - `elevation(lat, lon)` conserva su firma: `usar_dtm(cid)` activa el DTM del circuito y `elevation` vuelve a terrarium fuera del recorte o donde falta dato. No hace falta `rasterio` si no hay DTM.
 > - Los GeoTIFF de 3DEP son COG: se leen por HTTP solo las ventanas del circuito, sin bajar los ficheros enteros (~400 MB cada uno). Si se solapan proyectos, manda el publicado más tarde.
 > - `SUAVE_DTM_DEFECTO = 25` m; `QUAY_CLAMP` solo se aplica con DSM y `TUNNELS` se conserva siempre.
+> - **Nürburgring** (31-12-2026): el DGM1 de 1 m de Renania-Palatinado sí se lee por HTTP desde un PC, con las hojas de `scripts/reconstruccion/dgm1-nurburgring.vrt` (dl-de/by-2-0). Solo se ha pasado `entorno.py --solo-relieve`: el perfil de la pista ya salía de ese modelo. Frente al perfil, la diferencia mediana del terreno baja de 1,66 a 0,25 m.
 > - En `map3d.ts`, `dsmFlat` (que aplanaba el terreno del DSM de Singapur y Las Vegas por sus torres) no se aplica si el entorno es `"suelo": "dtm"`.
 > - Desnivel de la pista, de terrarium a DTM: Zandvoort de 4,5 a 8,5 m, Austin de 31,3 a 30,0 m, Miami de 0,5 a 2,9 m y Las Vegas de 11,3 a 16,1 m.
 > - **Segunda tanda (diciembre de 2026), 9 circuitos más**: `barcelona` y `madrid` (MDT05 del CNIG por el WCS de la IDEE, 5 m en metros enteros), `monaco` (RGE ALTI del IGN por el WMS-R de la Géoplateforme, flotante de 32 bits), `spielberg` (ALS DTM 1 m del BEV, COG de 50 km en EPSG:3035), `montreal` (HRDEM Mosaic 1 m, STAC de geo.ca y COG en S3), `suzuka` (teselas PNG DEM5A del GSI a z15, con DEM5B de relleno) y `monza`, `imola` y `mugello` (TINITALY 1.1 del INGV, zips de 50 km a 10 m).
@@ -141,7 +142,7 @@ Añadir una función `extract_overture_buildings(cid, geojson_path, pts, pit_sid
 > - Mónaco: el RGE ALTI rellena cada lámina de agua con una cota fija (Port Hercule a 1,20 m), y el puerto dejaba de verse como agua en el 3D. `dtm.py` deja sin dato esas superficies planas y los bordes mezclados con el nodata del mar; ahí se usa terrarium.
 > - Suzuka: el DTM ya separa 4,2 m los dos pasos del cruce (terrarium, 1,8 m). En `trackVisuals.ts`, `liftOver`/`dipUnder` bajan de 4,4/2,6 a 2,9/1,7 m para que el puente siga en ~8,8 m.
 > - **Tercera tanda (diciembre de 2026, desde el PC)**: `fuji` (DEM5A del GSI, con el trazado de OpenStreetMap, vía 148622740). Desnivel de la pista, de terrarium a DTM: de 51,2 a 37,1 m, más cerca de los ~40 m que se citan para el circuito; el salto máximo entre puntos baja de 2,2 a 1,6 m. Sin agua en la rejilla; cambio medio del terreno, 4,2 m.
-> - Silverstone, hecho el 31-12-2026 con las teselas de 5 km del portal de descarga (su WCS devuelve siempre 429). Sin hacer: Spa (Valonia solo publica MapServer, sin WCS), Nürburgring (está en Renania-Palatinado, fuera de NRW, y no hay servicio abierto de RLP accesible), Melbourne (Geoscience Australia/ELVIS devuelve 403 del WAF) e Interlagos (GeoSampa tiene un reto antibots).
+> - Silverstone, hecho el 31-12-2026 con las teselas de 5 km del portal de descarga (su WCS devuelve siempre 429). Interlagos, hecho el 31-12-2026 con la nube de puntos de GeoSampa en AWS (EPT): solo el terreno, porque el perfil de la pista ya salía de ese LIDAR. Spa, hecho el 31-12-2026: Valonia solo publica MapServer, sin WCS, así que `dtm.py` pide con `identify` la cota de cada uno de los 5184 nodos de la rejilla (18 consultas), sin ráster. Solo se ha pasado `entorno.py --solo-relieve`; la diferencia mediana del terreno frente al perfil baja de 2,87 a 0,66 m. Melbourne, hecho el 31-12-2026: el portal ELVIS devuelve 403 y no se usa; como en Spa, `dtm.py` pide la cota de los 5184 nodos al servicio público del DEM de LIDAR de 5 m de Geoscience Australia (CC BY 4.0). El lago y la bahía no tienen dato. La diferencia mediana del terreno frente al perfil baja de 1,49 a 0,19 m.
 
 ### 3.1. Por qué aquí no hay una única lista cerrada (sino un mapa por país)
 
@@ -160,7 +161,7 @@ A diferencia de Overture Maps (global), **no existe un DTM LiDAR global de 1 m a
 | `monza`, `imola`, `mugello` | Italia | **INGV TINITALY** (nacional; LiDAR regional 1 m en Lombardía/Emilia-Romaña/Toscana) | 10 m (o 1 m regional) · `CC-BY 4.0` |
 | `spielberg` | Austria | **basemap.at / data.gv.at (DGM Österreich)** | 1–10 m · `CC-BY 4.0` |
 | `suzuka`, `fuji` | Japón | **GSI Maps (DEM Japón)** | 5 m · `PDL 1.0` (~CC-BY) |
-| `melbourne` | Australia | **Geoscience Australia ELVIS** | 1 m · `CC-BY 4.0` |
+| `melbourne` | Australia | **Geoscience Australia**, DEM de LIDAR (servicio público, no ELVIS) | 5 m · `CC-BY 4.0` |
 | `montreal` | Canadá | **NRCan Open Maps HRDEM** | 1 m · `Open Gov. Licence - Canada` |
 | `interlagos` | Brasil | **GeoSampa (Prefeitura de São Paulo)** | LiDAR municipal · Datos abiertos municipales |
 | `monaco` *(borde)* | Mónaco / Francia | **IGN Francia RGE ALTI** (verificar cobertura exacta en el principado, pues es un país aparte) | 1 m · `Licence Ouverte 2.0` |

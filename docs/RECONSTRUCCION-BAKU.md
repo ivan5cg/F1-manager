@@ -197,3 +197,10 @@ Se han mirado las curvas desde arriba, las principales a bordo, la calle de boxe
 - Los números de las curvas, salvo la 1, son los habituales, sin una fuente consultada.
 - Peraltes, alturas de muros y pianos.
 - **No se ha añadido a `muestras.npz`**: sus pianos son estimados y enseñarían mal al borrador.
+
+## Guardar desde el editor (31-12-2026)
+
+El editor no dejaba guardar porque el segundo `wallMargins` (2549–3096 m) daba error «sobre la pista». Ahora el segundo `wallMargins` (2549–3096 m) pasa de -1,4 a -1,1 m.
+
+- El editor estima el hueco con el ancho medio. El 3D usa el ancho local y 0,08 medias anchuras menos, así que estos márgenes siguen pidiendo la defensa sobre el asfalto y el 3D la deja a 0,42 m del piano, igual que antes.
+- Comprobado: con y sin reconstrucción, carrera con semilla 42, dobles paradas y bandera roja idéntica a la de los datos anteriores y sin contactos con muros. Sin medir en un móvil.
