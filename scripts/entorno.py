@@ -5,7 +5,7 @@
   python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-edificios
   python3 scripts/entorno.py [carpeta-de-caché] id ... --solo-relieve
 
-Si en la caché hay un DTM del circuito (dtm-<id>.tif, de scripts/dtm.py), la altitud sale de él y, donde no
+Si en la caché hay un DTM del circuito (dtm-<id>.tif o, en Spa y Melbourne, dtm-<id>-malla.json, de scripts/dtm.py), la altitud sale de él y, donde no
 tiene dato, de terrarium; el JSON lleva entonces "suelo": "dtm". --solo-relieve recalcula solo "h" (y
 "aguaNivel" si hay agua) con ese DTM, sin tocar el resto de claves.
 
@@ -268,6 +268,33 @@ def fuente_relieve(info, n_dtm, n_tot):
     if n_dtm >= n_tot:
         return f"{info['fuente']} ({info.get('licencia', '')})"
     return f"{info['fuente']} ({info.get('licencia', '')}) en el {n_dtm * 100 // n_tot} % de la rejilla y {TERRARIUM} en el resto"
+
+
+def leer_malla(cid, x0, y0, paso, n):
+    """Cotas del DTM medidas solo en los nodos de la rejilla (scripts/dtm.py), o None."""
+    ruta = os.path.join(CACHE, f"dtm-{cid}-malla.json")
+    if not os.path.exists(ruta):
+        return None
+    m = json.load(open(ruta, encoding="utf8"))
+    if m["n"] != n or abs(m["x0"] - x0) > 0.5 or abs(m["y0"] - y0) > 0.5 or abs(m["paso"] - paso) > 0.01:
+        raise SystemExit(f"{ruta} es de otra rejilla: bórralo y vuelve a pasar scripts/dtm.py")
+    return m
+
+
+def alturas_malla(malla, lats, lons):
+    """Altitud de cada nodo y cuántos salen del DTM: con «malla» (leer_malla) mandan sus cotas.
+
+    El LIDAR no da cota en las láminas de agua y ahí terrarium trae montículos de varios metros que levantan la
+    orilla: un nodo de la malla sin dato nunca queda por encima del nodo medido más cercano."""
+    medidas = malla["h"] if malla else [dtm_at(la, lo) for la, lo in zip(lats, lons)]
+    h = np.array([v if malla and v is not None else elevation(la, lo) for v, la, lo in zip(medidas, lats, lons)], float)
+    hay = np.array([v is not None for v in medidas])
+    if malla and hay.any() and not hay.all():
+        from scipy.ndimage import distance_transform_edt
+        n = malla["n"]
+        j, i = distance_transform_edt(~hay.reshape(n, n), return_distances=False, return_indices=True)
+        h = np.where(hay, h, np.minimum(h, h.reshape(n, n)[j, i].ravel()))
+    return h, int(hay.sum())
 
 
 def fetch_osm_xml(cid, s, w, n, e):
@@ -801,16 +828,18 @@ def main():
 
         info = usar_dtm(cid)
         if solo_rel:
-            if not info:
-                print(f"{cid:12s} [relieve   ] sin DTM en la caché ({CACHE}/dtm-{cid}.tif): no cambia", flush=True)
-                continue
             val = json.load(open(out_env, encoding="utf8"))
             x0, y0, paso, n_ = float(val["x0"]), float(val["y0"]), float(val["paso"]), int(val["n"])
+            malla = leer_malla(cid, x0, y0, paso, n_)
+            if not info and not malla:
+                print(f"{cid:12s} [relieve   ] sin DTM en la caché ({CACHE}/dtm-{cid}.tif): no cambia", flush=True)
+                continue
+            info = malla or info
             grid = np.array([[x0 + i * paso, y0 + j * paso] for j in range(n_) for i in range(n_)])
             m = to_map(grid)
             lats, lons = lat0 + m[:, 1] / mlat, lon0 + m[:, 0] / mlon
-            h = np.array([elevation(la, lo) for la, lo in zip(lats, lons)]) - SEA.get(cid, 0.0)
-            n_dtm = sum(dtm_at(la, lo) is not None for la, lo in zip(lats, lons))
+            h, n_dtm = alturas_malla(malla, lats, lons)
+            h -= SEA.get(cid, 0.0)
             h_old = np.array(val["h"], float)
             val["h"] = [int(round(max(-5.0, float(v)))) for v in h]
             val["suelo"] = "dtm"  # suelo desnudo: map3d no aplana el terreno como con el DSM
@@ -876,7 +905,9 @@ def main():
         m = to_map(grid)
         lats = lat0 + m[:, 1] / mlat
         lons = lon0 + m[:, 0] / mlon
-        h = np.array([elevation(lat, lon) for lat, lon in zip(lats, lons)])
+        malla = leer_malla(cid, x0, y0, paso, N)
+        info = malla or info
+        h, n_dtm = alturas_malla(malla, lats, lons)
         h = h - SEA.get(cid, 0.0)
         h_grid = h.reshape(N, N)
         hh = [int(round(max(-5.0, float(v)))) for v in h]
@@ -939,7 +970,6 @@ def main():
                 cid, raw_xml, pts, pit_side, pit_ent, pit_sal, lat0, lon0, mlat, mlon, from_map, x0, y0, paso
             )
 
-        n_dtm = sum(dtm_at(la, lo) is not None for la, lo in zip(lats, lons)) if info else 0
         val = {
             "fuente": fuente_relieve(info, n_dtm, N * N) + " con el trazado situado con "
             + ("OpenStreetMap" if bac.startswith("osm-") else "bacinger/f1-circuits")

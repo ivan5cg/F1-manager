@@ -72,6 +72,23 @@ campo "h" de public/assets/env-tracks/*.json)
   Términos de uso del GSI (compatibles con CC BY 4.0), «出典：国土地理院».
 - Monza, Imola, Mugello: TINITALY 1.1 del Istituto Nazionale di Geofisica e Vulcanologia (INGV),
   Tarquini et al., doi:10.13127/tinitaly/1.1. Licencia CC BY 4.0.
+- Interlagos (campo "h" de env-tracks): LIDAR 2017 de la Prefeitura Municipal de São Paulo (GeoSampa,
+  Mapa 3D Digital da Cidade), https://registry.opendata.aws/pmsp-lidar/. Licencia que declara el registro
+  de datos abiertos de AWS: GNU GPL v3.0 (https://www.gnu.org/licenses/gpl-3.0.html). Con cambios: media
+  de los puntos de suelo, remuestreada a la rejilla de entorno.
 
 - Silverstone: LIDAR Composite DTM 2022, 1 m, Environment Agency (Open Government Licence v3.0).
   Contains public sector information licensed under the Open Government Licence v3.0. © Environment Agency copyright and/or database right 2022. All rights reserved.
+- Nürburgring (campo "h" de env-tracks): DGM1 de 1 m, LIDAR del 22-03-2025. ©GeoBasis-DE / LVermGeoRP (2026),
+  dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de [Daten bearbeitet]. Con cambios:
+  remuestreado a la rejilla de entorno y redondeado al metro.
+- Spa (campo "h" de env-tracks): SPW (Service public de Wallonie), Relief de la Wallonie, MNT 2021-2022, LIDAR de
+  0,5 m. Licencia CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Ficha:
+  https://metawal.wallonie.be/geonetwork/srv/api/records/a004e570-99d6-4fe5-b83d-49b774409278
+  Con cambios: altura leída solo en los nodos de la rejilla de entorno y redondeada al metro.
+- Melbourne (campo "h" de env-tracks): Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid,
+  © Commonwealth of Australia (Geoscience Australia). Licencia CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Servicio: https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer
+  Ficha: https://doi.org/10.26186/89644
+  Con cambios: altura leída solo en los nodos de la rejilla de entorno y redondeada al metro; donde no hay dato
+  (lago y bahía) sigue Mapzen/AWS Terrain Tiles, recortado a la altura medida más cercana.

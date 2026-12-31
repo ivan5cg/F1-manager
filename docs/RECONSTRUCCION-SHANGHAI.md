@@ -99,18 +99,18 @@ En metros de vuelta del juego. Los laterales son metros desde el eje, a la derec
 
 Los ven todos los jugadores. En la foto hay **ocho**, no seis: también en 1162 y 4041 m. Todos salen de una torre a la izquierda y acaban en voladizo a la derecha. Sustituyen a los de 3920 m, que no existe, y 4480 m, que no se dibujaba.
 
-| Metro | Torre, a la izquierda (m) | Extremo derecho en la foto (m) | Extremo puesto (m) | Giro |
-|---|---|---|---|---|
-| 1162 | 16,5 | 10,5 | 12,6 | 2° |
-| 1418 | 21,5 | 9,5 | 12,8 | 9° |
-| 1781 | 24 | 7,5 | 12,6 | −6° |
-| 2134 | 28 | 7,5 | 12,6 | 1° |
-| 2907 | 28 | 7,6 | 12,6 | −4° |
-| 4041 | 17 | 10,5 | 12,6 | −6° |
-| 4469 | 22 | 9 | 12,6 | 1° |
-| 5115 | 19 | 7,2 | 12,6 | −2° |
+| Metro | Torre, a la izquierda (m) | Extremo derecho, sin pilar (m) | Giro |
+|---|---|---|---|
+| 1165 | 16,6 | 10,4 | 2° |
+| 1420 | 23,7 | 7,3 | 9° |
+| 1777 | 22,9 | 8,6 | −6° |
+| 2132 | 27,4 | 8,1 | 1° |
+| 2903 | 28,6 | 7 | −4° |
+| 4036 | 16,5 | 11 | −6° |
+| 4464 | 21,7 | 9,3 | 1° |
+| 5106 | 18 | 8,2 | −2° |
 
-- **El voladizo se ha alargado de 2 a 5,4 m a propósito.** Con las medidas de la foto, el juego normal no dibujaba ninguno. El motor descarta un puente si un extremo pisa la pista ensanchada de las vistas aéreas, aunque ese extremo no lleve pilar. Las torres, el giro y el metro son los medidos.
+- Son las medidas de la foto, referidas al eje actual, que se centró después en la calzada: el largo de cada tablero es el mismo. El extremo derecho se alargó un tiempo porque el motor comprobaba contra la pista un extremo que no lleva pilar; ya no.
 - Los ocho se dibujan con y sin la reconstrucción.
 - Las dos alas del edificio principal que cruzan la recta (hacia 0 y 370 m) no son pórticos y no se han puesto.
 
@@ -142,7 +142,6 @@ Se han mirado todas las curvas en planta, las principales en aérea y a bordo, l
 
 ## Fallos del motor, sin tocar
 
-- **Puentes en voladizo**: el extremo sin pilar cuenta como obstáculo en las vistas aéreas (`clear()` en `src/ui/map3d.ts`). Si se corrige, conviene volver a poner los extremos de la tabla.
 - **Giros en seco en la horquilla**, hacia 4799 m, también sin la reconstrucción: el eje gira con unos 9 m de radio.
 - **Choques entre coches con bandera roja**, en 314–351 m, iguales sin la reconstrucción.
 - **La zona de boxes tapa la escapatoria real** de la última curva. Las superficies de esa parte no se dibujan más allá de 10,5 m del eje, para que no asomen trozos sueltos.

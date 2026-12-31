@@ -2,6 +2,7 @@
   "boxes": "moderna",
   "gradas": "clasica",
   "biome": "alpino",
+  "terrenoBajoTramos": true,
   "bankings": [
     {
       "s0": 1353,

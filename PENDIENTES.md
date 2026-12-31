@@ -17,14 +17,6 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 - [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco terminado, con el rendimiento dado por bueno. Monza y Spielberg, añadidos (25-12-2026): falta medirlos en el teléfono. Para otro circuito con máscara de bosque basta una línea en `src/ui/map3d/hd/circuitos.ts` y revisarlo (por superficie de bosque: Nürburgring y Estambul). También: medir en el móvil lo que tarda en abrirse el 3D (6 s en Spa y 10 en Mónaco el 25-12-2026, antes de guardar la distancia a las defensas) y, si hace falta, seguir acortándolo.
 
-## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
-
-- [ ] **DTM de los circuitos que faltan** (15 hechos, ver el plan):
-      - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado: desde un PC sí responde, y `dgm1-nurburgring.vrt` ya lee el modelo de 1 m) y Melbourne (ELVIS, 403 del WAF):
-        basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
-      - Interlagos: el LIDAR de 2017 está abierto en AWS y sirve. `rejilla_ept` de `scripts/reconstruccion/peraltes.py` lo descarga (clases 2 y 20);
-        falta llevarlo a `scripts/dtm.py` y pasar `relieve.py`. Ver `docs/RECONSTRUCCION-INTERLAGOS.md`.
-
 ## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)
 
 Decidido el 15 de diciembre de 2026: se ajusta a mano el circuito procedural actual con un editor y se colocan piezas de Blender en el mapa.
@@ -71,14 +63,13 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
 - [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
-- [ ] **Decorado con tramos**: en el juego normal, la pasarela de Yas Marina en 3137 m no cabe y no se dibuja.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`.
 - [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m) y la tribuna E de 2026, con una foto posterior.
-- [ ] **Montreal**: las gradas de la horquilla no están en su sitio en el juego normal: en el real caerían al agua, porque el río del juego está más cerca.
+- [ ] **Montreal**: las gradas de la horquilla son más cortas que las reales (unos 40 m la del este y 14 la del oeste), porque el motor descarta una grada recta que comparta metros con otra del mismo lado; y sin reconstrucción la plaza asfaltada del vértice es redondeada y llega a 36 m en vez de los 49–58 m de la ortofoto (`docs/RECONSTRUCCION-MONTREAL.md`).
 - [ ] **Miami**: la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
 - [ ] **Mónaco**:
       - La meta, que en el vídeo está unos 60 m antes que en el juego. Moverla cambia los resultados.
@@ -95,25 +86,23 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
 - [ ] **Yas Marina**:
       - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; los garajes empiezan unos 70 m antes que los reales.
-      - Decorado: jardines, puerto y aparcamientos fuera de las defensas; y el pórtico de 3137 m, que no cabe en el circuito normal.
+      - Decorado: jardines, puerto y aparcamientos fuera de las defensas.
 - [ ] **Melbourne**:
       - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
       - Boxes: los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después (`pitBoxVisual` ajustado parcialmente).
-      - Decorado: en el juego normal, las gravas y escapatorias no siguen la forma real.
+      - Sin «Circuitos detallados»: la grava se recorta en las curvas 1, 3, 6 y 12 (en la 1, 29 m por 58 medidos), y por dentro de las curvas cerradas la defensa hace picos.
 - [ ] **Bakú**:
       - La meta, que en el vídeo está unos 165 m antes que en el juego. Moverla cambia los resultados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
       - La grada de 4958–5068 m no cabe.
 - [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; el color de los pianos, que en la foto no parece rojo; y los adelantamientos, 70,6 por carrera para un objetivo de 45.
 - [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): el ancho de la simulación, 13 m frente a los 10,9 reales (cambia los resultados); la entrada y la salida de boxes, antes que las reales; y los bolardos de las chicanes, que el motor no dibuja en los tramos.
-- [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): el ancho de la simulación, 13 m frente a los 10,8 reales (cambia los resultados); la entrada a boxes, que cruza el cebreado entre 4860 y 4900 m; y dos señales dentro de la calle de boxes, en 239 m.
+- [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): el ancho de la simulación, 13 m frente a los 10,8 reales (cambia los resultados); y la entrada a boxes, que cruza el cebreado entre 4860 y 4900 m.
 - [ ] **Fuji** (`docs/RECONSTRUCCION-FUJI.md`): el carril de boxes, que cruza el muro real en 0–58, 4140–4222 y 4472–4512 m; la salida de boxes, a 0,01 s del límite que admite su test; y los adelantamientos, 56,4 por carrera para un objetivo de 40.
-- [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): la entrada y la salida de boxes de la simulación (4475 y 250 m) no coinciden con el dibujo (unos 4364 y 357); dos señales dentro de la calle de boxes, en 200 m; y la carretera B258, que pasa por debajo y no se dibuja.
+- [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): la entrada y la salida de boxes de la simulación (4475 y 250 m) no coinciden con el dibujo (unos 4364 y 357); y la carretera B258, que pasa por debajo y no se dibuja.
 - [ ] **Tirones de los coches dibujados**: arreglado lo gordo el 31-12-2026 (los que se metían en boxes sin parar, los que iban 100 m por detrás de su sitio y el temblor al pelear; −60 % en los 31). Quedan los empujones de lado al ponerse dos en paralelo (`paralelos.ts`: limitarlos a lo bruto hace que se pisen; habría que anticiparlos) y algún punto fijo donde el borde medido tiene un quiebro (Singapur, 1700 m). Se mide con `saltos.mjs ID`. Solo es dibujo.
-- [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
-- [ ] **Herramientas de Monza sin uso** (`corregir`, `continuidad`, `geometria`, `semantica`, `exteriores`, `lote`, `superficies`, `transferir`…): decidir si se borran.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 

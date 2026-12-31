@@ -26,7 +26,7 @@ Con `npm run dev`: `/vuelta.html?circuito=melbourne&metro=4070` (con `&original`
 - **Las fechas** son las de `REFERENCIAS-URBANOS.md`. No se han vuelto a consultar punto a punto.
 - **Casadas entre sí.** La de 2025 está 0,7 m al oeste y de 0,7 a 2,3 m al sur de la de 2022. `rectifica-melbourne-actual.json` la lleva a la de 2022, y en los puntos medibles queda a 0,2 m de mediana (0,55 m en el percentil 90).
 - **Exactitud absoluta**: sin comprobar. Las dos son de satélite. La foto aérea del estado de Victoria (`base.maps.vic.gov.au`) serviría de tercera referencia, pero la red de la sesión no la permite.
-- **Relieve**: el LIDAR de 5 m de siempre, sin cambiar alturas. Solo se ha recolocado en los metros de vuelta del eje nuevo.
+- **Relieve de la pista**: el LIDAR de 5 m de siempre, sin cambiar alturas. Solo se ha recolocado en los metros de vuelta del eje nuevo.
 - **Licencia**: la de Esri no permite redistribuir las imágenes. No se guardan en el repositorio.
 
 ## Eje corregido
@@ -151,3 +151,48 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - **Peraltes**: medidos el 24-12-2026 en el modelo de 5 m, que en Spa da un error p95 de 0,5°. Ninguna curva llega a 2°, así que no se ha puesto ninguno.
 - El umbral de adelantamientos con más carreras: las tandas de 6 varían hasta 6 entre sí.
 - Rendimiento en un móvil. Pesa 1,29 M de triángulos como mucho; antes, 1,39 M.
+
+## Terreno de alrededor
+
+Sale del mismo modelo que el eje, el DEM de LIDAR de 5 m de Geoscience Australia (CC BY 4.0); antes, de «terrarium». Lo ven todos los jugadores.
+
+```bash
+python3 scripts/dtm.py <caché> melbourne          # 18 consultas en serie; deja dtm-melbourne-malla.json
+python3 scripts/entorno.py <caché> melbourne --solo-relieve
+```
+
+- El portal de descarga ELVIS devuelve 403 y no se usa. Se consulta el servicio público de mapas de Geoscience Australia, sin clave.
+- Solo se pide la celda de 5 m de cada nodo de la rejilla (72 × 72, cada 50,08 m, alturas al metro). No es un terreno de 5 m: entre nodos se interpola.
+- 4389 de los 5184 nodos tienen dato. No lo tienen el lago ni la bahía: ahí sigue «terrarium», que traía montículos, así que un nodo sin dato no queda por encima del medido más cercano.
+- Diferencia entre el terreno en el eje y el perfil de la pista, quitando el desfase común: mediana de 1,49 a 0,19 m, p95 de 4,82 a 0,50 m y peor de 8,59 a 0,98 m.
+- Quitando el desfase común, los nodos cambian 3,1 m de media y 8 m en el percentil 95.
+- El lago y la bahía comparten una sola lámina de agua, a la cota 0 del mar. El lago queda unos 2,4 m por debajo de la pista (antes, unos 7,5). Su cota real no se ha comprobado, y darle una propia pide cambiar el motor.
+- El servicio mezcla vuelos de 2001 a 2015; no se ha comprobado de qué año es el de Albert Park.
+- Mirado antes y después en el circuito entero, en aérea y a bordo. Mismos triángulos y memoria; el JSON pesa 1,4 KB menos. Sin medir en un móvil real.
+
+## Gravas y césped sin reconstrucción (31-12-2026)
+
+Con «Circuitos detallados» apagado (o `?tramos=ninguno`) había asfalto pintado en todas las escapatorias y la grava no tenía su forma. Ahora `sinTramos`, en `data/visuales/melbourne.json`, repite lo medido en los tramos: césped hasta la defensa y las siete trampas de grava. Con tramos no se usa.
+
+![Curvas 1, 6, 10 y 13: antes, ahora y con la reconstrucción](visuales/melbourne/sin-reconstruccion.webp)
+
+- **Referencia**: `grava` y `defensas` de `data/tramos/melbourne-*.json` (no las fotos), cortados cada 10 m en perpendicular al eje de la simulación.
+- **Metros**: los de vuelta actuales, con la meta del juego. La real está unos 75 m antes. Todo va en claves `s`, así que el traslado de meta (`moverVisuales`) lo mueve sin cambios.
+- **Distancias**: en metros desde el borde de la calzada del juego (`muro.d`, `grava.desde` y `hasta`).
+
+| Distancia a la defensa frente a los tramos (954 puntos, sin la zona de boxes) | antes | ahora |
+|---|---|---|
+| Error mediano | 2,78 m | 0,12 m |
+| Percentil 95 | 18,68 m | 1,76 m |
+| A 2 m o menos | 27 % | 95 % |
+
+**Límites**
+
+- En las trampas grandes, la grava se queda corta: el motor limita el ancho según la curva y las calles vecinas. Borde de fuera pintado frente a medido: curva 1, 29 m por 58 (metro 360); curva 3, 22 por 44 (1070); curva 6, 38 por 48 (1870); curva 12, 37 por 53 (4390).
+- Por dentro de las curvas cerradas, el mismo límite hace un pico en la defensa.
+- No entran el asfalto (bocas de calles, ensanche de la curva 10, aparcamiento) ni la pintura de detrás de los pianos.
+- Las defensas siguen siendo las del circuito normal: cambia dónde están, no su modelo.
+- En el editor, donde `runoffZones`, `wallMargins`, `gravelZones` o la escapatoria base difieren de `sinTramos.base`, mandan sus datos: ese trecho pierde la forma medida y vuelve al dibujo genérico. Al deshacer el cambio, la recupera. Diferencias de 1 m en los extremos no cuentan. `base` solo se actualiza al volver a medir.
+- Los `wallMargins` de −1,4 a −1,6 m dejan la defensa pedida en la franja del piano (el 3D la detiene antes). El editor lo marca como aviso y deja guardar; si cae sobre el asfalto sigue siendo error. Es una estimación con el ancho medio de la pista y las escapatorias de la simulación, que pueden diferir de las dibujadas. Bloquea si la estimación sitúa la barrera sobre el asfalto o si el margen es de −8 m o menos. En modo normal el 3D mantiene libre el piano; en Melbourne sin tramos prevalecen las medidas mientras no se edita.
+- Guardar desde el editor reescribe el formato de todo `data/visuales/melbourne.json`, aunque solo cambien dos valores.
+- Comprobado: carrera en 3D sin tramos (semilla 42, parada doble y bandera roja) con 0 contactos con muros y los mismos recuentos que antes; con tramos, las capturas no cambian (menos del 0,01 % de los píxeles); en cinco cámaras, como mucho 2000 triángulos más (en tres, menos). Sin medir en un móvil real.

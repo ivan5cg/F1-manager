@@ -164,7 +164,7 @@
     {
       "s": 1165,
       "brand": 8,
-      "right": 12.5,
+      "right": 10.4,
       "left": 16.6,
       "angle": 2,
       "cantilever": 1
@@ -172,7 +172,7 @@
     {
       "s": 1420,
       "brand": 0,
-      "right": 10.6,
+      "right": 7.3,
       "left": 23.7,
       "angle": 9,
       "cantilever": 1
@@ -180,7 +180,7 @@
     {
       "s": 1777,
       "brand": 3,
-      "right": 13.7,
+      "right": 8.6,
       "left": 22.9,
       "angle": -6,
       "cantilever": 1
@@ -188,7 +188,7 @@
     {
       "s": 2132,
       "brand": 1,
-      "right": 13.2,
+      "right": 8.1,
       "left": 27.4,
       "angle": 1,
       "cantilever": 1
@@ -196,7 +196,7 @@
     {
       "s": 2903,
       "brand": 6,
-      "right": 12,
+      "right": 7,
       "left": 28.6,
       "angle": -4,
       "cantilever": 1
@@ -204,7 +204,7 @@
     {
       "s": 4036,
       "brand": 8,
-      "right": 13.1,
+      "right": 11,
       "left": 16.5,
       "angle": -6,
       "cantilever": 1
@@ -212,7 +212,7 @@
     {
       "s": 4464,
       "brand": 0,
-      "right": 12.9,
+      "right": 9.3,
       "left": 21.7,
       "angle": 1,
       "cantilever": 1
@@ -220,7 +220,7 @@
     {
       "s": 5106,
       "brand": 4,
-      "right": 13.6,
+      "right": 8.2,
       "left": 18,
       "angle": -2,
       "cantilever": 1

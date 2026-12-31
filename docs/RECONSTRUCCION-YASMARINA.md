@@ -93,8 +93,9 @@ No llega al 10 % acordado, así que el eje no se ha tocado y no ha hecho falta r
 Lo ven todos los jugadores.
 
 - **Hotel**: el arco estaba en 3920–4070 m y pasa a 4406–4440 m. En la foto cruza en 4415–4460 m; se ha adelantado un poco porque en la curva 14 se abría en abanico. El edificio pasa de 3806 a 4430 m, por la izquierda. El segundo cruce, en 4645 m, es una pasarela.
-- **Diez pórticos medidos**: 494, 985, 1617, 2197, 2768 (un puente de carretera), 3137, 3627, 4000, 4645 y 4811 m. Sustituyen a los de 1920 y 3120 m, que no están en la foto. Con la reconstrucción se dibujan todos. En el circuito normal falta el de 3137 m, que no cabe.
+- **Diez pórticos medidos**: 494, 985, 1617, 2197, 2768 (un puente de carretera), 3137, 3627, 4000, 4645 y 4811 m. Sustituyen a los de 1920 y 3120 m, que no están en la foto. Se dibujan todos, con y sin la reconstrucción.
 - El de 4000 m lleva los pilares a 13,5 m y no a 16,5, para que quepa. Los de 3137 y 3627 m acaban en voladizo por la derecha, y sus extremos se han alargado a 12,6 m.
+- En el circuito normal, el de 3137 m apoya al revés (`cantileverNormal`): pilar a la derecha y voladizo a la izquierda, con el mismo sitio, largo y medidas. Allí la pista se ensancha al alejar la cámara y el pilar izquierdo quedaría a 26 m del eje del tramo de 4082 m (la columna sencilla) o a 18 m (la pieza de Blender), cuando hacen falta 29,8. Acercarlo a su pista no basta.
 - El pórtico de 5282 m no se ha puesto, porque está junto al semáforo del juego.
 - **Gradas**: la principal pasa a la izquierda, frente a los boxes, como en la foto, y va de 5141 a 205 m. Las de las curvas 5 y 6 dejan huecos para no pisar las escapatorias.
 

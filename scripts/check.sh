@@ -14,6 +14,7 @@ py=${PYTHON:-python3}; "$py" -c "" 2>/dev/null || py=python
 if "$py" -c "import numpy,scipy,shapely,PIL" 2>/dev/null; then
   lanza capas "$py" -X utf8 -B tests/capas_test.py
   lanza barreras "$py" -X utf8 -B tests/barreras_test.py
+  "$py" -c "import rasterio,pyproj,laspy,lazrs" 2>/dev/null && lanza dtm "$py" -X utf8 -B tests/dtm_test.py
 else
   echo "Sin los paquetes de scripts/reconstruccion/requirements-circuitos.txt: se omiten los tests de Python"
 fi
