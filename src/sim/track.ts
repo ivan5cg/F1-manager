@@ -87,7 +87,9 @@ export interface Track {
    * 3D. En los urbanos, 0 (muro). Decide en qué acaba un error: aquí un susto, allí el fondo roto o las barreras.
    */
   runoff: Float32Array;
-  /** Distancia (m) desde la meta hasta la primera frenada fuerte (para no dejar coches «fantasma» dentro de T1). */
+  /** Metros desde la meta hasta la línea de salida. 0 si son la misma línea (campo «salida» del circuito). */
+  salida: number;
+  /** Distancia (m) desde la línea de salida hasta la primera frenada fuerte (para no dejar coches «fantasma» dentro de T1). */
   t1Dist: number;
   /** Curvas de frenada, en el orden de la vuelta (de `vref`): ver `Curva`. */
   curvas: Curva[];
@@ -597,9 +599,10 @@ export function buildTrack(def: any): Track {
   const { wReal, wr } = widthProfile(def, n, ds, urban);
   // primera frenada fuerte desde la salida (aceleración < -12 m/s² o curva cerrada tras los primeros 80 m)
   let t1Dist = 330;
-  const i0 = Math.round(80 / ds), i1 = Math.min(n - 1, Math.round(900 / ds));
+  const salida: number = def.salida ?? 0;
+  const i0 = Math.round((salida + 80) / ds), i1 = Math.min(n - 1, Math.round((salida + 900) / ds));
   for (let i = i0; i < i1; i++) {
-    if (base.ax[i] < -12 || Math.abs(curv[i]) > 0.008) { t1Dist = i * ds; break; }
+    if (base.ax[i] < -12 || Math.abs(curv[i]) > 0.008) { t1Dist = i * ds - salida; break; }
   }
   return {
     id: def.id,
@@ -621,6 +624,7 @@ export function buildTrack(def: any): Track {
     line: racingLine(curv, ds),
     inside: insideSide(curv, ds),
     runoff: runoffProfile(curv, ds, urban),
+    salida,
     t1Dist,
     curvas,
   };

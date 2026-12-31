@@ -34,7 +34,7 @@ function buildRace(id: string, seed: number): { sess: Session; track: Track } {
   sess.lapOrder[0] = grid.map((c) => c.id);
   grid.forEach((c, i) => {
     c.loc = "track";
-    c.gridS = -12 - i * 8;
+    c.gridS = track.salida - 12 - i * 8;
     c.s = c.gridS;
     c.fuel = sess.fuelPerLap * sess.laps + 1;
     const set = c.e.sets.find((x) => x.c === "M") ?? c.e.sets[0];

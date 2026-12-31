@@ -8,9 +8,41 @@ Vuelta completa en 10 tramos sobre satélite, sin peraltes. Los jugadores la ven
 
 ![A bordo: curvas 1, 6, 8, 12, 14 y 17](visuales/mexico/a-bordo.webp)
 
+## Meta y salida, dos líneas (31-12-2026)
+
+**Cambia los resultados de México.** La línea del juego era la de salida. La meta de verdad está 231 m antes, y ahora el metro 0 es ese. La parrilla, el pórtico, el eje, los boxes y el decorado siguen en el mismo sitio.
+
+**Los metros del resto de este documento son los de antes.** Para pasarlos a los de ahora, súmales 231 (y réstales 4273 si se pasan de la vuelta). El tramo 10 se ha partido por la meta: su segunda mitad es `mexico-00`, y ahora son 11.
+
+| Prueba | Meta, desde la línea de antes | Salida |
+|---|---|---|
+| Línea pintada de lado a lado, fotos de 2021 y la actual | −232 y −230 m | Casillas de la F1 tapadas hasta 0 m, en la actual |
+| Telemetría de clasificación, 12 vueltas de 2026 y 12 de 2025 | −231 y −229 m (± 6) | |
+| Coches parados en la parrilla, 2026 y 2025 | | La pole, en +5 m los dos años |
+| Distancia oficial: 71 × 4,304 − 305,354 km | 230 m entre las dos | |
+
+- **La telemetría llega con retraso.** En bruto daba −195 y −192 m. El retraso se ha medido en Austin (0,57 s) y Zandvoort (0,41 s), donde la foto enseña la línea a cuadros. Con la meta nueva, `medir-meta.py` da −1 ± 6 m.
+- **Por qué 231 y no 230**: son 77 pasos exactos del eje. Así ningún tramo cambia de forma.
+- **La pole del juego sale 17 m por detrás de la real** (−12 y no +5 m). No se ha tocado.
+- **En las dos fotos hay otra parrilla**, que acaba en unos −115 m. Es de otra configuración: la telemetría no la usa.
+
+| | Antes | Ahora |
+|---|---|---|
+| Eje, muestra a muestra | | 0,1 mm de diferencia como mucho |
+| Bordes / ancho / alturas | | 0,013 / 0,10 / 0,010 m como mucho |
+| Pole simulada, mediana de 12 semillas (real: 76,514 s) | 76,550 s | 76,503 s |
+| Adelantamientos por carrera, 48 carreras | 63,0 | 66,9 |
+| Boxes: entrada antes de la meta / salida | 420 / 300 m | 189 / 531 m |
+| Con parada doble y bandera roja, semillas 42 y 7 | 0 contactos con muros | 91 paradas, 0 contactos con muros |
+
+- **`poleAjuste` no cambia**: la pole queda a 0,011 s de la real.
+- **El umbral de adelantamientos tampoco.** Las tandas van de 37 a 88 antes y de 56 a 84 ahora: la diferencia no se distingue del azar. Sigue pendiente de recalibrar.
+- La primera vuelta del juego es 231 m más corta que las demás, como en la realidad.
+- La torre de tiempos va junto a la meta y se ha movido con ella.
+
 ## Cómo verla
 
-Con `npm run dev`: `/vuelta.html?circuito=mexico&metro=2450` (con `&original`, la versión sin tramos) o `/?tramos=mexico` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar mexico` las descarga.
+Con `npm run dev`: `/vuelta.html?circuito=mexico&metro=2681` (con `&original`, la versión sin tramos) o `/?tramos=mexico` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar mexico` las descarga.
 
 ## Fuentes
 
@@ -50,7 +82,7 @@ Vuelta a bordo de Hamilton, clasificación de 2026 (https://www.youtube.com/watc
 - **Estadio**: ya no están las bandas blancas. Azul por fuera de las curvas 13 y 14, y verde por dentro. La isla de la entrada a boxes, morada.
 - **Muros lisos forrados de publicidad** (`adWalls`) y un pórtico más, en 3230 m (±30 m).
 - **La entrada a boxes coincide** con la real: se separa tras la curva 16 y va por dentro de la 17.
-- **La meta real está unos 200 m antes** que la del juego, según el cronómetro. Moverla cambiaría los resultados y no se ha tocado.
+- **La meta real está unos 200 m antes** que la del juego, según el cronómetro. Corregido el 31-12-2026: ver «Meta y salida».
 
 ## Antes y después
 

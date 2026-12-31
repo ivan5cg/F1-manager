@@ -120,7 +120,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "anfiteatro_cota", nombre: "Anfiteatro COTA", sFrac: 0.38, side: -1, dist: 130, height: 22, shape: "canopy", color: 0xedf0f4, accent: 0x1b4ca0, prompt: "Stylized low-poly COTA Austin white tensile amphitheatre pavilion with blue accents" },
   ],
   mexico: [
-    { id: "foro_sol", nombre: "Estadio Alfredo Harp Helú", sFrac: 0.195, side: 1, dist: 157, gameXY: [799.7, -261.7], height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
+    { id: "foro_sol", nombre: "Estadio Alfredo Harp Helú", sFrac: 0.2491, side: 1, dist: 157, gameXY: [799.7, -261.7], height: 32, shape: "stadium", color: 0xdcd8d0, accent: 0x197d3a, glow: 0xffd26a, prompt: "Stylized low-poly Mexico City Foro Sol stadium bowl with concrete tiers and green red banners" },
   ],
   interlagos: [
     { id: "torre_interlagos", nombre: "Torre de Interlagos", sFrac: 0.04, side: 1, dist: 62, closeTrack: true, height: 32, shape: "tower", color: 0xeceae2, accent: 0x1a8f46, glow: 0xffd22b, prompt: "Stylized low-poly Interlagos Sao Paulo race control tower in white, green and yellow" },

@@ -1032,7 +1032,7 @@ export class Session {
   mandatoryWetStart = false;
   /** ¿La sesión tuvo pista mojada o uso de neumáticos de lluvia/intermedios? (Art. B6.3.8b / B6.3.9b). */
   sessionWet = false;
-  /** Distancia (m) tras la meta en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
+  /** Distancia (m) tras la línea de salida en la que la salida en dos filas no aplica bloqueo longitudinal (antes de la primera frenada). */
   private launchClear = 330;
   private carsById: Car[] = [];
   private sectorMs: number[][] = [[], [], []];
@@ -1459,7 +1459,7 @@ export class Session {
     gridCars.forEach((id, i) => {
       const c = this.carById(id);
       c.loc = "track";
-      c.gridS = -12 - i * 8;
+      c.gridS = this.track.salida - 12 - i * 8;
       c.s = c.gridS;
       this.gridSlot(c, i);
       c.fuel = this.fuelLap(c) * this.laps * this.rng.range(0.985, 1.01) + 0.8;
@@ -1472,7 +1472,7 @@ export class Session {
       c.pitStart = true;
       c.pitStartOrder = pitIdx;
       c.lane = { t: 0, total: 0.5 + pitIdx * 0.5 };
-      c.gridS = -12 - (gridCars.length + pitIdx) * 8;
+      c.gridS = this.track.salida - 12 - (gridCars.length + pitIdx) * 8;
       c.s = c.gridS;
       c.v = 0;
       c.fuel = this.fuelLap(c) * this.laps * this.rng.range(0.985, 1.01) + 0.8;
@@ -1503,7 +1503,7 @@ export class Session {
 
   /** ¿Está arrancando desde la parrilla (salida o salida parada tras bandera roja)? */
   private launching(c: Car, d = 400): boolean {
-    if (this.lapsDone(c) === 0 && c.s < d) return true;
+    if (this.lapsDone(c) === 0 && c.s - this.track.salida < d) return true;
     return this.launchT > 0 && c.gridS > 0 && c.s - c.gridS < d;
   }
 
@@ -2487,8 +2487,9 @@ export class Session {
     if (rem / Math.max(30, first.v) <= tailOut) this.releaseTrain(false);
   }
 
-  /** Casillas de la parrilla en la línea `line` (s absoluta), en el orden de carrera. */
-  private formGrid(line: number) {
+  /** Casillas de la parrilla de la vuelta que empieza en la meta `meta` (s absoluta), en el orden de carrera. */
+  private formGrid(meta: number) {
+    const line = meta + this.track.salida;
     const ord = this.order().filter((c) => c.loc === "track");
     this.gridForm = true;
     this.gridFormT = this.t;
@@ -2515,7 +2516,7 @@ export class Session {
     this.unlapWait = 0;
     const ord = this.order().filter((c) => c.loc === "track");
     const line = (ord[0].gridAt ?? ord[0].s) + 12;
-    const lap = Math.round(line / this.L);
+    const lap = Math.round((line - this.track.salida) / this.L);
     this.drsEnabledFromLap = lap + 3;
     this.restartHold = true;
     this.startHold = 0;
@@ -5195,7 +5196,7 @@ export class Session {
       a.chased = b.followGap;
       // salida: la parrilla va en dos filas y hay sitio a los lados; hasta la primera frenada cada uno avanza con su
       // arrancada y los puestos se ganan o se pierden por pura tracción (sin empujar hacia atrás al que se queda)
-      if (race && this.flag === "green" && this.t < 14 && this.lapsDone(b) === 0 && b.s < this.launchClear && a.s < this.launchClear + 90) continue;
+      if (race && this.flag === "green" && this.t < 14 && this.lapsDone(b) === 0 && b.s - this.track.salida < this.launchClear && a.s - this.track.salida < this.launchClear + 90) continue;
       if (race && this.flag === "green" && this.launchT > 0 && this.t - this.launchT < 14 && b.gridS > 0 && b.s - b.gridS < this.launchClear) continue;
       // coche de seguridad: el doblado que se desdobla pasa a todos hasta llegar a la vuelta del líder
       if (b.unlap && race && (this.flag === "sc" || this.flag === "sc_in")) {

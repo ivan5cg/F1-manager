@@ -1,66 +1,73 @@
 {
-  "mexico-01": {
-    "fin": 432,
+  "mexico-00": {
+    "fin": 231,
     "zoom": 19,
     "titulo": "Recta de meta",
-    "camara": 60
+    "camara": 117,
+    "anchoMax": 16.5
+  },
+  "mexico-01": {
+    "fin": 663,
+    "zoom": 19,
+    "titulo": "Recta de salida",
+    "camara": 291
   },
   "mexico-02": {
-    "fin": 861,
+    "fin": 1092,
     "zoom": 19,
     "titulo": "Recta principal",
-    "camara": 636
+    "camara": 867
   },
   "mexico-03": {
-    "fin": 1308,
+    "fin": 1539,
     "zoom": 19,
     "titulo": "Curvas 1 a 3",
-    "camara": 984,
+    "camara": 1215,
     "anchoMax": 19
   },
   "mexico-04": {
-    "fin": 1752,
+    "fin": 1983,
     "zoom": 19,
     "titulo": "Recta trasera",
-    "camara": 1662
+    "camara": 1893
   },
   "mexico-05": {
-    "fin": 2139,
+    "fin": 2370,
     "zoom": 19,
     "titulo": "Curvas 4 a 6",
-    "camara": 1893,
+    "camara": 2124,
     "anchoMax": 17.5
   },
   "mexico-06": {
-    "fin": 2520,
+    "fin": 2751,
     "zoom": 19,
     "titulo": "Curvas 7 y 8",
-    "camara": 2379
+    "camara": 2610
   },
   "mexico-07": {
-    "fin": 3009,
+    "fin": 3240,
     "zoom": 19,
     "titulo": "Curvas 9 a 11",
-    "camara": 2760
+    "camara": 2991
   },
   "mexico-08": {
-    "fin": 3450,
+    "fin": 3681,
     "zoom": 19,
     "titulo": "Recta hasta la curva 12",
-    "camara": 3378
+    "camara": 3609
   },
   "mexico-09": {
-    "fin": 3861,
+    "fin": 4092,
     "zoom": 19,
     "titulo": "Curva 12 y Foro Sol (13 a 16)",
-    "camara": 3594,
+    "camara": 3825,
     "anchoMax": 18.5
   },
   "mexico-10": {
     "fin": 4272,
     "zoom": 19,
-    "titulo": "Curva 17 y recta de meta",
-    "camara": 3915,
+    "titulo": "Curva 17",
+    "camara": 4146,
     "anchoMax": 16.5
   }
 }
