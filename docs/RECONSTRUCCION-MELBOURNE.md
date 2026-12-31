@@ -26,7 +26,7 @@ Con `npm run dev`: `/vuelta.html?circuito=melbourne&metro=4070` (con `&original`
 - **Las fechas** son las de `REFERENCIAS-URBANOS.md`. No se han vuelto a consultar punto a punto.
 - **Casadas entre sí.** La de 2025 está 0,7 m al oeste y de 0,7 a 2,3 m al sur de la de 2022. `rectifica-melbourne-actual.json` la lleva a la de 2022, y en los puntos medibles queda a 0,2 m de mediana (0,55 m en el percentil 90).
 - **Exactitud absoluta**: sin comprobar. Las dos son de satélite. La foto aérea del estado de Victoria (`base.maps.vic.gov.au`) serviría de tercera referencia, pero la red de la sesión no la permite.
-- **Relieve**: el LIDAR de 5 m de siempre, sin cambiar alturas. Solo se ha recolocado en los metros de vuelta del eje nuevo.
+- **Relieve de la pista**: el LIDAR de 5 m de siempre, sin cambiar alturas. Solo se ha recolocado en los metros de vuelta del eje nuevo.
 - **Licencia**: la de Esri no permite redistribuir las imágenes. No se guardan en el repositorio.
 
 ## Eje corregido
@@ -151,3 +151,21 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - **Peraltes**: medidos el 24-12-2026 en el modelo de 5 m, que en Spa da un error p95 de 0,5°. Ninguna curva llega a 2°, así que no se ha puesto ninguno.
 - El umbral de adelantamientos con más carreras: las tandas de 6 varían hasta 6 entre sí.
 - Rendimiento en un móvil. Pesa 1,29 M de triángulos como mucho; antes, 1,39 M.
+
+## Terreno de alrededor
+
+Sale del mismo modelo que el eje, el DEM de LIDAR de 5 m de Geoscience Australia (CC BY 4.0); antes, de «terrarium». Lo ven todos los jugadores.
+
+```bash
+python3 scripts/dtm.py <caché> melbourne          # 18 consultas en serie; deja dtm-melbourne-malla.json
+python3 scripts/entorno.py <caché> melbourne --solo-relieve
+```
+
+- El portal de descarga ELVIS devuelve 403 y no se usa. Se consulta el servicio público de mapas de Geoscience Australia, sin clave.
+- Solo se pide la celda de 5 m de cada nodo de la rejilla (72 × 72, cada 50,08 m, alturas al metro). No es un terreno de 5 m: entre nodos se interpola.
+- 4389 de los 5184 nodos tienen dato. No lo tienen el lago ni la bahía: ahí sigue «terrarium», que traía montículos, así que un nodo sin dato no queda por encima del medido más cercano.
+- Diferencia entre el terreno en el eje y el perfil de la pista, quitando el desfase común: mediana de 1,49 a 0,19 m, p95 de 4,82 a 0,50 m y peor de 8,59 a 0,98 m.
+- Quitando el desfase común, los nodos cambian 3,1 m de media y 8 m en el percentil 95.
+- El lago y la bahía comparten una sola lámina de agua, a la cota 0 del mar. El lago queda unos 2,4 m por debajo de la pista (antes, unos 7,5). Su cota real no se ha comprobado, y darle una propia pide cambiar el motor.
+- El servicio mezcla vuelos de 2001 a 2015; no se ha comprobado de qué año es el de Albert Park.
+- Mirado antes y después en el circuito entero, en aérea y a bordo. Mismos triángulos y memoria; el JSON pesa 1,4 KB menos. Sin medir en un móvil real.

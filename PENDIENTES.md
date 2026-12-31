@@ -17,12 +17,6 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 - [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco terminado, con el rendimiento dado por bueno. Monza y Spielberg, añadidos (25-12-2026): falta medirlos en el teléfono. Para otro circuito con máscara de bosque basta una línea en `src/ui/map3d/hd/circuitos.ts` y revisarlo (por superficie de bosque: Nürburgring y Estambul). También: medir en el móvil lo que tarda en abrirse el 3D (6 s en Spa y 10 en Mónaco el 25-12-2026, antes de guardar la distancia a las defensas) y, si hace falta, seguir acortándolo.
 
-## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
-
-- [ ] **DTM de los circuitos que faltan** (18 hechos, ver el plan):
-      - Melbourne (ELVIS, 403 del WAF): basta con dejar `dtm-melbourne.tif` en la caché, con su `.json` al lado.
-        Pide una descarga a mano en el portal.
-
 ## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)
 
 Decidido el 15 de diciembre de 2026: se ajusta a mano el circuito procedural actual con un editor y se colocan piezas de Blender en el mapa.
