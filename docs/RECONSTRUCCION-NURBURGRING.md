@@ -100,7 +100,7 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 ## Comprobado
 
 - `npm run circuito -- validar nurburgring`: 14 tramos, 0 incidencias.
-- `npm run circuito -- comprobar nurburgring`: carrera con 44 paradas y 0 contactos con defensas. Los saltos, frenadas, acelerones y derrapes de la curva 1, el roce entre dos coches en boxes y las «señales en la calle» a 200 m salen también con `--sin-tramos`.
+- `npm run circuito -- comprobar nurburgring`: carrera con 44 paradas y 0 contactos con defensas. Los saltos, frenadas, acelerones y derrapes de la curva 1, y el roce entre dos coches en boxes salen también con `--sin-tramos`. El cartel PIT EXIT de 200 m, que invadía la calle, está arreglado desde el 31-12-2026.
 - `control.mjs nurburgring`: sin fallos.
 - Cada tramo mirado en planta, aérea y a bordo junto a la foto.
 - **Avisos que quedan en `comprobar`**: dos puntos sueltos de defensa «sobre escapatorias» (849 y 3282 m); patas de los pórticos de 1257 y 3048 m, gradas de 1137 y 3738 m y un árbol en 2067 m delante de la primera defensa.

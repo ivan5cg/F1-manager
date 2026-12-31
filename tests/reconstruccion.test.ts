@@ -10,7 +10,7 @@ import roggia from "../data/tramos/roggia.json";
 import controles from "../scripts/reconstruccion/controles/roggia.json";
 import base from "../scripts/reconstruccion/ascari-base.json";
 import reserva from "../scripts/reconstruccion/ascari-reserva.json";
-import { abrirHuecos, intervalos, medirCalzada, relieveComun, apoyosSalida, repartirPuente, sitioProtegido } from "../src/ui/map3d/conjunto";
+import { abrirHuecos, intervalos, medirCalzada, relieveComun, apoyosSalida, repartirPuente, reajustesPuente, sitioProtegido } from "../src/ui/map3d/conjunto";
 import { readdirSync } from "node:fs";
 import { buildTrack } from "../src/sim/track";
 import { arrAt, buildTrackData, lateralDe, sampleTrack, sitioCoche } from "../src/ui/map3d/trazado";
@@ -38,6 +38,26 @@ test("un puente apoya junto a la defensa y no cruza la escapatoria",()=>{
   // Sin sitio a un lado, apoya en el otro. Sin sitio en ninguno, no hay puente.
   assert.deepEqual(repartirPuente(Infinity,30,8),[8,30,false,true]);
   assert.deepEqual(repartirPuente(Infinity,Infinity,8),[0,0,false,false]);
+});
+
+test("al buscar sitio a un puente, el voladizo declarado no se alarga",()=>{
+  // Shanghái, 2903 m: el extremo derecho, sin pilar, queda 8 m por dentro del sitio de partida.
+  for(const lado of [1,-1]){
+    const [der,izq]=lado===1?[-8.1,13.5]:[13.5,-8.1];
+    const casos=reajustesPuente(der,izq,0.6,[-lado],lado);
+    for(const c of casos)assert.equal(lado===1?c.der:c.izq,-8.1);
+    // primero se prueba con los pilares donde dice la foto
+    assert.deepEqual(casos[0],{der,izq,lados:[-lado]});
+  }
+  // Sin voladizo declarado se siguen apartando los dos y soltando un apoyo, como antes.
+  assert.deepEqual(reajustesPuente(0.2,5,0.6,[1,-1]).slice(0,3),
+    [{der:0.6,izq:5,lados:[1,-1]},{der:0.6,izq:5,lados:[1]},{der:0.6,izq:5,lados:[-1]}]);
+});
+
+test("los pórticos de Shanghái miden lo que en la foto",()=>{
+  // De torre a extremo, a lo largo del tablero (docs/RECONSTRUCCION-shanghai.md).
+  const largos=getTrackVisual("shanghai").bridges!.map(b=>+(b.right!+b.left!).toFixed(1));
+  assert.deepEqual(largos,[27,31,31.5,35.5,35.6,27.5,31,26.2]);
 });
 
 test("la defensa de Repsol continúa en Seat y el puesto de Würth queda protegido",()=>{

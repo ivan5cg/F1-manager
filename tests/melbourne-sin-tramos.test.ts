@@ -78,7 +78,6 @@ test("una escapatoria partida por la meta al trasladarla no cuenta como cambio",
     runoffZones: [[5200, 5278, -1, 9], [0, 60, -1, 9]] as [number, number, -1, number][] };
   assert.deepEqual(cambiosSinTramos(perfil, L).defensa, []);
 });
-
 test("lo medido sigue en su sitio del plano, esté donde esté la meta", () => {
   // el metro 0 ha cambiado una vez (31-12-2026): si los metros no se renumeran, o se renumeran dos veces, esto se va 48 m
   const { xs, ys, ds } = buildTrack(CIRCUITS.melbourne) as any, vis = getTrackVisual("melbourne"), { grava, muro, base } = vis.sinTramos!;
