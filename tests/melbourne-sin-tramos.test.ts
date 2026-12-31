@@ -43,13 +43,13 @@ test("sin cambios en las capas mandan las medidas en toda la vuelta", () => {
 
 test("cambiar una escapatoria en el editor se ve sin tramos, solo en su trecho, y sigue tras recargar", () => {
   const vis = getTrackVisual("melbourne"), antes = conPerfil(vis);
-  // la de [992, 1136] por la izquierda
-  const i = vis.runoffZones!.findIndex((z) => z[0] === 992);
+  // la primera de 24 m; sus metros se leen de ella, que trasladar la meta los cambia
+  const i = vis.runoffZones!.findIndex((z) => z[3] === 24), [s0, s1] = vis.runoffZones![i];
   const editado = aplicarCambioEnLote(vis, [{ capa: "escapatorias", indice: i }], { width: 2 });
   const T = conPerfil(editado), en = (T0: any, s: number) => T0.rO[Math.floor(s / T0.ds)] + T0.rP[Math.floor(s / T0.ds)];
   const [izq, der] = marcados(T);
-  assert.ok(izq.includes(1064) || izq.some((s) => Math.abs(s - 1064) < 4));
-  assert.ok(izq.every((s) => s > 992 - 20 && s < 1136 + 20));
+  assert.ok(izq.some((s) => Math.abs(s - (s0 + s1) / 2) < 4));
+  assert.ok(izq.every((s) => s > s0 - 20 && s < s1 + 20));
   assert.deepEqual(der, []);
   assert.notDeepEqual([...T.rO, ...T.rP], [...antes.rO, ...antes.rP]);
   for (const s of [200, 2200, 4420]) assert.equal(en(T, s), en(antes, s), "cambia lejos de lo editado, en " + s);
