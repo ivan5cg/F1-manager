@@ -122,7 +122,7 @@ Los ven todos los jugadores. En la foto hay **ocho**, no seis: también en 1162 
 - **Curvas 1 a 3**: gradas descubiertas a la izquierda, de 430 a 750 m.
 - **Curvas 11 a 13**: tribuna descubierta con dos bloques, por la izquierda, de 3200 a 3450 m. Se reformó para 2026.
 - **Horquilla**: cubiertas blancas redondas, a la izquierda en las dos rectas (4490–4800 y 4880–5100 m).
-- **El pabellón del Loto** (`src/ui/landmarks.ts`) pisa la grava de fuera de la curva 1, entre 654 y 687 m. Se ve con la reconstrucción.
+- **El pabellón del Loto** se ha retirado del juego normal y de la reconstrucción. Su modelo invadía la escapatoria exterior de la curva 1.
 
 **Árboles**: el juego los sembraba junto a la pista en casi toda la vuelta, donde en la foto solo hay césped. Se han añadido diez `noTreeZones`, que ven todos los jugadores. Se conservan donde sí los hay, junto a los lagos.
 
@@ -135,7 +135,7 @@ Los ven todos los jugadores. En la foto hay **ocho**, no seis: también en 1162 
 | Con parada doble y bandera roja, semillas 42 y 7 | 95 paradas, 0 contactos con muros, 0 posiciones fuera |
 | Fallos en las cuatro carreras, con y sin la reconstrucción (`--sin-tramos`) | Saltos 19 y 16, frenadas 12 y 9, acelerones 31 y 26, giros 140 y 140, derrapes 221 y 218, choques 76 y 76 |
 | Defensas en el carril de boxes (`carril-boxes.mjs`) | No se aplica: no hay carril de OpenStreetMap |
-| Objetos en pista o escapatorias | 12: diez son del pabellón del Loto y dos, señales de frenada con un punto cada una |
+| Objetos en pista o escapatorias, antes de mover el Loto | 12: diez eran del pabellón y dos, señales de frenada con un punto cada una |
 | Objetos delante de la primera defensa | Tres postes nocturnos (918, 2601 y 3126 m) y la tribuna principal (5250 y 5301 m) |
 
 Se han mirado todas las curvas en planta, las principales en aérea y a bordo, la parrilla y las dos bocas de boxes.

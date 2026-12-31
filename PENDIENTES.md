@@ -77,7 +77,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`.
-- [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m); la tribuna E de 2026, con una foto posterior; y en el juego normal el pabellón del Loto que pisa la grava de la curva 1.
+- [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m) y la tribuna E de 2026, con una foto posterior.
 - [ ] **Montreal**: las gradas de la horquilla no están en su sitio en el juego normal: en el real caerían al agua, porque el río del juego está más cerca.
 - [ ] **Miami**: la pasarela de 119 m; la meta, que en el vídeo está unos 130 m antes que en el juego (moverla cambia los resultados); y el sitio de las gradas.
 - [ ] **Mónaco**:
