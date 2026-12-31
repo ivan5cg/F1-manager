@@ -28,7 +28,7 @@ Todo son propuestas: míralas con capas.py ID lupa antes de darlas por buenas. L
 sombras, coches o rótulos se confunden.
 """
 from pathlib import Path
-import json,re,subprocess,sys
+import json,re,subprocess,sys,shutil
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -150,7 +150,7 @@ def encaje(v,sin,guardar):
     if ahora>=antes:print("AVISO: el máximo no baja del actual")
     if guardar:
         ruta.write_text(fila.sub(lambda _:t,texto,count=1),encoding="utf8")
-        subprocess.run(["npx","tsx","scripts/reconstruccion/preparar-vuelta.ts",v.id],check=True,stderr=subprocess.DEVNULL)
+        subprocess.run([shutil.which("npx") or "npx","tsx","scripts/reconstruccion/preparar-vuelta.ts",v.id],check=True,stderr=subprocess.DEVNULL)
         print("Guardado «peor». Vuelve a bajar las fotos y a medir los bordes.")
 
 def rachas(s,malo):

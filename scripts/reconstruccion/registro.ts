@@ -4,6 +4,8 @@ import {monza} from "../../src/ui/map3d/monza";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData} from "../../src/ui/map3d/trazado";
 
+/** En Windows, «python3» suele ser el acceso directo a la tienda. PYTHON elige otro. */
+export const PYTHON=process.env.PYTHON||(process.platform==="win32"?"python":"python3");
 export function leer(ruta:string){
   return JSON.parse(readFileSync(ruta,"utf8").replace(/^\uFEFF/,""));
 }

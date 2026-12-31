@@ -3,7 +3,7 @@ import {spawn} from "node:child_process";
 import {buildTrack} from "../../src/sim/track";
 import {buildTrackData} from "../../src/ui/map3d/trazado";
 import {GEOREF_BASE} from "../../src/ui/editor/datosCircuitosEditor";
-import {leer,registro} from "./registro";
+import {leer,PYTHON,registro} from "./registro";
 import {evaluar} from "./evaluar";
 import {medirAnchuras,revisarAnchuras} from "./anchura";
 import {crearTramo} from "../../src/ui/map3d/tramoLocal";
@@ -60,7 +60,7 @@ for(const n of seleccion)if(!nombres.includes(n))throw Error("Tramo desconocido 
 function ejecutar(nombre:string,archivo:string,...params:string[]):Promise<{estado:number;salida:string}>{
   const py=archivo.endsWith(".py");
   return new Promise((bien,mal)=>{
-    const p=spawn(py?"python3":process.execPath,[...(py?["-B"]:["--import","tsx"]),scripts+archivo,...params]);
+    const p=spawn(py?PYTHON:process.execPath,[...(py?["-X","utf8","-B"]:["--import","tsx"]),scripts+archivo,...params]);
     let salida="";
     p.stdout.on("data",d=>salida+=d);p.stderr.on("data",d=>salida+=d);p.on("error",mal);
     p.on("close",c=>{writeFileSync(dir+nombre+".txt",salida);bien({estado:c??1,salida:salida.split("\n").filter(l=>l.trim()&&!/CJS|THREE|trace-deprecation|import \* as/.test(l)).join("\n")})});

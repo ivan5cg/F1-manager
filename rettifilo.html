@@ -17,8 +17,8 @@ button,a{font:inherit;color:white;text-decoration:none;background:#2c363e;border
 <script type="module">
 import { Vista3DEditor } from "./src/ui/editor/vista3d";
 import { getTrackVisual } from "./src/ui/trackVisuals";
-import { crearTramo } from "./src/ui/editor/tramoLocal";
-import { proyeccion } from "./src/ui/editor/proyeccion";
+import { crearTramo } from "./src/ui/map3d/tramoLocal";
+import { proyeccion } from "./src/ui/map3d/proyeccion";
 const $ = s=>document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const nombre = params.get("tramo") || "rettifilo";

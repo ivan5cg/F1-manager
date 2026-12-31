@@ -28,7 +28,7 @@ const plan=await planes["./data/tramos/vueltas/"+id+".json"]();
 const perfiles=Object.fromEntries(await Promise.all(Object.keys(plan).map(async n=>[n,await datos["./data/tramos/"+n+".json"]()])));
 const longitud=Object.values(perfiles).at(-1).hasta;
 document.title=id.toUpperCase()+" · "+(original?"Original":"Reconstrucción");
-import { proyeccion } from "./src/ui/editor/proyeccion";
+import { proyeccion } from "./src/ui/map3d/proyeccion";
 const $=s=>document.querySelector(s), lista=$("select"), barra=$("input"), botones=document.querySelectorAll("header button");
 barra.max=longitud;
 $("strong").textContent=document.title;
