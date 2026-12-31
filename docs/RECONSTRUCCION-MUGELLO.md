@@ -114,7 +114,7 @@ Se han mirado todas las curvas en planta frente a la foto y las principales a bo
 
 - **Entrada a boxes**: el carril dibujado cruza las flechas de 4860 a 4900 m.
 - **Saltos**: con los tramos, dos coches dan un salto de unos 6 m (4813 y 4534 m), más una frenada, un derrape y tres «movido» más que sin ellos, con la misma semilla.
-- **Señales** dentro de la calle de boxes, a 1,4 m de su eje (239 m).
+- **Cartel PIT EXIT** (239 m): arreglado el 31-12-2026. Ya no invade la calle; queda detrás del guardarraíl exterior y se lee a través de la reja.
 - **Choques en boxes**: 8, los mismos que sin los tramos.
 
 ## Fallos de herramientas, corregidos
