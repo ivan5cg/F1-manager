@@ -414,7 +414,8 @@ export function buildTrack(def: any): Track {
   spacing /= raw.length;
   const dense = spacing < 15 ? raw : catmullRom(raw, 40);
   const { xs, ys, length, ds } = resample(dense, 3);
-  const curv = curvature(xs, ys, ds, spacing < 15 ? 22 : 12);
+  // `suavizado` (m) lo escribe trasladar-meta.ts al pasar un trazado ligero a denso: la curvatura tiene que ser la misma
+  const curv = curvature(xs, ys, ds, def.suavizado ?? (spacing < 15 ? 22 : 12));
   const n = xs.length;
   const aero = def.aero ?? { cl: 1, cd: 1 };
   // calibración: la adherencia del coche de referencia se ajusta para que la vuelta ideal

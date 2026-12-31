@@ -44,6 +44,7 @@ const corte=curvo?largo[mod(-pasos,n)]:mod(-S,L);let i0=0;while(largo[i0+1]<=cor
 const f=(corte-largo[i0])/(largo[i0+1]-largo[i0]),q=v[(i0+1)%v.length];
 const giro=(a:any[],i:number)=>[...a.slice(i),...a.slice(0,i)],nuevo=structuredClone(def);
 nuevo.puntos=f*(largo[i0+1]-largo[i0])<.01?giro(v,i0):[[0,1].map(j=>+(v[i0][j]+(q[j]-v[i0][j])*f).toFixed(4)),...giro(v,(i0+1)%v.length)];
+if(curvo)nuevo.suavizado=def.suavizado??12; // sin esto, buildTrack suaviza más la curvatura de los trazados densos y cambia la física
 
 // 2. Perfiles repartidos por igual en la vuelta: cada muestra se lee donde estaba.
 const gira=(a:number[],dec:number)=>a.map((_,i)=>{const x=mod(i-S/L*a.length,a.length),k=Math.floor(x);return +(a[k]+(a[(k+1)%a.length]-a[k])*(x-k)).toFixed(dec)});
@@ -63,6 +64,8 @@ if(t1.n!==n)throw Error("Cambia el número de puntos del eje");
 const falta=(a:number,b:number,lado:boolean)=>{const x=t1.X[b]+t1.cx-t0.X[a]-t0.cx,z=t1.Z[b]-t1.cy-t0.Z[a]+t0.cy,j=(a+1)%n,k=mod(a-1,n),ux=t0.X[j]-t0.X[k],uz=t0.Z[j]-t0.Z[k];return Math.abs(lado?x*uz-z*ux:x*ux+z*uz)/Math.hypot(ux,uz)};
 const dEje=maximo((a,b)=>falta(a,b,true)),dLargo=maximo((a,b)=>falta(a,b,false));
 const dAncho=maximo((a,b)=>2*Math.abs(p0.wr[a]*p0.wReal-p1.wr[b]*p1.wReal)),dAlto=maximo((a,b)=>Math.abs(t0.H[a]-t1.H[b]));
+const dCurva=maximo((a,b)=>Math.abs(p0.curv[a]-p1.curv[b])),dRef=Math.abs(p0.refLap-p1.refLap),dMu=Math.abs(p0.car.mu/p1.car.mu-1);
+if(dCurva>.002||dMu>.01)throw Error(`Cambiaría la física: curvatura ${dCurva.toFixed(4)} 1/m, agarre ${(100*dMu).toFixed(1)} %`);
 if(dEje>(curvo?.05:.02)||dLargo>(curvo?.3:.02)||Math.hypot(t0.cx-t1.cx,t0.cy-t1.cy)>.02)throw Error(`El eje se movería ${dEje.toFixed(3)} m de lado y ${dLargo.toFixed(3)} a lo largo`);
 
 // 4. Tramos. Se busca el metro de cada pieza en el eje para saber a qué mitad va.
@@ -151,6 +154,7 @@ console.log(`${id}: la meta se ${S>0?"atrasa":"adelanta"} ${Math.abs(S).toFixed(
 console.log(`  línea de salida: ${salida>=.5?`a ${nuevo.salida} m de la meta, ${aparte!==undefined?`a ${Math.abs(salida-S-(def.salida??0)).toFixed(1)} m de donde estaba`:fija?"donde estaba":"movida con ella"}`:"en la meta"}`);
 console.log(`  eje: ${n} puntos, ${L.toFixed(2)} → ${t1.L.toFixed(2)} m, se mueve ${(1000*dEje).toFixed(1)} mm de lado y ${(1000*dLargo).toFixed(1)} a lo largo como mucho`);
 console.log(`  ancho hasta ${dAncho.toFixed(3)} m, altura hasta ${dAlto.toFixed(3)} m y bordes hasta ${dBorde.toFixed(3)} m de diferencia, por volver a leer las muestras`);
+console.log(`  física: curvatura hasta ${dCurva.toFixed(5)} 1/m, agarre ${(100*dMu).toFixed(2)} % y vuelta de referencia ${dRef.toFixed(3)} s de diferencia`);
 if(curvo)console.log(`  el eje pasa de ${def.puntos.length} a ${n} puntos, sobre la misma curva`);
 console.log(`  boxes ${JSON.stringify(def.boxes)} → ${JSON.stringify(nuevo.boxes)}; garajes ${vis.pitBoxRange??"automáticos"}`);
 console.log(`  ${partido?`${partido} se parte en el metro ${cruce}: ${cero} (0–${salidas[cero].hasta}) y ${partido} (${salidas[partido].desde}–${V}). Revisa sus títulos en data/tramos/vueltas/${id}.json`:"la meta cae en una costura"}`);

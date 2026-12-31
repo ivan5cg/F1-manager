@@ -1,81 +1,87 @@
 {
-  "miami-01": {
-    "fin": 390,
+  "miami-00": {
+    "fin": 156,
     "zoom": 19,
-    "titulo": "Recta de meta y curvas 1 y 2",
-    "camara": 249
+    "titulo": "Recta, de la meta a la salida",
+    "camara": 78
+  },
+  "miami-01": {
+    "fin": 546,
+    "zoom": 19,
+    "titulo": "Desde la salida hasta las curvas 1 y 2",
+    "camara": 405
   },
   "miami-02": {
-    "fin": 834,
+    "fin": 990,
     "zoom": 19,
     "titulo": "Curva 3",
-    "camara": 456
+    "camara": 612
   },
   "miami-03": {
-    "fin": 1236,
+    "fin": 1392,
     "zoom": 19,
     "titulo": "Curvas 4 y 5",
-    "camara": 1122
+    "camara": 1278
   },
   "miami-04": {
-    "fin": 1674,
+    "fin": 1830,
     "zoom": 19,
     "titulo": "Curvas 6 a 8",
-    "camara": 1539
+    "camara": 1695
   },
   "miami-05": {
-    "fin": 2109,
+    "fin": 2265,
     "zoom": 19,
     "titulo": "Curva 9",
-    "camara": 2034
+    "camara": 2190
   },
   "miami-06": {
-    "fin": 2505,
+    "fin": 2661,
     "zoom": 19,
     "titulo": "Curva 10",
-    "camara": 2265
+    "camara": 2421
   },
   "miami-07": {
-    "fin": 2922,
+    "fin": 3078,
     "zoom": 19,
     "titulo": "Recta hasta la curva 11",
-    "camara": 2787
+    "camara": 2943
   },
   "miami-08": {
-    "fin": 3402,
+    "fin": 3558,
     "zoom": 19,
     "titulo": "Curvas 11 a 15",
-    "camara": 3000,
+    "camara": 3156,
     "anchoMax": 19
   },
   "miami-09": {
-    "fin": 3753,
+    "fin": 3909,
     "zoom": 19,
     "titulo": "Curva 16",
-    "camara": 3456
+    "camara": 3612
   },
   "miami-10": {
-    "fin": 4170,
+    "fin": 4326,
     "zoom": 19,
     "titulo": "Recta trasera, principio",
-    "camara": 4095
+    "camara": 4251
   },
   "miami-11": {
-    "fin": 4587,
+    "fin": 4743,
     "zoom": 19,
     "titulo": "Recta trasera, final",
-    "camara": 4233
+    "camara": 4389
   },
   "miami-12": {
-    "fin": 5010,
+    "fin": 5166,
     "zoom": 19,
     "titulo": "Curvas 17 y 18",
-    "camara": 4773
+    "camara": 4929
   },
   "miami-13": {
     "fin": 5421,
     "zoom": 19,
-    "titulo": "Curva 19 y recta de meta",
-    "camara": 5187
+    "titulo": "Curva 19 y recta, hasta la meta",
+    "camara": 5343
   }
 }

@@ -36,7 +36,7 @@ test("México: con bandera roja se vuelve a la misma parrilla y la carrera da la
 test("mover la meta: los intervalos que la cruzan se siguen dibujando", () => {
   const v = moverVisuales({
     kerbZones: [{ s0: 3900, s1: 4100 }, { s0: 100, s1: 200 }], grandstands: [{ s0: -50, s1: 80 }], bridges: [{ s: 4000 }],
-    noTreeZones: [[3900, 4100, 1, 30]], forestCorridors: [[3900, 4100]], pitBoxRange: [3950, 150],
+    noTreeZones: [[3900, 4100, 1, 30]], forestCorridors: [[3900, 4100]], pitBoxRange: [3950, 150], pitInterior: [178, 51, 36],
   }, { metro: (s) => s + 200, L: 4200 });
   assert.deepEqual(v.kerbZones, [{ s0: -100, s1: 100 }, { s0: 300, s1: 400 }]);
   assert.deepEqual(v.grandstands, [{ s0: 150, s1: 280 }]);
@@ -44,6 +44,7 @@ test("mover la meta: los intervalos que la cruzan se siguen dibujando", () => {
   assert.deepEqual(v.noTreeZones, [[4100, 100, 1, 30]]);
   assert.deepEqual(v.forestCorridors, [[4100, 4200], [0, 100]]);
   assert.deepEqual(v.pitBoxRange, [4150, 350]);
+  assert.deepEqual(v.pitInterior, [378, 51, 36]);
 });
 
 test("México empieza en la meta nueva y no pierde piezas al partir el tramo", () => {
@@ -52,6 +53,38 @@ test("México empieza en la meta nueva y no pierde piezas al partir el tramo", (
   assert.equal(t.length, 11);
   assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 38);
   assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 54);
+});
+
+test("Miami empieza en la meta nueva y no pierde piezas al partir el tramo", () => {
+  const t = Object.values(registro("miami"));
+  assert.equal(t[0].desde, 0);
+  assert.equal(t.length, 14);
+  assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 30);
+  assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 93);
+});
+
+test("Miami: la meta cae en la casilla 19 de la parrilla, y todos dan las mismas vueltas", () => {
+  const s = benchRace("miami", 3), L = s.L, enParrilla = s.order();
+  enParrilla.forEach((c, i) => assert.equal(c.s, 156 - 12 - i * 8, `${c.d.abrev} en su casilla`));
+  assert.ok(enParrilla[17].s > 0 && enParrilla[18].s === 0 && enParrilla[19].s < 0);
+  const iguales = () => assert.deepEqual(s.cars.filter((c) => c.loc === "track" && c.lapTimes.length !== s.lapsDone(c)).map((c) => c.d.abrev), []);
+  while (s.leaderLap < 12) s.step();
+  iguales();
+  s.redFlag("prueba");
+  for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
+  const fila = s.order().filter((c) => c.loc === "track"), meta = Math.round((fila[0].s - 144) / L) * L;
+  assert.ok(fila.length >= 19, "la fila llega hasta la meta");
+  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 144 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  const vuelta = Math.round(meta / L);
+  assert.equal(s.leaderLap, vuelta);
+  while (s.leaderLap < vuelta + 3) s.step();
+  iguales();
+  while (!s.finished) s.step();
+  const r = s.results();
+  assert.equal(r[0].laps, s.laps);
+  const misma = r.filter((x) => x.status === "fin" && x.laps === s.laps).map((x) => s.carById(x.id).finishT);
+  assert.ok(misma.length > 5);
+  assert.deepEqual(misma, [...misma].sort((a, b) => a - b));
 });
 
 test("Bakú: la meta cruza la parrilla, y todos dan las mismas vueltas", () => {

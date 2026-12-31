@@ -16,7 +16,15 @@ export interface CrucePendiente { id: number; k: number; t: number }
 const META_ANTES: Record<string, Origen> = {
   mexico: { x: -1.97, y: 2.73, L: 4273.18228347599 },
   baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
+  miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538 },
 };
+
+/**
+ * En una salida parada tras bandera roja, cada coche espera algo antes de su casilla y todos se colocan en ella a la vez,
+ * cuando llega el último (`Session.gridCheck`). Frena hasta quedarse a 0,3 m o menos, y el último paso es de 0,13 m como
+ * poco: los últimos 0,17 m solo los recorre al colocarse.
+ */
+const AL_COLOCARSE = 0.17;
 
 const mod = (x: number, m: number) => ((x % m) + m) % m;
 export const origenDe = (t: Track): Origen => ({ x: t.xs[0], y: t.ys[0], L: t.length, salida: t.salida });
@@ -128,11 +136,17 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
       return entra + (x <= box ? (p.inT * x) / box : p.inT + parado + ((x - box) / (1 - box)) * (p.total - parado - p.inT));
     };
     const parrilla = -12 - 8 * Math.max(0, ((g.lapOrder as number[][])[0] ?? []).indexOf(o.id));
+    // Cuándo se colocó en su casilla. El reloj se para con los semáforos: durante la espera es la hora de la partida, y
+    // después, la de la salida.
+    const colocado = g.restartHold ? ahora : (g.launchT as number | undefined) || undefined;
     const hora = (k: number): number | undefined => {
       const q = inicio(k), a = q - D; // el mismo punto, en los metros de antes
       if (o.pit && a >= o.pit.entryS) return Math.min(ahora, enBoxes(a));
       if (a < 0) { const t0 = paso(0); return t0 === undefined ? undefined : t0 * Math.sqrt(Math.max(0, 1 - a / parrilla)); }
       const j = Math.floor(a / L) * N + msDe(a), t0 = paso(j), t1 = paso(j + 1), r0 = ref(inicio(j) + D);
+      // la meta, justo donde acaba su casilla de entonces (Miami, la 19): la pasó al colocarse, no al llegar
+      const falta = o.gridS - a, encaja = colocado !== undefined && t0 !== undefined && colocado >= t0 && colocado <= (t1 ?? ahora);
+      if (encaja && falta >= 0 && falta < AL_COLOCARSE) return colocado;
       if (t0 !== undefined && t1 !== undefined) return t0 + ((t1 - t0) * (ref(q) - r0)) / (ref(inicio(j + 1) + D) - r0);
       if (t0 !== undefined && j === ultimo) {
         // el minisector por el que va: hasta donde está ahora o, si se ha parado, al ritmo del anterior

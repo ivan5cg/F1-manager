@@ -70,7 +70,7 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "torre_sakhir", nombre: "Torre VIP de Sakhir", sFrac: 0.03, side: 1, dist: 64, closeTrack: true, height: 48, shape: "sail_tower", color: 0xf0eee8, accent: 0xc81d25, glow: 0xffe2a8, prompt: "Stylized low-poly Bahrain Sakhir VIP curved sail tower in white and crimson red, desert motorsport architecture" },
   ],
   miami: [
-    { id: "hard_rock_stadium", nombre: "Hard Rock Stadium", sFrac: 0.1615, side: 1, dist: 168, gameXY: [-114.9, 42.1], height: 48, shape: "stadium", color: 0xeef2f5, accent: 0x1ea3c8, glow: 0x4de6ff, prompt: "Stylized low-poly Hard Rock Stadium Miami with open white roof canopy and four corner white cable-stayed spires" },
+    { id: "hard_rock_stadium", nombre: "Hard Rock Stadium", sFrac: 0.1903, side: 1, dist: 168, gameXY: [-114.9, 42.1], height: 48, shape: "stadium", color: 0xeef2f5, accent: 0x1ea3c8, glow: 0x4de6ff, prompt: "Stylized low-poly Hard Rock Stadium Miami with open white roof canopy and four corner white cable-stayed spires" },
   ],
   montreal: [
     { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "geodesic", color: 0xc2ccd6, accent: 0x5d7082, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
