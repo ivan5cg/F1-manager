@@ -308,6 +308,36 @@ test("el que una vuelta después de parar no ha alcanzado a la simulación pasa 
   }
 });
 
+test("tampoco entra en boxes el que, una vuelta después, va dibujado por delante de la simulación", () => {
+  // En Suzuka, un metro de ventaja al llegar a la entrada lo metía en la calle: acababa 900 m por detrás y saltaba a su sitio.
+  for (const ventaja of [-3, 1, 4]) {
+    const { R, sess, paso } = monta("suzuka"), c = sess.cars[0], dt = 0.05, v = 50;
+    Object.assign(c, { loc: "track", pitRequest: null, v });
+    let s = R.sIni - 200, w = 100;
+    paso.coche(c, s, w, 0);
+    Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: false, d: recorridoDe(R, s) + ventaja, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+    for (let k = 0; k < 200; k++) {
+      s += v * dt; w += dt; c.s = s;
+      const p = paso.coche(c, s, w, 0);
+      assert.ok(!p || (p.pista && Math.abs(p.s - s) < 5), `con ${ventaja} m, a ${(s - R.sIni).toFixed(0)} m de la entrada`);
+    }
+  }
+});
+
+test("el que sale de boxes por detrás de la simulación la alcanza en una recta larga", () => {
+  // En Monza se quedaba 100 m atrás toda la carrera: a 300 km/h apenas podía acelerar.
+  const { R, sess, paso } = monta("monza"), c = sess.cars[0], dt = 0.05;
+  Object.assign(c, { loc: "track", pitRequest: null, v: 60 });
+  let s = R.sFin + 200, w = 100, v = 60, p: any;
+  paso.coche(c, s, w, 0);
+  Object.assign((paso as any).e.get(c.id), { modo: "sale", enPistaS: true, d: s - 100, v, dSale: (R.dA + R.dB) / 2, de: "cajon", esq: 0 });
+  for (let k = 0; k < 30 / dt; k++) {
+    v = Math.min(95, v + 6 * dt); s += v * dt; w += dt; Object.assign(c, { s, v });
+    p = paso.coche(c, s, w, 0);
+  }
+  assert.ok(!p || s - p.s < 20, `tras 30 s sigue a ${(s - p?.s).toFixed(0)} m`);
+});
+
 test("la salida de boxes de Estambul reparte la bajada de la curva 1, y las calles sin rampa excesiva no cambian", () => {
   const rampa = (T: any, track: any) => {
     const R = crearRecorrido(T, track, calleSintetica(T, track)), a: any = {}, b: any = {};

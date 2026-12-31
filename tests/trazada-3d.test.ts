@@ -4,7 +4,7 @@ import { buildTrack } from "../src/sim/track";
 import { CIRCUITS } from "../src/ui/data";
 import { intervalos, type medirCalzada } from "../src/ui/map3d/conjunto";
 import { tramosMonza } from "../src/ui/map3d/monza";
-import { buildTrackData, sitioCoche } from "../src/ui/map3d/trazado";
+import { buildTrackData, sitioCoche, suavizaLado } from "../src/ui/map3d/trazado";
 import { MEDIO_COCHE } from "../src/ui/map3d/trazada";
 import { Paralelos } from "../src/ui/map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "../src/ui/map3d/danos";
@@ -173,4 +173,46 @@ test("el toque entre doblados se ancla entre sus carrocerías, también al cambi
   a.l0 *= 2; b.l0 *= 2;
   assert.deepEqual(puntoDeToque(a, b, pista.L, 2, 0), punto);
   assert.equal(puntoDeToque(a, b, pista.L, 2, 0.1).s, 995.5);
+});
+
+test("el coche que pelea cambia de lado sin temblar ni arrancar de golpe", () => {
+  // la simulación oscila un par de centésimas de media anchura en cada paso
+  const tiembla = { lat: 0.2, latV: 0 };
+  let peor = 0;
+  for (let k = 0; k < 60; k++) {
+    const antes = tiembla.latV;
+    suavizaLado(tiembla, 0.2 + [0, 0.025, 0.012][k % 3], 0.05, 0.8);
+    peor = Math.max(peor, Math.abs(tiembla.latV - antes));
+  }
+  assert.ok(peor < 0.12, `cambios de ${peor.toFixed(2)} medias anchuras por segundo`);
+  // de un lado al otro llega sin pasarse, y da igual con cuántos fotogramas se dibuje
+  const llega = (dt: number) => {
+    const p = { lat: -0.5, latV: 0 };
+    let maximo = -1;
+    for (let t = 0; t < 1 - 1e-9; t += dt) { suavizaLado(p, 0, dt, 9); maximo = Math.max(maximo, p.lat); }
+    assert.ok(maximo <= 1e-9 && p.lat > -0.01);
+    return p.lat;
+  };
+  assert.ok(Math.abs(llega(0.05) - llega(1 / 120)) < 1e-3);
+});
+
+test("el dibujo reparte los cambios de velocidad de golpe, también con una rueda bloqueada", () => {
+  for (const fxK of [null, "lock"]) {
+    const grupo = new Paralelos(), p = coche(0, 100, 0);
+    p.fxK = fxK; p.vDib = 80;
+    let sim = 100, antes = 0, v = 80;
+    for (let k = 0; k < 60; k++) {
+      // a los 10 pasos lo devuelve cuatro metros; a los 30, pierde 20 m/s de una vez
+      if (k === 30) v = 60;
+      sim += v * 0.05 - (k === 10 ? 4 : 0);
+      const previo = (p as any).filaS ?? sim - 4;
+      p.w = 1 + k * 0.05; p.vDib = v; p.s = sim;
+      grupo.escalonar(pista, [p]);
+      const vista = (p.s - previo) / 0.05;
+      assert.ok(vista > 20, `${fxK}: a ${vista.toFixed(0)} m/s en el paso ${k}`);
+      if (k > 1) assert.ok(Math.abs(vista - antes) < 6, `${fxK}: de ${antes.toFixed(0)} a ${vista.toFixed(0)} m/s en el paso ${k}`);
+      antes = vista;
+    }
+    assert.ok(Math.abs(p.s - sim) < 0.5, "y acaba en su sitio");
+  }
 });
