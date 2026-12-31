@@ -3,7 +3,7 @@
 // Uso: node scripts/reconstruccion/carrera-boxes.mjs ID[,ID…]|todos [semilla] [opciones]
 //   --sin-tramos      el circuito como lo ven todos los jugadores (los reconstruidos se prueban con sus tramos)
 //   --sesion=FP1|Q    libres o clasificación en vez de la carrera
-//   --cola --roja     fuerza dobles paradas de tres equipos y una bandera roja
+//   --cola --roja     fuerza dobles paradas de tres equipos y una bandera roja (--roja=M, con el líder en el metro M)
 //   --pista           mide también la distancia entre los coches dibujados en cada paso de la sesión
 //   --fotos           fotografía una parada; --secuencia=entra|parado|garaje… guarda fotogramas seguidos
 //   --camara=boxes|tele|seguir… graba la secuencia con esa cámara del juego
@@ -17,7 +17,7 @@ const informes=[],FALLOS=["saltos","teletransportes","frenadas","acelerones","gi
 async function prueba(id){
  const p=await b.newPage({viewport:{width:900,height:560}}),errores=[],dir="comparativas-locales/"+id+"/carrera/";
  p.on("response",r=>{if(r.status()>=400)errores.push(r.status()+" "+r.url())});p.on("pageerror",e=>errores.push(e.message));p.on("console",m=>{if(m.type()==="error"&&!/Failed to load/.test(m.text()))errores.push(m.text().slice(0,200))});
- const q=new URLSearchParams({circuito:id,semilla,sesion:op("sesion")??"RACE"});if(reconstruido(id))q.set("tramos",id);for(const k of ["cola","roja","pista"])if(op(k))q.set(k,"1");
+ const q=new URLSearchParams({circuito:id,semilla,sesion:op("sesion")??"RACE"});if(reconstruido(id))q.set("tramos",id);for(const k of ["cola","roja","pista"])if(op(k))q.set(k,op(k));
  await p.goto(s.resolvedUrls.local[0]+"scripts/reconstruccion/carrera-boxes.html?"+q);await p.waitForFunction(()=>window.lista,null,{timeout:180000});
  const hasta=async m=>{let r=false;while(!r)r=await p.evaluate(m=>window.avanzar(20000,m),m);return r};
  if(op("fotos")){mkdirSync(dir,{recursive:true});for(const m of ["entra","parado","sale"]){await hasta(m);for(const v of ["cenital","libre"]){const q=await p.evaluate(v=>window.foto(v),v);await p.screenshot({path:dir+m+"-"+v+".png"});console.log(m,v,...q)}}}

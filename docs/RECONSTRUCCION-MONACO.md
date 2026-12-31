@@ -35,11 +35,11 @@ Vuelta completa en 13 tramos, con cuatro fotos. El eje y el relieve no cambian. 
 | Adelantamientos por carrera, 144 carreras (semillas 301–444) | 20,3 (± 1,5) | 19,3 (± 1,2) |
 | Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 0,91) | 1,26 (daría 11,1) | 1,55 (daría 11,9) |
 | Boxes: entrada antes de la meta / salida | 250 / 160 m | 274 / 136 m |
-| Contactos con muros en 3D, 20 carreras con parada doble y roja en un punto distinto de la vuelta | 14, en 6 carreras | 6, en 4 carreras |
+| Contactos con muros en 3D, 20 carreras con parada doble y roja en un punto distinto de la vuelta | 14, en 6 carreras | 6, en 4 carreras; 0 con el arreglo de abajo |
 | Choques dibujados en boxes, 10 clasificaciones | 23 | 20 |
 
 - **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** Las diferencias caben en el azar. Ya se pasaba antes del objetivo, así que la recalibración queda pendiente.
-- **Los contactos con muros son de antes**: al salir la bandera roja, el coche que está llegando a la entrada de boxes se dibuja saltando al carril. Con la roja siempre en la meta salen más ahora (12 frente a 2 en 14 carreras), porque cae más gente en ese punto.
+- **Los contactos con muros eran de antes, y están corregidos.** El carril se separa de la pista unos 50 m antes de la línea de entrada de la simulación. Al salir la roja, a los que estaban en ese tramo se les dibujaba cruzando el muro. Ahora dan otra vuelta despacio y entran en la siguiente (`cabeEntrar` y `daVuelta`, en `src/ui/map3d/boxes.ts`); la simulación no cambia. Con la roja en la meta, 14 carreras: 2 antes de mover la meta, 12 después y 0 ahora. Esas cuentas se quedaban cortas, porque `carrera-boxes` no dibujaba los coches si no había nadie en boxes. Dibujándolos siempre: 8, 17 y 2, y en puntos distintos 26, 13 y 2. Los 2 que quedan son de una parada muy anterior a la roja. Pasaba también en Estambul, Madrid y Spa.
 - **Las partidas a medias se conservan** (`src/sim/origen.ts`). Es el primer circuito que adelanta la meta: el que estaba entre las dos líneas ya había cerrado la vuelta, así que sigue en su sitio con ella contada (`cerradas`) y no la cierra otra vez, también en boxes o en la fila de la bandera roja. Los que están en la parrilla pasan a su casilla de ahora, 24 m más adelante. Tras una bandera roja, la casilla más cercana queda a 36 m de la meta nueva, así que no hay horas de paso dudosas como en Miami. Al volver a medir el eje, la vuelta sale 0,9 m más corta y los metros acumulados se pasan en proporción. Tras abrirla, la carrera no sigue igual que en la versión anterior.
 
 ## Cómo verla

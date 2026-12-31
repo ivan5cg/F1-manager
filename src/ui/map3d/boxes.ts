@@ -4,7 +4,7 @@
 import { salidaInterior } from "../salidaBoxes";
 import { repartoBoxes } from "../../sim/cajones";
 import { cotaPeralte } from "../geometriaVisual";
-import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitDesnivelOf, pitLadoOf, sampleTrack } from "./trazado";
+import { LADO_PISTA, arrAt, lateralDe, pitCocheOf, pitCorridoOf, pitDesnivelOf, pitLadoOf, sampleTrack, sitioCoche } from "./trazado";
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -524,10 +524,13 @@ interface Estado extends PoseBoxes {
   fila: number; latFila: number;     // con bandera roja, en qué fila para (0 en el carril rápido, 1 en el interior, 2 junto a los cajones) y por dónde va
   libre: number;                     // cuándo le deja sitio el compañero (s desde que entra)
   enPistaS: boolean;                 // sigue a la simulación por la pista, no por la calle
+  vuelta?: any;                      // con bandera roja, el coche por la vuelta que da antes de entrar (`daVuelta`)
 }
 export interface OpcionesPaso { T: any; track: any; sess: any; R: Recorrido; fracciones: Map<string, number>; hueco: number }
 export const T_ESPERA = 1.6;
 const V_EMPUJE = 2.1, T_AVERIA = 90;
+const RITMO_ROJA = 0.55, V_ROJA = 40; // la vuelta despacio de la bandera roja, como en `redDrive()` de la simulación
+const SIN_ASFALTO = 2; // m fuera de la pista y del carril a partir de los que se cruza lo que los separa
 
 /** Los que van por el carril hacia su garaje, uno detrás de otro. */
 const ENTRAN: Modo[] = ["aprox", "vuelve"];
@@ -538,6 +541,7 @@ export class PasoBoxes {
   private llegan: { id: number; t: number }[] = [];
   private largoCajon: number;
   private ramales = new Map<string, Ramal>();
+  private suelo?: { pista: number[][]; carril: number[][] };
   constructor(readonly o: OpcionesPaso) {
     const { track, T } = o;
     const { pit } = track, len = T.L - pit.entry + pit.exit;
@@ -724,8 +728,12 @@ export class PasoBoxes {
     if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, fila: 0, latFila: LAT_RAPIDO, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, dFin: 1e9, enPistaS: false }));
     // al reanudar tras una pausa, el reloj interpolado retrocede menos de un paso: no es un corte
     if (w < e.w && w > e.w - 0.1) w = e.w;
-    const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5), antes = corte ? "pista" : e.modo;
+    const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5);
+    let antes: Modo = corte ? "pista" : e.modo;
     if (corte || w - e.wLat > 1) e.ap = e.vAp = 0;
+    if (e.vuelta && (corte || c.loc !== "track" || !c.redQ || sess.flag !== "red")) e.vuelta = undefined;
+    if (e.vuelta) this.daVuelta(e, dt);
+    if (e.vuelta) { c = e.vuelta; s = c.s; }
     e.w = w; e.dt = dt; e.dFin = 1e9; e.pf = -1; e.empuja = -1; e.arcen = 0; e.lado = 0;
     const sR = R.sIni + mod(s - R.sIni + L / 2, L) - L / 2, dSim = recorridoDe(R, sR);
     const conS = () => { e!.s = s + pistaDe(R, e!.d) - sR; return e!; };
@@ -878,14 +886,22 @@ export class PasoBoxes {
     const race = sess.kind === "RACE" || sess.kind === "SPRINT", yendo = race ? !!c.pitRequest && !c.pitHold : c.run?.phase === "in";
     if (c.redQ) {
       // ya va por el carril (o entrando en él); el que ha pasado la entrada da antes una vuelta por la pista
-      const dentro = c.s >= c.redQ.entry - Math.max(0, R.sIni + mod(track.pit.entry - R.sIni + L / 2, L) - L / 2 - R.sIni);
+      let dentro = c.s >= c.redQ.entry - Math.max(0, R.sIni + mod(track.pit.entry - R.sIni + L / 2, L) - L / 2 - R.sIni);
+      // va por la pista y ya ha pasado la boca del carril: da otra vuelta
+      if (dentro && !corte && !e.vuelta && sess.flag === "red" && (antes === "pista" || (antes === "sale" && e.enPistaS))) {
+        const aqui = antes === "sale" ? e.d + L * Math.round((sR - e.d) / L) : sR;
+        if (!this.cabeEntrar(aqui)) {
+          c = e.vuelta = Object.assign(Object.create(c), { s: s + aqui - sR, v: antes === "sale" ? e.v : c.v, redQ: { entry: c.redQ.entry + L, at: c.redQ.at + L } });
+          dentro = false; antes = "pista"; e.enPistaS = false;
+        }
+      }
       const libre = antes === "pista" || antes === "garaje" || antes === "regreso" || antes === "averia";
       // iba a pasar la entrada por la pista, pero ahora le toca boxes: si aún no ha llegado al muro, entra
       if (e.enPistaS && antes === "sale" && dentro && recorridoDe(R, e.d) < R.dEntrada) { e.d = recorridoDe(R, e.d); e.enPistaS = false; e.de = ""; e.cose++; }
       // ya había dejado la calle de su parada: entra como los demás, no pegado a su garaje
       if (antes === "sale" && !e.enPistaS && e.d < e.dSale - 1) e.de = "";
       if (libre) { e.fila = 0; e.latFila = LAT_RAPIDO; }
-      if (libre && !dentro) { e.modo = "pista"; return null; }
+      if (libre && !dentro) return this.porLibre(e);
       if (libre) { e.d = dSim; e.v = c.v * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && (dentro || e.d > PREVIO)) { e.de = ""; if (dentro) e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
       if (!e.enPistaS) {
         if (!libre && antes !== "roja") e.cose++;
@@ -894,11 +910,12 @@ export class PasoBoxes {
         const atras = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) * sstep(0, R.dA, dSim) : 0;
         if (!libre) this.sigue(e, dSim - atras, c.v, dt);
         e.modo = "roja";
-        if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }
+        if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) return this.porLibre(e);
         // si para llegar a su sitio tiene que pasar a otro ya parado, va por la fila siguiente a la de ese y se queda en ella
         const sitio = (o: any) => o.redQ.at - o.redQ.entry, va = (o: any) => o.s - o.redQ.entry;
-        if (e.fila < 2 && va(c) > -30) for (const o of sess.cars as any[]) {
-          if (o !== c && o.redQ && sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1) e.fila = Math.max(e.fila, Math.min(2, (this.e.get(o.id)?.fila ?? 0) + 1));
+        if (e.fila < 2 && va(c) > -30) for (const x of sess.cars as any[]) {
+          const o = this.e.get(x.id)?.vuelta ?? x;
+          if (o.id !== c.id && o.redQ && sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1) e.fila = Math.max(e.fila, Math.min(2, (this.e.get(o.id)?.fila ?? 0) + 1));
         }
         const meta = [LAT_RAPIDO, LAT_INTERIOR, LAT_TERCERA][e.fila];
         // si cambia de fila por el camino, se abre en unos 25 m
@@ -965,6 +982,65 @@ export class PasoBoxes {
     const ini = e.dSale, de = e.de;
     this.enCarril(e, e.d, e.v, (d) => this.latSalida(d, ini, de));
     return conS();
+  }
+  /**
+   * ¿Puede entrar aún en el carril el que va por la pista en `sR`? La línea de entrada de la simulación puede quedar más
+   * allá de donde se separan (unos 50 m en Mónaco), y ahí pasar de una a otro es atravesar el muro.
+   */
+  private cabeEntrar(sR: number): boolean {
+    const { R, T } = this.o, W = R.W, d = recorridoDe(R, sR), q: any = {}, p: any = {};
+    if (d < 5) return true;
+    if (!this.suelo) {
+      const pista: number[][] = [], carril: number[][] = [];
+      for (let s = R.sIni - 20; s < R.anclas[2][0] + 100; s += PASO) { sampleTrack(T, s, q); pista.push([q.x, q.z, W * arrAt(T, T.wr, s)]); }
+      for (let x = 0; x < R.dA + 100; x += PASO) { puntoDe(R, x, W, q); carril.push([q.x, q.z, 2]); }
+      this.suelo = { pista, carril };
+    }
+    const { pista, carril } = this.suelo, fuera = (l: number[][], x: number, z: number) => Math.min(...l.map((c) => Math.hypot(c[0] - x, c[1] - z) - c[2]));
+    // la maniobra con la que lo cruzaría el mapa (`coser`)
+    const lat = lateralDe(T, sR, arrAt(T, T.line, sR), W);
+    // (el principio del recorrido se funde con la pista, como en `baseBoxes`)
+    const carrilEn = (x: number) => {
+      puntoDe(R, d + x, W, q);
+      sitioCoche(T, q.s + (R.sIni + d + x - q.s) * q.mezcla, lat, p);
+      q.x += (p.x - q.x) * q.mezcla; q.z += (p.z - q.z) * q.mezcla;
+    };
+    carrilEn(0); sitioCoche(T, sR, lat, p);
+    const dx = p.x - q.x, dz = p.z - q.z, largo = Math.max(20, 4.5 * Math.hypot(dx, dz));
+    for (let x = 0; x < largo; x += PASO) {
+      carrilEn(x);
+      const f = 1 - sstep(0, largo, x), X = q.x + dx * f, Z = q.z + dz * f;
+      if (Math.min(fuera(pista, X, Z), fuera(carril, X, Z)) > SIN_ASFALTO) return false;
+    }
+    return true;
+  }
+  /**
+   * Bandera roja con la boca del carril ya pasada: la simulación lo mete en la fila igual, pero aquí da antes otra vuelta
+   * despacio, como los que ella marca con `extra`. `vuelta` es el coche con su propia posición; al llegar a su sitio en
+   * la fila, vuelve a mandar la simulación.
+   */
+  private daVuelta(e: Estado, dt: number): void {
+    const u = e.vuelta, { entry, at } = u.redQ, lim = this.o.track.pit.limit, n = Math.max(1, Math.ceil(dt / 0.05)), h = dt / n;
+    // detrás del que la da delante, para no llegar a la boca uno encima de otro
+    let fila = 200;
+    for (const o of this.e.values()) {
+      const falta = o !== e && o.vuelta ? o.vuelta.s - u.s : 0;
+      if (falta > 0 && falta < 40) fila = Math.min(fila, Math.max(0, o.vuelta.v + (falta - 14) * 0.5));
+    }
+    for (let i = 0; i < n && e.vuelta; i++) {
+      const ritmo = u.s >= entry ? lim : Math.min(fila, this.M.vPista(u.s) * RITMO_ROJA, V_ROJA, Math.sqrt(lim ** 2 + 12 * (entry - u.s)));
+      const v = Math.min(ritmo, Math.sqrt(10 * Math.max(0, at - u.s)) + 0.3);
+      u.v = clamp(v, u.v - frena(u.v) * h, u.v + acelera(u.v) * h);
+      u.s += u.v * h;
+      if (u.s >= at - 0.3) e.vuelta = undefined;
+    }
+  }
+  /** Va por la pista sin nada que dibujar aparte; el que da la vuelta de la bandera roja, donde va él. */
+  private porLibre(e: Estado): PoseBoxes | null {
+    e.modo = "pista";
+    if (!e.vuelta) return null;
+    e.pista = true; e.gar = 0; e.v = e.vuelta.v; e.s = e.vuelta.s;
+    return e;
   }
   /** Se queda en la pista: alcanza a la simulación sin saltos. */
   private porPista(e: Estado, sR: number, s: number, v: number, dt: number, empuje: number): PoseBoxes | null {
