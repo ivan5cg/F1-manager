@@ -11,7 +11,8 @@ Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid, Geos
 Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0)
 Geoscience Australia, 2015. https://doi.org/10.26186/89644
 https://services.ga.gov.au/gis/rest/services/DEM_LiDAR_5m_2025/MapServer
-Melbourne.
+Melbourne. También en el terreno de alrededor (campo «h» de public/assets/env-tracks/melbourne.json):
+altura en los nodos de su rejilla, redondeada al metro.
 
 LIDAR Composite Digital Terrain Model (DTM) 2022, 1 m, Environment Agency
 Licencia: Open Government Licence v3.0
