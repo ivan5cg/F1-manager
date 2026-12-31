@@ -115,11 +115,15 @@ export function analizarAvisos(perfil: TrackVisualProfile, track: Track): AvisoE
       minRunoff = 0;
     }
     if (!Number.isFinite(minRunoff)) minRunoff = 0;
-    if (baseGap + minRunoff + wm.margin < kerbW * 0.5 || wm.margin <= -8) {
+    // Sobre el asfalto es un error. En la franja del piano solo avisa: el 3D no deja que la defensa la pise
+    // (`wallPos`, en map3d.ts), y hay circuitos publicados con márgenes así.
+    const hueco = baseGap + minRunoff + wm.margin;
+    const error = hueco < 0 || wm.margin <= -8;
+    if (error || hueco < kerbW * 0.5) {
       avisos.push({
-        severidad: "error",
+        severidad: error ? "error" : "aviso",
         tipo: "barrera_pista",
-        mensaje: `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) acerca la barrera sobre el piano/pista.`,
+        mensaje: `El margen de muro #${idx + 1} (${wm.margin.toFixed(1)} m en ${Math.round(wm.s0)}–${Math.round(wm.s1)} m) acerca la barrera ${error ? "sobre la pista" : "al piano; el 3D la detiene antes"}.`,
         ref: { capa: "margenMuro", indice: idx },
         s: (wm.s0 + wm.s1) * 0.5,
         side: wm.side,
