@@ -62,7 +62,7 @@ test("mover la meta: la boca del carril sigue en el mismo sitio de la pista", ()
       assert.ok(Math.abs(d) <= 0.51, `${f}: con ${S} m, la boca se mueve ${d.toFixed(2)} m`);
     }
   }
-  assert.equal(con, 13);
+  assert.equal(con, 12);
 });
 
 test("México empieza en la meta nueva y no pierde piezas al partir el tramo", () => {

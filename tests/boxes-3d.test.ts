@@ -411,9 +411,9 @@ test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa dist
   }
 });
 
-test("bandera roja: en los 13 circuitos con boca, da otra vuelta el que la ha pasado y entra el que aún puede", () => {
+test("bandera roja: en los 12 circuitos con boca, da otra vuelta el que la ha pasado y entra el que aún puede", () => {
   const con = IDS.filter((id) => CIRCUITS[id].boxes.boca);
-  assert.equal(con.length, 13);
+  assert.equal(con.length, 12);
   for (const id of con) {
     const { sess, track } = monta(id), { entry, boca, limit } = track.pit;
     while (sess.leaderLap < 2) sess.step();

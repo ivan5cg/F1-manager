@@ -87,7 +87,7 @@ Los valores de las dos primeras columnas se miden desde los garajes. Las dos sig
 | Gilles Villeneuve | 75 | 16 | -463 | 399 | [FIA 2025, pág. 2](https://www.fia.com/system/files/decision-document/2025_canadian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exits_map_ers_battery_containment_area_red_zones.pdf#page=2) |
 | Monza | 46 | 42 | -249 | 492 | [FIA 2025, pág. 3](https://www.fia.com/system/files/decision-document/2025_italian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exit_map_quarantine_zone_and_red_zones.pdf#page=3) |
 | Mugello | 40 | 24 | -483 | 384 | [FIA 2020, pág. 11](https://www.fia.com/sites/default/files/decision-document/2020%20Tuscan%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=11) |
-| Nürburgring | 54 | 21 | -732 | 259 | [FIA 2020, pág. 13](https://www.fia.com/sites/default/files/decision-document/2020%20Eifel%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=13) |
+| Nürburgring | 54 | 21 | -725 | 312 | [FIA 2020, pág. 13](https://www.fia.com/sites/default/files/decision-document/2020%20Eifel%20Grand%20Prix%20-%20Race%20Directors%27%20Event%20Notes%20Version%203.pdf#page=13) |
 | Portimão | 60 | 35 | -420 | 310 | [FIA 2021, pág. 8](https://www.fia.com/sites/default/files/doc_7_-_2021_portuguese_grand_prix_-_race_directors_event_notes_version_2.pdf#page=8) (`env.pit` real desde `s=4215`) |
 | Sepang | 58 | 24 | -380 | 551 | Estimación local |
 | Shanghái | 21 | 13 | -323 | 430 | [FIA 2026, pág. 3](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=3) (`env.pit` real, `FILA_GARAJES` `[5425, 325]`) |
