@@ -473,3 +473,15 @@ export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: numb
   o.x = _ct.x + (x / h) * l; o.z = _ct.z + (z / h) * l;
 }
 const SUAVE_PERP = 9; // m a cada lado
+
+/**
+ * Lleva `o.lat` hacia `meta` como un muelle sin rebote, sin pasar de `tope` (medias anchuras por segundo). La simulación
+ * cambia de lado a pasos fijos, y al pelear oscila unos centímetros varias veces por segundo: copiado tal cual, el coche
+ * tiembla y arranca de lado de golpe. Solución exacta del muelle, para que dé igual con cuántos fotogramas se dibuje.
+ */
+export function suavizaLado(o: { lat: number; latV: number }, meta: number, dt: number, tope: number, w = 9): void {
+  const d = o.lat - meta, e = Math.exp(-w * dt), t = (o.latV + w * d) * dt, x = meta + (d + t) * e;
+  const max = tope * dt, dx = Math.max(-max, Math.min(max, x - o.lat));
+  o.latV = dx === x - o.lat ? (o.latV - w * t) * e : Math.sign(dx) * tope;
+  o.lat += dx;
+}

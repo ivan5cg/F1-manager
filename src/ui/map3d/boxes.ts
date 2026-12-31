@@ -472,8 +472,11 @@ export function planSalida(M: Marcha, d0: number, T: number, k: number, rampa?: 
   return { plan, linea, crucero, desvio: duracion(plan) - tSim };
 }
 
-/** Sigue a la simulación sin saltos: acelera o frena lo que puede un coche hasta ponerse en `objetivo`. */
-export function seguir(e: { d: number; v: number }, objetivo: { d: number; v: number }, dt: number, tope = 200, ganancia = 0.6): void {
+/**
+ * Sigue a la simulación sin saltos: acelera o frena lo que puede un coche hasta ponerse en `objetivo`. `empuje` es la
+ * aceleración que se le permite además de la de salir de boxes: a 300 km/h esa es casi nula, y en la pista no lo alcanzaría.
+ */
+export function seguir(e: { d: number; v: number }, objetivo: { d: number; v: number }, dt: number, tope = 200, ganancia = 0.6, empuje = 0): void {
   const n = Math.max(1, Math.min(60, Math.ceil(dt / 0.05))), h = dt / n;
   for (let i = 0; i < n; i++) {
     const falta = objetivo.d - objetivo.v * (dt - i * h) - e.d;
@@ -481,7 +484,7 @@ export function seguir(e: { d: number; v: number }, objetivo: { d: number; v: nu
     let v = objetivo.v + clamp(falta * ganancia, -objetivo.v, objetivo.v * 0.12 + 3);
     if (falta > 0) v = Math.min(v, Math.sqrt(objetivo.v ** 2 + 2 * 8 * falta));
     v = Math.min(v, tope);
-    e.v = clamp(v, e.v - frena(e.v) * h, e.v + acelera(e.v) * h);
+    e.v = clamp(v, e.v - frena(e.v) * h, e.v + Math.max(acelera(e.v), empuje) * h);
     e.d += e.v * h;
   }
 }
@@ -869,6 +872,8 @@ export class PasoBoxes {
     if (c.loc === "garage" || c.loc === "out" || c.loc === "fin") return this.fuera(c, e, antes, sR, w, wAntes, corte);
 
     // en la pista
+    // ya en la pista, puede acelerar lo que su coche en la simulación y algo más, para recuperar lo que lleva perdido
+    const empuje = dt > 0 && dt < 0.5 ? clamp((c.v - e.vSim) / dt, 0, 15) + 3 : 0;
     e.vSim = c.v; e.sSim = s; e.sR = sR;
     const race = sess.kind === "RACE" || sess.kind === "SPRINT", yendo = race ? !!c.pitRequest && !c.pitHold : c.run?.phase === "in";
     if (c.redQ) {
@@ -905,7 +910,7 @@ export class PasoBoxes {
         this.enCarril(e, e.d, e.v, (d) => (de === "cajon" ? R.cajon + (carril(d) - R.cajon) * sstep(ini + 0.4, ini + this.largoCajon, d) : carril(d)));
         return conS();
       }
-      return this.porPista(e, sR, s, c.v, dt);
+      return this.porPista(e, sR, s, c.v, dt, empuje);
     }
     // el que salió de una parada puede no haber alcanzado aún a la simulación al volver a la entrada: ya no sale, entra
     const vuelveAEntrar = antes === "sale" && (e.enPistaS || e.d <= 0);
@@ -939,11 +944,12 @@ export class PasoBoxes {
     }
     if (antes === "roja") e.cose++;
     e.modo = "sale";
-    // Una vuelta después de su parada aún no ha alcanzado a la simulación, que ya ha pasado la entrada: sigue por la pista
-    if (antes === "sale" && !e.enPistaS && e.d <= 0 && e.d > -PREVIO && dSim > 0 && dSim - e.d < 150) { e.enPistaS = true; e.d = pistaDe(R, e.d); }
-    if (e.enPistaS) return this.porPista(e, sR, s, c.v, dt);
+    // Una vuelta después de su parada (o de la bandera roja) aún no coincide con la simulación: sigue por la pista. Si no,
+    // al llegar a la entrada recorría la calle él solo y acababa un kilómetro por detrás.
+    if (antes === "sale" && !e.enPistaS && e.d <= 0) { e.enPistaS = true; e.d = pistaDe(R, e.d); }
+    if (e.enPistaS) return this.porPista(e, sR, s, c.v, dt, empuje);
     const cede = this.alcanzaPorPista(e);
-    this.sigue(e, dSim, c.v, dt, cede);
+    this.sigue(e, dSim, c.v, dt, cede, e.d >= R.largo ? empuje : 0);
     // Preparar el lado de salida sin cruzar la línea. El visor aplica el desplazamiento
     // solo donde la calle ya se funde con la pista.
     if (cede || e.esq > 0 || e.d > R.largo - R.posterior) {
@@ -961,10 +967,10 @@ export class PasoBoxes {
     return conS();
   }
   /** Se queda en la pista: alcanza a la simulación sin saltos. */
-  private porPista(e: Estado, sR: number, s: number, v: number, dt: number): PoseBoxes | null {
+  private porPista(e: Estado, sR: number, s: number, v: number, dt: number, empuje: number): PoseBoxes | null {
     const L = this.o.R.L;
     if (e.d > sR + L / 2) e.d -= L; else if (e.d < sR - L / 2) e.d += L;
-    if (dt > 0) seguir(e, { d: sR, v }, dt);
+    if (dt > 0) seguir(e, { d: sR, v }, dt, 200, 0.6, empuje);
     if (Math.abs(e.d - sR) < 0.05) { e.modo = "pista"; e.enPistaS = false; return null; }
     e.pista = true; e.gar = 0; e.s = s + e.d - sR;
     return e;
@@ -983,7 +989,7 @@ export class PasoBoxes {
     }
     return v;
   }
-  private sigue(e: Estado, d: number, v: number, dt: number, cede = false) {
+  private sigue(e: Estado, d: number, v: number, dt: number, cede = false, empuje = 0) {
     const R = this.o.R;
     // d sigue en metros del recorrido de boxes hasta alcanzar a la simulación. Si cambia la vuelta de
     // referencia, restar la longitud de la pista daría un salto de todo lo que ataja la calle.
@@ -993,7 +999,7 @@ export class PasoBoxes {
     // La simulación puede haberlo devuelto a pista antes de que el dibujo cruce la señal.
     const limite = e.d >= R.lineaEntrada && e.d <= R.lineaSalida ? this.M.limiteSenal : 200;
     const tope = e.d > 0 && e.d < R.largo ? Math.min(cede ? Math.max(5, e.v - 3 * dt) : 200, limite, nodo(R, R.tope, e.d), e.modo === "roja" ? 200 : this.enFila(e)) : 200;
-    seguir(e, { d, v: v * escalaDe(R, d) }, dt, tope);
+    seguir(e, { d, v: v * escalaDe(R, d) }, dt, tope, 0.6, empuje);
   }
 
   /** Plaza de Parc Fermé (P1, P2 o P3) si la sesión ha terminado con bandera a cuadros y el coche está en el podio/top 3. */

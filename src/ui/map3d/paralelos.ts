@@ -25,6 +25,7 @@ interface Pareja {
 
 const LARGO = 5.4, ANCHO = 2 * MEDIO_COCHE;
 const HOLGURA_LATERAL = 0.10, HOLGURA_LONGITUDINAL = 0.25;
+const TIRON = 50; // m/s²: por encima no es un coche frenando ni acelerando
 const FILA = 2 * (LARGO + HOLGURA_LONGITUDINAL);
 const acotar = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
@@ -50,16 +51,19 @@ export class Paralelos {
     const fila = this.filas;
     fila.length = 0;
     for (const p of coches) {
-      if (p.enBoxes || p.c.loc !== "track" || p.fxK || p.b?.arcen) { p.filaS = undefined; continue; }
+      // el que solo bloquea una rueda sigue en su trazada, y la simulación también lo recoloca al pelear
+      if (p.enBoxes || p.c.loc !== "track" || (p.fxK && p.fxK !== "lock") || p.b?.arcen) { p.filaS = undefined; continue; }
       const dt = p.w - (p.filaT ?? -1);
       const objetivo = p.s;
       if (p.filaS !== undefined && dt >= 0 && dt < 0.5 && Math.abs(p.s - p.objetivo!) < 70) {
         // El motor puede recolocar al perseguidor varios metros hacia atrás en un paso.
         // Absorber ese desfase frenando durante unas décimas, sin detenerlo de golpe.
         const previsto = p.filaS + p.vDib * dt, falta = p.s - previsto;
-        if (Math.abs(falta) > 3 * dt) {
+        const anterior = p.filaV ?? p.vDib;
+        // También cambia su velocidad de golpe (70 km/h en un paso) al acabar una pelea o cogerlo el grupo.
+        if (dt > 0 && (Math.abs(falta) > 3 * dt || Math.abs((p.s - p.filaS) / dt - anterior) > TIRON * dt)) {
           const v = p.vDib + acotar(falta / 0.25, -p.vDib, 9);
-          const anterior = p.filaV ?? p.vDib, cambio = dt * (48 + Math.min(60, Math.abs(falta) * 2));
+          const cambio = dt * (48 + Math.min(60, Math.abs(falta) * 2));
           p.s = p.filaS + acotar(v, anterior - cambio, anterior + cambio) * dt;
         }
       } else p.filaS = undefined;

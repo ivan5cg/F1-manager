@@ -63,7 +63,7 @@ import { contenerEnMuro, duraPerdida, esquiva, marchaPercance, trompo, limiteMur
 import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
-import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
+import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
 import { pideTramos } from "./map3d/reconstruidos";
 import { Sectores, lejosDe } from "./map3d/sectores";
@@ -7485,7 +7485,7 @@ function updatePoses(dtReal) {
     const lane = c.loc === "lane_out" || c.loc === "lane_in", fin = c.loc === "fin" && isFinite(c.finishT);
     if (!visible(c) && !wreck && !inGarage && !lane && !fin) { pose.delete(c.id); continue; }
     let p = pose.get(c.id);
-    if (!p) { p = mkS(); p.c = c; p.lat = 0; p.acc = 0; p.roll = 0; p.vAnt = c.v; pose.set(c.id, p); }
+    if (!p) { p = mkS(); p.c = c; p.lat = 0; p.latV = 0; p.acc = 0; p.roll = 0; p.vAnt = c.v; pose.set(c.id, p); }
     const sAnterior = p.s, vAnterior = p.vDib;
     const p0 = prevS.get(c.id), jump = p0 === undefined || Math.abs(c.s - p0) > 40;
     p.s = jump ? c.s : p0 + (c.s - p0) * alpha; p.sSim = p.s;
@@ -7500,8 +7500,9 @@ function updatePoses(dtReal) {
     // Los cambios de lado que decide el motor pueden coincidir en un solo paso en la primera frenada.
     const dtLat = sess.wall - falta - p.w;
     if (!jump && dtLat >= 0 && dtLat < 0.5) {
-      p.lat = clamp(p.lat, p.latAnterior - dtLat * 0.8, p.latAnterior + dtLat * 0.8);
-    }
+      const meta = p.lat;
+      p.lat = p.latAnterior; suavizaLado(p, meta, dtLat, 0.8);
+    } else p.latV = 0;
     p.latAnterior = p.lat;
     p.pinchada = ruedaPinchada(c); p.fondo = c.floor;
     p.wing = c.wing ?? 0; p.enPista = c.loc === "track" ? 1 : 0; p.impactPitch = 0;
