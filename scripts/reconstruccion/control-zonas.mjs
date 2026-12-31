@@ -8,6 +8,8 @@ export function zonas(puntos,L,hueco=30){
 }
 /** Menos que esto no se nota: a 300 km/h, una décima. */
 export const ENTRADA_MINIMA=10;
+/** Lo que puede variar la medida de una boca apuntada (m). */
+export const MARGEN_FALTA=3;
 /**
  * Compara la medida de un circuito con sus fallos ya conocidos (control-base.json). `nuevos` son los que no estaban o han
  * ido a más; `resueltos`, los apuntados que ya no salen y hay que quitar de la base.
@@ -20,5 +22,9 @@ export function comparar(r,base={},margen=15){
  const hoy=r.entrada.atrapados>ENTRADA_MINIMA?r.entrada.atrapados:0,sabida=base.entrada??0;
  if(hoy>sabida+margen)nuevos.push(["entrada",hoy]);
  if(sabida&&!hoy)resueltos.push(["entrada",sabida]);
+ // `boxes.boca` sin poner donde hace falta se puede apuntar; un valor que no casa, nunca
+ const boca=r.boca,falta=base.boca??0;
+ if(boca?.mal&&!(boca.dice===0&&falta&&Math.abs(boca.mide-falta)<=MARGEN_FALTA))nuevos.push(["boca",boca.dice,boca.mide]);
+ if(falta&&boca&&!boca.mal)resueltos.push(["boca",0,falta]);
  return {nuevos,resueltos};
 }

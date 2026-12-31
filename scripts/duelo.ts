@@ -38,7 +38,7 @@ interface Zona { id: string; circuito: string; nombre: string; vertice: number; 
 const huecos = (xs: number[]): Caso[] => xs.map((h) => ({ nombre: `hueco ${h.toFixed(2)} s`, hueco: h }));
 const ZONAS: Zona[] = [
   {
-    id: "santa-devota", circuito: "monaco", nombre: "Santa Devota", vertice: 243, desde: 3090, curvas: 1,
+    id: "santa-devota", circuito: "monaco", nombre: "Santa Devota", vertice: 219, desde: 3066, curvas: 1,
     casos: [
       ...huecos([0.1, 0.15, 0.25, 0.35, 0.5]),
       { nombre: "hueco 0.10 s, tapa el interior", hueco: 0.1, defiende: true },

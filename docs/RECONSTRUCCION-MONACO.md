@@ -1,6 +1,6 @@
 # Reconstrucción de Mónaco
 
-Vuelta completa en 12 tramos, con cuatro fotos. El eje, el relieve y la simulación no cambian. Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado, solo cambian el largo del túnel, las pasarelas y dos gradas, de `data/visuales/monaco.json`.
+Vuelta completa en 13 tramos, con cuatro fotos. El eje y el relieve no cambian. **La meta sí, desde el 31-12-2026, y con ella los resultados de Mónaco.** Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado, solo cambian el largo del túnel, las pasarelas y dos gradas, de `data/visuales/monaco.json`.
 
 ![Santa Devota, Casino, horquilla, chicane del puerto, la Piscina y la Rascasse, antes y ahora](visuales/monaco/antes-despues.webp)
 
@@ -8,9 +8,49 @@ Vuelta completa en 12 tramos, con cuatro fotos. El eje, el relieve y la simulaci
 
 ![A bordo, con el túnel por dentro](visuales/monaco/a-bordo.webp)
 
+## La meta, 24 m más adelante (31-12-2026)
+
+**Cambia los resultados de Mónaco.** La meta de verdad está unos 25 m después de la línea que usaba el juego, y ahora el metro 0 es ese. La salida es la misma línea: la parrilla, el pórtico y la torre de tiempos se han movido con ella. El eje, los garajes, la calle de boxes, los muros y el resto del decorado siguen en el mismo sitio.
+
+**Los metros del resto de este documento son los de antes.** Para pasarlos a los de ahora, réstales 24 (y a los que queden en negativo, súmales 3329). El tramo 01 se ha partido por la meta: lo que queda antes de ella es `monaco-13`, de 24 m.
+
+| Prueba | Meta, desde la línea de antes |
+|---|---|
+| Banda blanca de lado a lado, foto de carrera de Esri (2014 o antes) | +24,7 m, a ojo (± 1) |
+| Raya transversal en la aérea del IGN (2023) y en la de Esri de 2025, tras las marcas de casillas (−2, 5,5, 13,7 y 21,7 m, cada 8 m) | +25 m |
+| Telemetría de clasificación, 2026, 2025 y 2024 (`medir-meta.py`) | +21, +24 y +20 m (± 6), con el retraso estimado |
+| Pole parada en la parrilla, 2025 (no depende del reloj) | +27 m |
+
+- **Meta y salida coinciden**: la [visa de la F2 en Mónaco 2026](https://www.fia.com/system/files/decision-document/2026_monaco_event_-_visa_-_f2_monaco_2026.pdf) dice «Start line offset: Same position».
+- **El vídeo decía 60 m antes, y se equivocaba.** Era una estimación con el cronómetro, y todo lo demás da el signo contrario.
+- **Se ha movido 24,00 m**: son 8 pasos exactos del eje. Queda a menos de 1 m de la pintura.
+- **Sin comprobar**: la parrilla parada de 2026 (la telemetría no da coches quietos) y la de 2024 (dispersa); y no hay una foto reciente con el gran premio montado.
+
+| | Antes | Ahora |
+|---|---|---|
+| Eje, muestra a muestra | | 34 mm de lado y 0,22 m a lo largo, como mucho |
+| Bordes / ancho / alturas | | 0,18 / 0,009 / 0,016 m como mucho |
+| Agarre de referencia (`car.mu`) y curvas detectadas | 2,350 y 14 | 2,349 y 14 |
+| Curvatura, muestra a muestra | | 0,0006 1/m como mucho |
+| Pole simulada, mediana de las semillas 1–24 en seco (real: 72,051 s) | 72,662 s | 72,739 s |
+| La misma, media | 72,674 s (± 0,07) | 72,652 s (± 0,07) |
+| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 20,3 (± 1,5) | 15,4 (± 1,0) |
+| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 0,91; busca 11) | 1,26 (daría 11,1) | 1,26 (daría 11,2) |
+| Boxes: entrada antes de la meta / salida | 250 / 160 m | 274 / 136 m |
+| Contactos con muros en 3D, 20 carreras con parada doble y roja en un punto distinto de la vuelta | 14, en 6 carreras | 6, en 4 carreras; corregidos, ver abajo |
+| Choques dibujados en boxes, 10 clasificaciones | 23 | 20 |
+
+Las dos últimas filas se midieron antes de añadir `suavizado`. Con él se han corrido en 3D cuatro carreras con parada doble y roja, otra igual sin tramos y una clasificación: 0 contactos con muros.
+
+- **`suavizado` en `data/circuitos/monaco.json`**: el eje se guardaba con 161 puntos y ahora con 1110. A los trazados densos el motor les suaviza la curvatura en 22 m a cada lado, en vez de 12. La primera versión de este cambio no lo tenía en cuenta: las curvas salían más abiertas, y como el agarre de referencia se ajusta para clavar la pole, bajaba de 2,35 a 1,99. Con `suavizado` a 12 m la física es la de antes. Lo escribe `trasladar-meta.ts`, que se para si la física cambia, y lo vigila `tests/trasladar-meta.test.ts` contra el eje original.
+- **Limitación: los adelantamientos bajan unos 5 por carrera (± 2), y no es por la física.** Los minisectores se cuentan desde la meta, y al moverla se pierden las dos zonas de Modo X que había (1513 y 3178 m, de antes). Se corrige aparte, para todos los circuitos con la meta movida.
+- **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** La pole cabe en el azar. Los adelantamientos siguen por encima del objetivo, así que la recalibración queda pendiente.
+- **Los contactos con muros eran de antes, y están corregidos.** El carril se separa de la pista hasta 78 m antes de la línea de entrada de la simulación. Al salir la roja, a los que estaban en ese tramo se les dibujaba cruzando el muro. Ahora la simulación los manda a dar otra vuelta, con el mismo mecanismo que ya usaba para quien había pasado la línea (`redDrive()`). Lo decide con `boxes.boca`, los metros antes de la entrada en los que el carril ya va separado (81 en Mónaco). El que iba a parar y ya va por el carril, entra. Cambia el resultado de las carreras con bandera roja en las que hay alguien en ese trozo; sin roja, nada. En 20 carreras con la roja en puntos distintos, dibujando siempre los coches: 9 contactos antes y 1 ahora, que es de una parada en verde (al girar en la Rascasse para entrar) y no de la roja. Aquí solo lo activa Mónaco. A otros 12 circuitos les falta: siguen como antes y están apuntados en `control-base.json`. En los otros 18 el carril no se separa antes de la línea.
+- **Las partidas a medias se conservan** (`src/sim/origen.ts`). Es el primer circuito que adelanta la meta: el que estaba entre las dos líneas ya había cerrado la vuelta, así que sigue en su sitio con ella contada (`cerradas`) y no la cierra otra vez, también en boxes o en la fila de la bandera roja. Los que están en la parrilla pasan a su casilla de ahora, 24 m más adelante. Tras una bandera roja, la casilla más cercana queda a 36 m de la meta nueva, así que no hay horas de paso dudosas como en Miami. Al volver a medir el eje, la vuelta sale 0,9 m más corta y los metros acumulados se pasan en proporción. Tras abrirla, la carrera no sigue igual que en la versión anterior.
+
 ## Cómo verla
 
-Con `npm run dev`: `/vuelta.html?circuito=monaco&metro=1290` (con `&original`, la versión anterior) o `/?tramos=monaco` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar monaco` las descarga.
+Con `npm run dev`: `/vuelta.html?circuito=monaco&metro=1266` (con `&original`, la versión anterior) o `/?tramos=monaco` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar monaco` las descarga.
 
 ## Fuentes
 
@@ -67,7 +107,7 @@ Vuelta a bordo de Antonelli, clasificación de 2026 (https://www.youtube.com/wat
 - **Dos pórticos** más: 67 m, en voladizo sobre la calle de boxes, y 590 m.
 - **El túnel**, con las paredes amarillas de sus luces (`tunnel.color`).
 - **La entrada a boxes coincide**: el carril sale a la derecha tras la Rascasse y pasa por dentro de Noghes, como en el vídeo, unos 10–20 m más tarde.
-- **La meta real está unos 60 m antes** que la del juego, según el cronómetro. Moverla cambiaría los resultados y no se ha tocado.
+- **La meta real está unos 60 m antes** que la del juego, según el cronómetro. Era un error: está unos 25 m después. Corregido el 31-12-2026, ver «La meta».
 
 ## Antes y después
 

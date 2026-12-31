@@ -3,7 +3,7 @@
 <main><canvas></canvas><div id="etiquetas"></div></main>
 <script type="module">
 // Una sesión completa con la simulación y el mapa 3D del juego. La mueve carrera-boxes.mjs.
-// Parámetros: circuito=ID, tramos=ID (circuito reconstruido), semilla, sesion=RACE|FP1|Q, roja=1, cola=1, pista=1.
+// Parámetros: circuito=ID, tramos=ID (circuito reconstruido), semilla, sesion=RACE|FP1|Q, roja=1 (o el metro del líder), cola=1, pista=1.
 import {CIRCUITS,TEAMS} from "/src/ui/data";
 import {buildTrack} from "/src/sim/track";
 import {Weekend,newWeekend} from "/src/sim/weekend";
@@ -40,12 +40,12 @@ const enCalzada=conTramos?(p,m)=>fines.some(f=>Math.abs(((m-f+L/2)%L+L)%L-L/2)<1
 const largo=L-tr.pit.entry+tr.pit.exit,fr=[...debug.gaV.values()];
 const M=crearMedidor({sess,pista:tr,muros,otroNivel,enCalzada,zona:[Math.min(...fr)*largo,Math.max(...fr)*largo]});
 const pinta=debug.renderer.render.bind(debug.renderer);let dibujar=false;debug.renderer.render=(...a)=>{if(dibujar)pinta(...a)};
-let reloj=0,forzada=false,roja=false;const locs=new Map();
+let reloj=0,forzada=false,roja=false;const vueltaRoja=Math.round(def.vueltas*.6),metroRoja=Number(q.get("roja"));const locs=new Map();
 /** Doble parada de dos equipos (el primero y el último de la calle) y bandera roja a media carrera. */
 function guion(){
  if(q.get("cola")&&!forzada&&sess.leaderLap>=6&&sess.flag==="green"){forzada=true;
   for(const e of [0,5,10])for(const c of sess.cars.filter(c=>c.team.id===TEAMS[e].id))if(c.loc==="track"&&!c.pitRequest){const j=c.e.sets.find(k=>k!==c.tyres&&!k.returned&&(k.c==="M"||k.c==="H"));if(j)c.pitRequest=j.id}}
- if(q.get("roja")&&!roja&&sess.flag==="green"&&(carrera?sess.leaderLap>=Math.round(def.vueltas*.6):sess.partT>900)){roja=true;sess.redFlag("prueba")}
+ if(q.get("roja")&&!roja&&sess.flag==="green"&&(carrera?sess.leaderLap>=vueltaRoja&&(metroRoja<=1||Math.abs((sess.order()[0].s-metroRoja+L*1.5)%L-L/2)<60):sess.partT>900)){roja=true;sess.redFlag("prueba")}
 }
 /** Con ?sigue=ABR&desde=t&hasta=t, apunta cada paso de un coche para ver un fallo de cerca. */
 const S=[q.get("sigue"),Number(q.get("desde")),Number(q.get("hasta"))];window.traza=[];
@@ -55,7 +55,8 @@ function paso(){
  guion();mapa.beforeStep();sess.step();
  for(const c of sess.cars){if(c.loc==="pit"&&locs.get(c.id)!=="pit")M.R.paradas++;if(c.loc==="lane_out"&&locs.get(c.id)!=="lane_out")M.R.salidas++;locs.set(c.id,c.loc)}
  // Para la prueba de pista se colocan los coches durante toda la sesión, también lejos de las paradas.
- if(cerca())ultimo=sess.wall;
+ // Y cuando está al caer la roja: si no se venía dibujando, el que está en la entrada aparece ya en el carril y no se ve cómo pasa.
+ if(cerca()||metroRoja&&carrera&&!roja&&sess.leaderLap>=vueltaRoja-1)ultimo=sess.wall;
  if(medirPista||sess.wall-ultimo<16){
   const coches=debug.colocar(sess.dt);
   if(medirPista)M.muestraPista(coches);

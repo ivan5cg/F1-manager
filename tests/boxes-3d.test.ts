@@ -1,28 +1,46 @@
 // Paso por boxes en 3D: el recorrido, las velocidades y las fases (src/ui/map3d/boxes.ts) sobre la simulación de verdad.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { CIRCUITS, TEAMS } from "../src/ui/data";
 import { buildTrack } from "../src/sim/track";
 import { FILA_GARAJES, repartoBoxes } from "../src/sim/cajones";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 import type { SessionKind } from "../src/sim/session";
-import { buildTrackData } from "../src/ui/map3d/trazado";
+import { arrAt, buildTrackData, lateralDe, sitioCoche } from "../src/ui/map3d/trazado";
+import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
+import { MARGEN_BOCA, medirBoca } from "../scripts/reconstruccion/boca";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, ejeInterior, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
-/** Circuito con la calle paralela a la recta (sin el carril de OSM, que se descarga con el juego). */
-function monta(id: string, sesion: SessionKind = "RACE", semilla = 42) {
+/** El carril de OSM del circuito, como lo muestrea el mapa. */
+function calleOsm(T: any, track: any) {
+  // los que rodean una curva por dentro llevan su propio carril (Madrid y Melbourne), como en el mapa
+  const pit: number[][] = T.pitInterior ? ejeInterior(T, track).map(([x, z]) => [x + T.cx, T.cy - z]) : T.env.pitPts, acum = [0];
+  for (let k = 1; k < pit.length; k++) acum.push(acum[k - 1] + Math.hypot(pit[k][0] - pit[k - 1][0], pit[k][1] - pit[k - 1][1]));
+  const total = acum.at(-1)!;
+  return calleReal(T, (u, _W, o) => {
+    let k = 1; while (k < pit.length - 1 && acum[k] < u * total) k++;
+    const f = Math.min(1, (u * total - acum[k - 1]) / (acum[k] - acum[k - 1])), dx = pit[k][0] - pit[k - 1][0], dy = pit[k][1] - pit[k - 1][1], h = Math.hypot(dx, dy);
+    const x = pit[k - 1][0] + dx * f, y = pit[k - 1][1] + dy * f;
+    let i = 0, d2 = Infinity;
+    for (let j = 0; j < track.xs.length; j++) { const q = (track.xs[j] - x) ** 2 + (track.ys[j] - y) ** 2; if (q < d2) { d2 = q; i = j; } }
+    return Object.assign(o, { x: x - T.cx, y: 0, z: -(y - T.cy), rx: dy / h, rz: dx / h, s: i * track.ds });
+  }, total);
+}
+/** Circuito con la calle paralela a la recta o, con `mapa`, con el entorno que descarga el juego y el carril que sale de él. */
+function monta(id: string, sesion: SessionKind = "RACE", semilla = 42, mapa = false) {
   const def = JSON.parse(JSON.stringify(CIRCUITS[id])), track = buildTrack(def) as any;
   const st = newWeekend(1, def, TEAMS, semilla);
   for (const d of st.days as any[]) d.scenario = "seco";
   const wk = new Weekend(st, track, TEAMS, "-");
   st.next = wk.sessions().indexOf(sesion);
-  const sess = wk.build(sesion) as any, T = buildTrackData(track, id, null) as any, R = crearRecorrido(T, track, calleSintetica(T, track));
+  const sess = wk.build(sesion) as any, T = buildTrackData(track, id, mapa ? JSON.parse(readFileSync(`public/assets/env-tracks/${id}.json`, "utf8")) : null) as any, R = crearRecorrido(T, track, mapa && T.hasRealPit ? calleOsm(T, track) : calleSintetica(T, track));
   const largo = T.L - track.pit.entry + track.pit.exit, hueco = (T.pitBoxB - T.pitBoxA) / N;
   const fracciones = new Map<string, number>(TEAMS.map((t, k) => [t.id, (T.pitBoxA + (k + 0.5) * hueco) / largo]));
-  return { track, T, R, sess, hueco, fracciones, paso: new PasoBoxes({ T, track, sess, R, fracciones, hueco }) };
+  return { track, T, R, sess, st, wk, hueco, fracciones, paso: new PasoBoxes({ T, track, sess, R, fracciones, hueco }) };
 }
 
 test("la fila visual conserva los garajes de la simulación salvo ajuste explícito", () => {
@@ -138,17 +156,23 @@ function sigueBoxes(id: string, sesion: SessionKind, hasta: (s: any) => boolean,
 
 test("carrera: entra, para quieto y sale sin saltos, también en la cola del compañero", () => {
   for (const id of ["silverstone", "monaco"]) {
-    let hecho = false, cola = 0;
+    const dobles = new Set<string>();
+    let espera = 0;
     const r = sigueBoxes(id, "RACE", (s) => s.leaderLap >= 12, (s) => {
-      for (const c of s.cars) if (c.pit?.wait > 0) cola++;
-      if (hecho || s.leaderLap < 5) return;
-      hecho = true;
-      for (const e of [0, 5, 10]) for (const c of s.cars.filter((c: any) => c.team.id === TEAMS[e].id)) c.pitRequest ??= c.e.sets.find((k: any) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H"))!.id;
+      for (const c of s.cars) if (c.pit?.wait > 0) espera = Math.max(espera, c.pit.wait);
+      if (s.leaderLap < 3) return;
+      // paran los dos de tres equipos, cada uno cuando van juntos y lejos de la entrada: en una vuelta fija, que coincidan es azar
+      for (const { id: equipo } of TEAMS) {
+        const par = s.cars.filter((c: any) => c.team.id === equipo), falta = (c: any) => (((s.track.pit.entry - c.s) % s.L) + s.L) % s.L;
+        if (dobles.size >= 3 || dobles.has(equipo) || par.some((c: any) => c.loc !== "track" || c.pitRequest || falta(c) < 400) || Math.abs(par[0].s - par[1].s) > 40) continue;
+        dobles.add(equipo);
+        for (const c of par) c.pitRequest = c.e.sets.find((k: any) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H"))!.id;
+      }
     });
     assert.ok(r.paradas > 50, `${id}: hay paradas`);
     assert.ok(r.salto < 6, `${id}: salto de ${r.salto.toFixed(1)} m/s (${r.peor})`);
     assert.ok(r.movido < 0.1, `${id}: se mueve en el cajón a ${r.movido.toFixed(2)} m/s`);
-    assert.ok(cola > 0, `${id}: alguno espera en la cola`);
+    assert.ok(espera > 1, `${id}: alguno espera en la cola (${espera.toFixed(1)} s)`);
   }
 });
 
@@ -281,6 +305,84 @@ test("bandera roja: el que ya había dejado la calle de su parada entra por el c
     if (p && p.d > 0) { dentro++; assert.ok(Math.abs(p.lat) < 0.3, `a ${p.d.toFixed(0)} m va a ${p.lat.toFixed(2)} del centro del carril`); }
   }
   assert.ok(dentro > 5);
+});
+
+test("bandera roja: el que ya ha pasado la boca del carril da otra vuelta de verdad y nadie atraviesa el muro", () => {
+  // En Mónaco el carril se separa de la pista antes de la línea de entrada de la simulación, y hay un muro en medio.
+  const corre = (dibuja: boolean, recarga = false) => {
+    let { sess, paso, R, T, track, hueco, fracciones, st, wk } = monta("monaco", "RACE", 42, true);
+    const L = sess.L, boca = track.pit.boca, falta = (c: any) => (((track.pit.entry - c.s) % L) + L) % L, coche = (id: number) => sess.cars.find((c: any) => c.id === id);
+    const o: any = {}, antes = new Map<number, { x: number; z: number; v: number; pista: boolean }>(), fuera = new Set<number>(), llega = new Map<number, number>();
+    let t0 = 0, salto = 0, peor = "", quieto = 0;
+    while (!t0 || sess.wall < t0 + 200) {
+      if (!t0 && sess.leaderLap >= 4 && sess.flag === "green" && sess.cars.some((c: any) => c.loc === "track" && !c.pitRequest && falta(c) > 15 && falta(c) < 40)) {
+        t0 = sess.wall;
+        for (const c of sess.cars) if (c.loc === "track" && !c.pitRequest && falta(c) > 0 && falta(c) < boca) fuera.add(c.id);
+        sess.redFlag("prueba");
+        for (const id of fuera) assert.ok(coche(id).redQ.extra, "la simulación también lo manda a dar otra vuelta");
+      }
+      sess.step();
+      if (recarga && t0 && sess.wall > t0 + 40) {
+        // se cierra y se abre a mitad de esa vuelta
+        recarga = false;
+        sess = wk.restore(parseSnapshot(snapshotSession(sess, st))!) as any;
+        for (const id of fuera) assert.ok(coche(id).redQ.extra && !coche(id).redQ.held, "al recargar sigue dando su vuelta");
+        paso = new PasoBoxes({ T, track, sess, R, fracciones, hueco });
+      }
+      for (const c of sess.cars) if (fuera.has(c.id) && c.redQ?.held && !llega.has(c.id)) llega.set(c.id, sess.wall - t0);
+      if (dibuja) for (const c of sess.cars) {
+        const p = paso.coche(c, c.s, sess.wall, 0);
+        if (c.loc !== "track") { antes.delete(c.id); continue; }
+        if (p && !p.pista) { puntoDe(R, p.d, R.W, o); const l = p.lat * R.lado * R.W * o.wr; o.x += o.rx * l; o.z += o.rz * l; }
+        else { const s = p ? p.s : c.s; sitioCoche(T, s, lateralDe(T, s, arrAt(T, T.line, s), R.W), o); }
+        // de la pista al carril, lo que el mapa tendría que coser en unos metros
+        const a = antes.get(c.id), v = p ? p.v : c.v, d = a ? Math.hypot(o.x - a.x, o.z - a.z) - Math.max(v, a.v) * sess.dt : 0;
+        if (t0 && d > salto) { salto = d; peor = c.d.abrev; }
+        // la simulación lo da por parado y aquí sigue rodando
+        if (t0 && c.redQ?.held && v > 1) quieto += sess.dt;
+        antes.set(c.id, { x: o.x, z: o.z, v, pista: !p || p.pista });
+      }
+    }
+    assert.ok(fuera.size > 0, "alguno había pasado la boca");
+    for (const id of fuera) assert.ok(llega.get(id)! > 45, `da la vuelta entera: ${llega.get(id)?.toFixed(0)} s`);
+    if (dibuja) {
+      assert.ok(salto < 6, `${peor} pasa de la pista al carril de un salto de ${salto.toFixed(1)} m`);
+      assert.ok(quieto / sess.cars.length < 5, `la simulación los da por parados y se dibujan rodando ${quieto.toFixed(0)} s`);
+      for (const c of sess.cars) if (c.redQ) {
+        const e = (paso as any).e.get(c.id);
+        assert.ok(c.redQ.held && e.modo === "roja" && e.v < 0.5, `${c.d.abrev} no ha llegado a la fila`);
+      }
+    }
+    return JSON.stringify(sess.cars.map((c: any) => [c.id, c.s, c.v, c.loc, c.redQ, c.lapTimes]));
+  };
+  const sinDibujo = corre(false);
+  assert.equal(corre(true), sinDibujo, "dibujar no cambia la simulación");
+  assert.equal(corre(true, true), sinDibujo, "ni cerrar y abrir a mitad de esa vuelta");
+});
+
+test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa distancia, manda la línea", () => {
+  for (const [id, boca] of [["monaco", CIRCUITS.monaco.boxes.boca], ["bahrein", 0]] as const) for (const pide of [true, false]) {
+    const { sess, track } = monta(id), c = sess.cars[0];
+    assert.equal(track.pit.boca, boca);
+    while (sess.leaderLap < 2) sess.step();
+    c.s = Math.floor(c.s / sess.L) * sess.L + track.pit.entry - 20; c.v = track.pit.limit; c.pitHold = undefined;
+    c.pitRequest = pide ? c.e.sets.find((k: any) => k !== c.tyres && !k.returned).id : null;
+    sess.redFlag("prueba");
+    assert.equal(c.redQ.extra, boca > 20 && !pide, `${id}, ${pide ? "iba a parar" : "seguía en pista"}`);
+  }
+});
+
+test("los 31 circuitos: `boxes.boca` cubre justo el trozo en el que el carril ya va separado, o está apuntado que falta", () => {
+  const base = JSON.parse(readFileSync("scripts/reconstruccion/control-base.json", "utf8"));
+  for (const id of IDS) {
+    const { T, R, track } = monta(id, "RACE", 42, true), mide = medirBoca(T, R, track.pit.entry), { boca } = track.pit;
+    if (base[id]?.boca) {
+      assert.ok(boca === 0 && Math.abs(mide - base[id].boca) < 3, `${id}: apuntados ${base[id].boca} m sin poner; pone ${boca} y mide ${mide.toFixed(1)}`);
+      continue;
+    }
+    assert.ok(mide <= boca, `${id}: se separa ${mide.toFixed(0)} m antes de la entrada y pone ${boca}`);
+    assert.ok(boca <= (mide && mide + MARGEN_BOCA + 6), `${id}: pone ${boca} m, y hasta ${mide.toFixed(0)} aún se cabe`);
+  }
 });
 
 test("al salir de boxes, la trazada no se recupera en plena horquilla si hay sitio antes", () => {

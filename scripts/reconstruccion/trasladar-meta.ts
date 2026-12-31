@@ -10,7 +10,7 @@
 //   Sin --aplicar solo informa y comprueba. Lo que se renumera:
 //   data/circuitos/ID.json     puntos, ancho, relieve, boxes y salida
 //   data/tramos/ID-*.json      costuras. El tramo por el que pasa la meta nueva se parte en dos: el principio de la
-//                              vuelta va a ID-00. Las piezas no se cortan: van enteras a la mitad donde tienen el centro
+//                              vuelta va a ID-00 (al adelantarla, el final va detrás del último). Las piezas no se cortan: van enteras a la mitad donde tienen el centro
 //   data/visuales/ID.json      metros de vuelta; los garajes, también en src/sim/cajones.ts
 //   scripts/reconstruccion/    capas, guías de bordes y colores
 //   datosCircuitosEditor.ts    nombres de curvas; en landmarks.ts, la fracción de vuelta de los monumentos
@@ -74,9 +74,12 @@ const bordes0=medir(Object.values(perfiles),t0,p0.curv);
 const enEje=([x,y]:P2,a:number,b:number)=>{ // metro (en unidades de tramo) entre a y b
   let m=Infinity,s=a;for(let k=Math.floor(a/3);k<=Math.ceil(b/3);k++){const i=mod(k,n),j=(i+1)%n,X=t0.X[i],Y=-t0.Z[i],ux=t0.X[j]-X,uy=-t0.Z[j]-Y,h=Math.max(0,Math.min(1,((x-X)*ux+(y-Y)*uy)/(ux*ux+uy*uy))),d=Math.hypot(x-X-ux*h,y-Y-uy*h);if(d<m){m=d;s=3*(k+h)}}
   return s};
-const cruce=mod(-U,V),plan=leer(`data/tramos/vueltas/${id}.json`),salidas:Record<string,Perfil>={},planes:Record<string,any>={},cero=`${id}-00`;
+const cruce=mod(-U,V),plan=leer(`data/tramos/vueltas/${id}.json`),salidas:Record<string,Perfil>={},planes:Record<string,any>={};
 const partido=nombres.find(k=>perfiles[k].desde<cruce&&cruce<perfiles[k].hasta);
-if(perfiles[cero])throw Error(`Ya existe ${cero}: la meta de este circuito ya se movió. Junta antes ese tramo con el último`);
+// Los nombres siguen el orden de la vuelta: al atrasar la meta, el principio nuevo es ID-00; al adelantarla, lo que queda
+// antes de ella es el último tramo, con el número siguiente.
+const otro=pasos>0?`${id}-00`:`${id}-${String(Math.max(...nombres.map(k=>+k.split("-").at(-1)!))+1).padStart(2,"0")}`,[cero,final]=pasos>0?[otro,partido!]:[partido!,otro];
+if(perfiles[`${id}-00`])throw Error(`Ya existe ${id}-00: la meta de este circuito ya se movió. Junta antes ese tramo con el último`);
 const lineas=["grava","asfalto","verde","viales","basePintura","zonaSegura"] as const;
 const centro=(p:number[][])=>p.reduce(([a,b],[x,y])=>[a+x/p.length,b+y/p.length],[0,0]) as P2;
 const pinta=(d:any,dentro:(p:number[][])=>boolean)=>{ // deja en el perfil solo las piezas de su mitad
@@ -97,11 +100,11 @@ if(partido){
     d.uniones=antes?[ext[0],union]:[union,ext[1]];d.desde=u(a);d.hasta=u(b)||V;
     pinta(d,p=>(donde(p)<cruce)===antes);return d;
   };
-  salidas[cero]=mitad(false);salidas[partido]=mitad(true);
+  salidas[cero]=mitad(false);salidas[final]=mitad(true);
   const c=plan[partido],x=u(c.camara),medio=(d:Perfil)=>3*Math.round((d.desde+d.hasta)/6);
   const camara=(d:Perfil)=>x>=d.desde&&x<d.hasta?x:medio(d);
   planes[cero]={...c,fin:salidas[cero].hasta,titulo:`${c.titulo} (desde la meta)`,camara:camara(salidas[cero])};
-  planes[partido]={...c,fin:V,titulo:`${c.titulo} (hasta la meta)`,camara:camara(salidas[partido])};
+  planes[final]={...c,fin:V,titulo:`${c.titulo} (hasta la meta)`,camara:camara(salidas[final])};
 }
 for(const k of nombres)if(k!==partido){
   salidas[k]={...perfiles[k],desde:u(perfiles[k].desde),hasta:u(perfiles[k].hasta)||V};
@@ -127,7 +130,7 @@ for(const k of nombres){
   const ruta=`scripts/reconstruccion/capas/${k}.json`;if(!existsSync(ruta))continue;
   const d=leer(ruta),o=perfiles[k],g=proyeccion({id,desde:0,hasta:0,teselas:[0,0,1,1,19]});
   const mitad=(antes:boolean|null)=>{
-    const w=antes===null?u(o.desde)-o.desde:antes?salidas[k].desde-o.desde:salidas[cero].hasta-o.hasta,mueve=(p:any[])=>p.map(([s,l])=>[r2(s+w),l]);
+    const w=antes===null?u(o.desde)-o.desde:antes?salidas[final].desde-o.desde:salidas[cero].hasta-o.hasta,mueve=(p:any[])=>p.map(([s,l])=>[r2(s+w),l]);
     const toca=(s:number)=>antes===null||(s<cruce)===antes,medio=(p:any[])=>p.reduce((a,[s])=>a+s/p.length,0),r:any={};
     const global=(p:any[])=>enEje(g.metros(centro(p) as Punto),o.desde,o.hasta);
     for(const [c,x] of Object.entries(d) as [string,any][]){
@@ -142,8 +145,8 @@ for(const k of nombres){
     }
     return r;
   };
-  guarda(ruta,textoCapas(k===partido?mitad(true):mitad(null)));
-  if(k===partido)guarda(`scripts/reconstruccion/capas/${cero}.json`,textoCapas(mitad(false)));
+  if(k!==partido)guarda(ruta,textoCapas(mitad(null)));
+  else for(const antes of [true,false])guarda(`scripts/reconstruccion/capas/${antes?final:cero}.json`,textoCapas(mitad(antes)));
 }
 const rutaG=`scripts/reconstruccion/guias-bordes-${id}.json`;
 if(existsSync(rutaG))guarda(rutaG,`[${leer(rutaG).map(([s,...r]:number[])=>[u(s),...r]).sort((a:number[],b:number[])=>a[0]-b[0]).map(enLinea).join(", ")}]`);
@@ -157,7 +160,7 @@ console.log(`  ancho hasta ${dAncho.toFixed(3)} m, altura hasta ${dAlto.toFixed(
 console.log(`  física: curvatura hasta ${dCurva.toFixed(5)} 1/m, agarre ${(100*dMu).toFixed(2)} % y vuelta de referencia ${dRef.toFixed(3)} s de diferencia`);
 if(curvo)console.log(`  el eje pasa de ${def.puntos.length} a ${n} puntos, sobre la misma curva`);
 console.log(`  boxes ${JSON.stringify(def.boxes)} → ${JSON.stringify(nuevo.boxes)}; garajes ${vis.pitBoxRange??"automáticos"}`);
-console.log(`  ${partido?`${partido} se parte en el metro ${cruce}: ${cero} (0–${salidas[cero].hasta}) y ${partido} (${salidas[partido].desde}–${V}). Revisa sus títulos en data/tramos/vueltas/${id}.json`:"la meta cae en una costura"}`);
+console.log(`  ${partido?`${partido} se parte en el metro ${cruce}: ${cero} (0–${salidas[cero].hasta}) y ${final} (${salidas[final].desde}–${V}). Revisa sus títulos en data/tramos/vueltas/${id}.json`:"la meta cae en una costura"}`);
 console.log(`  partidas a medias sin referencia (META_ANTES, en src/sim/origen.ts): ${id}: { x: ${p0.xs[0]}, y: ${p0.ys[0]}, L: ${L} }`);
 if(aplicar)for(const [ruta,texto] of escrituras)writeFileSync(ruta,texto);
 else console.log(`  Solo informe (${escrituras.size} ficheros): añade --aplicar para escribir.`);

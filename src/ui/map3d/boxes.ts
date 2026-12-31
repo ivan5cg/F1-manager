@@ -886,12 +886,13 @@ export class PasoBoxes {
       if (antes === "sale" && !e.enPistaS && e.d < e.dSale - 1) e.de = "";
       if (libre) { e.fila = 0; e.latFila = LAT_RAPIDO; }
       if (libre && !dentro) { e.modo = "pista"; return null; }
-      if (libre) { e.d = dSim; e.v = c.v * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && (dentro || e.d > PREVIO)) { e.de = ""; if (dentro) e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
+      // La fila de la simulación acaba junto a la salida, donde solo caben dos coches a lo ancho: mientras dura la
+      // bandera roja se dibuja unos metros más atrás, delante de los garajes. Al reanudar, alcanzan a la simulación.
+      const atras = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) * sstep(0, R.dA, dSim) : 0;
+      // (al abrir una partida o volver a la sesión, cada uno aparece ya en su sitio)
+      if (libre) { e.d = corte ? dSim - atras : dSim; e.v = c.v * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && (dentro || e.d > PREVIO)) { e.de = ""; if (dentro) e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
       if (!e.enPistaS) {
         if (!libre && antes !== "roja") e.cose++;
-        // La fila de la simulación acaba junto a la salida, donde solo caben dos coches a lo ancho: mientras dura la
-        // bandera roja se dibuja unos metros más atrás, delante de los garajes. Al reanudar, alcanzan a la simulación.
-        const atras = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) * sstep(0, R.dA, dSim) : 0;
         if (!libre) this.sigue(e, dSim - atras, c.v, dt);
         e.modo = "roja";
         if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }

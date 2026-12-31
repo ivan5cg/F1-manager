@@ -76,8 +76,8 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: "biosfera", nombre: "Biosphère de Montreal", sFrac: 0.26, side: -1, dist: 64, closeTrack: true, height: 64, shape: "geodesic", color: 0xc2ccd6, accent: 0x5d7082, glow: 0x99d6ff, prompt: "Stylized low-poly Montreal Biosphere geodesic dome steel lattice sphere on concrete base" },
   ],
   monaco: [
-    { id: "casino_montecarlo", nombre: "Casino de Montecarlo", sFrac: 0.255, side: -1, dist: 46, closeTrack: true, plaza: true, height: 30, shape: "palace", color: 0xeadcc2, accent: 0x4c8a72, glow: 0xffd996, prompt: "Stylized low-poly Monte Carlo Casino Belle Epoque cream limestone palace with green copper domes and ornate facade" },
-    { id: "palacio_roca", nombre: "Palacio del Príncipe", sFrac: 0.88, side: 1, dist: 118, height: 34, shape: "castle_tower", color: 0xe2d2b5, accent: 0xb25c3c, prompt: "Stylized low-poly Prince Palace of Monaco Mediterranean stone castle fortress with battlements" },
+    { id: "casino_montecarlo", nombre: "Casino de Montecarlo", sFrac: 0.2478, side: -1, dist: 46, closeTrack: true, plaza: true, height: 30, shape: "palace", color: 0xeadcc2, accent: 0x4c8a72, glow: 0xffd996, prompt: "Stylized low-poly Monte Carlo Casino Belle Epoque cream limestone palace with green copper domes and ornate facade" },
+    { id: "palacio_roca", nombre: "Palacio del Príncipe", sFrac: 0.8728, side: 1, dist: 118, height: 34, shape: "castle_tower", color: 0xe2d2b5, accent: 0xb25c3c, prompt: "Stylized low-poly Prince Palace of Monaco Mediterranean stone castle fortress with battlements" },
   ],
   barcelona: [
     { id: "torre_montmelo", nombre: "Torre de Montmeló", sFrac: 0.03, side: 1, dist: 96, height: 28, shape: "tower", color: 0xebe6dc, accent: 0xc82424, prompt: "Stylized low-poly Circuit de Barcelona-Catalunya timing tower in white, red and ochre" },
