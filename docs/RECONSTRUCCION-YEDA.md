@@ -1,6 +1,6 @@
 # Reconstrucción de Yeda
 
-Vuelta completa en 15 tramos sobre una foto de satélite. El eje, el relieve y la simulación no cambian. Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado, solo cambian las pasarelas y dos gradas, de `data/visuales/jeddah.json`.
+Vuelta completa en 16 tramos sobre una foto de satélite. El eje y el relieve no cambian. **La meta y la salida sí, desde el 31-12-2026, y con ellas los resultados.** Los jugadores los ven desde el 23-12-2026 (`ACTIVADOS`). Con «Circuitos detallados» apagado, solo cambian las pasarelas y dos gradas, de `data/visuales/jeddah.json`.
 
 ![Curvas 1 y 2, curva 4, cremas de 1390 m, rosas de 1640 m, curva 13, 3090 m, curva 22 y curva 27, antes y ahora](visuales/yeda/antes-despues.webp)
 
@@ -8,9 +8,48 @@ Vuelta completa en 15 tramos sobre una foto de satélite. El eje, el relieve y l
 
 ![A bordo, de noche](visuales/yeda/a-bordo.webp)
 
+## Meta y salida, dos líneas (31-12-2026)
+
+**Cambia los resultados de Yeda.** La línea del juego no era ni la meta ni la salida. La meta está 72 m antes, y ahora el metro 0 es ese. La salida está 178 m después de la línea de antes: a 250 m de la meta. El eje, los garajes, la calle de boxes, los muros y las gradas siguen en el mismo sitio.
+
+**Los metros del resto de este documento son los de antes.** Para pasarlos a los de ahora, súmales 72 (y réstales 6182 si se pasan de la vuelta). El tramo 15 se ha partido por la meta: lo que queda después de ella es `jeddah-00`, de 72 m.
+
+![Arriba, la salida; abajo, la meta. Antes y ahora, desde el mismo punto](visuales/yeda/meta.webp)
+
+| Prueba | Meta, desde la línea de antes | Salida |
+|---|---|---|
+| Raya de lado a lado, foto del 25-01-2026 | −71 m (6112) | 177 m, con la primera casilla justo detrás |
+| Telemetría de clasificación, 2025 y 2024 (`medir-meta.py`) | −70 y −72 m (± 7), con el retraso estimado | |
+| Primer coche parado en la parrilla, 2025 y 2024 | | 180 y 181 m |
+| Separación publicada en 2024 ([F1Technical](https://www.f1technical.net/news/24434)) | | A 250 m de la meta |
+| Distancia oficial: 50 × 6,174 − 308,450 km | | A 250 m (± 25) |
+
+- **Se ha movido 71,99 m**: son 24 pasos exactos del eje. La meta queda a 1 m de la raya, y la salida, también.
+- **La pole para de 5 m por delante a 1 m por detrás de la línea** en otros circuitos (GUIA.md): 180 y 181 m casan con 178.
+- **Sin comprobar**: la visa de la FIA. Los 250 m salen de un artículo y de la distancia oficial, y no hay foto con el gran premio montado.
+
+| | Antes | Ahora |
+|---|---|---|
+| Eje, muestra a muestra | | 5 mm de lado y 7 cm a lo largo como mucho |
+| Bordes con tramos / ancho de la simulación / alturas | | 0,13 / 0 / 0,006 m como mucho |
+| Agarre de referencia y curvas | 2,788 y 13 | Iguales |
+| Pole simulada, mediana de 24 semillas en seco (objetivo: 89,65 s) | 88,849 s | 88,860 s |
+| La misma, media | 88,875 s (± 0,05) | 88,872 s (± 0,04) |
+| Adelantamientos por carrera, 288 carreras (semillas 301–588) | 31,0 (± 0,8) | 28,1 (± 0,9) |
+| `calibra.ts --carreras=18` con el umbral más bajo que prueba, 1,15 (el del circuito es 1,78; busca 45) | 47,1 | 45,1 |
+| Boxes: entrada antes de la meta / salida | 360 / 260 m | 288 / 332 m |
+| Contactos con muros en 3D: 9 carreras con doble parada y roja, 7 clasificaciones y una carrera sin tramos | 0 | 0 |
+
+- **Los adelantamientos bajan 3 por carrera, y no es azar.** Los minisectores se cuentan desde la meta: al moverla, la detección del modo adelantamiento se desplaza 78 m y la segunda zona de DRS pasa de la recta de antes de la curva 13 a la de antes de la 4. No se tocan ni `poleAjuste` ni el umbral. **Corregido después** con `rejilla`: los minisectores se cuentan desde la meta antigua, y las zonas y la detección vuelven a su sitio.
+- **`suavizado` en `data/circuitos/jeddah.json`**: el eje se guardaba con 151 puntos y ahora con 2061. Con puntos tan juntos el motor suaviza más la curvatura: el agarre bajaba a 2,49 y los adelantamientos, a 21. Con `suavizado` a 12 m la física es la de antes. Lo escribe `trasladar-meta.ts`, que ahora se para si la física cambia.
+- **Los 22 coches salen entre las dos líneas**, de 238 a 70 m. Nadie cruza la meta al arrancar.
+- **Las partidas a medias se conservan** (`src/sim/origen.ts`), con referencia de la meta o sin ella. Se prueba con 16 instantáneas reales de `main`. Los que están en la parrilla pasan a su casilla de ahora, 178 m más adelante.
+- **Los cuatro `wallMargins` de #504** (−0,7 m) se han renumerado una sola vez.
+- **En clasificación hay coches que saltan** unos 20 m al salir del garaje, al dibujarse. Ya pasaba: 17 saltos en 7 sesiones antes y 24 ahora. No se ha tocado.
+
 ## Cómo verla
 
-Con `npm run dev`: `/vuelta.html?circuito=jeddah&metro=1350` (con `&original`, la versión anterior) o `/?tramos=jeddah` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar jeddah` las descarga.
+Con `npm run dev`: `/vuelta.html?circuito=jeddah&metro=1422` (con `&original`, la versión anterior) o `/?tramos=jeddah` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar jeddah` las descarga.
 
 ## Fuentes
 
@@ -141,7 +180,6 @@ Se han mirado las escapatorias y curvas desde arriba, las principales a bordo de
 
 - Las gradas y los muros provisionales de la carrera, y cualquier cambio posterior al 25 de enero de 2026.
 - Alturas de muros y pianos. Los pianos son blancos con huecos oscuros en la foto, y el juego los pone verdes y blancos.
-- Cuál es la línea de meta: hay dos líneas de lado a lado, en 6112 y 177 m, y la parrilla pintada va de una a otra. En el juego la meta está en 0 m.
 - El peralte de la curva 13, que ya estaba declarado. Sin LIDAR abierto no se puede medir.
 - Rendimiento en un móvil. Pesa 1,25 M de triángulos como mucho; antes, 1,61 M.
 

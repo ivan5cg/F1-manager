@@ -2,7 +2,7 @@
 // snapshot ni cronica, para mantenerlos fuera del paquete inicial).
 import { Rng } from "./rng";
 import type { Track } from "./track";
-import { desfaseMeta, mueveAgua, type Origen } from "./origen";
+import { desfaseMeta, minisectoresDe, mueveAgua, type Origen } from "./origen";
 import { HiddenTyre, TyreSet, allocation, testAllocation, applyNomination } from "./tyres";
 import { Climate, Scenario, WeatherState, createDayWeather, stepWeather, rainAt, pickScenario, evaporation, waterStep, forecast } from "./weather";
 import { isRaceKind, type SessionKind, type Entrant, type TeamDef, type DriverDef, type ResultRow, type LongRun } from "./sessionMeta";
@@ -367,7 +367,7 @@ export class WeekendInfo {
     let rubberLoss = 0;
     const c = this.st.cierre;
     const D = c ? desfaseMeta(this.track, c.origen) : 0; // la meta se ha podido mover desde entonces
-    const from = c && c.day === day && c.clock <= clock && c.water.length === ms.length ? { clock: c.clock, water: mueveAgua(this.track, c.water, D), waterOff: mueveAgua(this.track, c.waterOff, D) } : undefined;
+    const from = c && c.day === day && c.clock <= clock && c.water.length === minisectoresDe(this.track, c.origen) ? { clock: c.clock, water: mueveAgua(this.track, c.water, D, c.origen), waterOff: mueveAgua(this.track, c.waterOff, D, c.origen) } : undefined;
     while (w.clock < clock) {
       stepWeather(w, 1);
       if (from && !off && w.clock >= from.clock) { water = [...from.water]; off = [...from.waterOff]; rubberLoss = 0; }
@@ -375,13 +375,13 @@ export class WeekendInfo {
       let rsum = 0;
       for (let i = 0; i < ms.length; i++) {
         const r = rainAt(w, ms[i].x / 1000, ms[i].y / 1000);
-        rsum += r;
+        if (!ms[i].sigue) rsum += r;
         for (let k = 0; k < 4; k++) {
           water[i] = waterStep(water[i], r, 15, evap);
           if (off) off[i] = waterStep(off[i], r, 15, evap);
         }
       }
-      if (rsum / ms.length > 0.5) rubberLoss += 0.02 * (rsum / ms.length);
+      if (rsum / this.track.celdas > 0.5) rubberLoss += 0.02 * (rsum / this.track.celdas);
     }
     if (from && !off) { water = [...from.water]; off = [...from.waterOff]; }
     return { weather: w, water, waterOff: off, rubberLoss };

@@ -103,6 +103,7 @@ if(otra&&Array.isArray(def.ancho)){const [za,zb]=zona!.map(i=>i*L1/puntos.length
 if(Array.isArray(def.relieve?.m)){const h=def.relieve.m,N=h.length;nuevo.relieve={...def.relieve,m:h.map((_:number,i:number)=>{const x=mod(anterior(i*L1/N)/L0,1)*N,k=Math.floor(x);return +(h[k%N]+(h[(k+1)%N]-h[k%N])*(x-k)).toFixed(1)})}}
 if(!otra)nuevo.anchoFuente="distancia entre las líneas blancas, medida sobre la foto (scripts/reconstruccion/recentrar.ts)";
 if(def.salida)nuevo.salida=Math.round(metro(def.salida));
+if(def.rejilla)nuevo.rejilla=+(mod(metro(mod(def.rejilla,L0))+L1/2,L1)-L1/2).toFixed(2); // el ancla de los minisectores
 nuevo.boxes={...def.boxes,entrada:Math.round(L1-metro(L0-def.boxes.entrada)),salida:Math.round(metro(def.boxes.salida))};
 nuevo.fuenteTrazado=`${def.fuenteTrazado}; ${otra?"con la chicane de Fórmula 1, medida":"eje llevado al centro de la calzada medida"} sobre la foto (${id}, docs/RECONSTRUCCION-${id.toUpperCase()}.md)`;
 ({pista:p1,t:t1}=datos(structuredClone(nuevo)));

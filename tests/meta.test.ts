@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { moverBoxes, moverVisuales } from "../scripts/reconstruccion/referencias";
 import { registro } from "../scripts/reconstruccion/registro";
 import { buildTrack } from "../src/sim/track";
+import jeddah from "../data/circuitos/jeddah.json";
 import mexico from "../data/circuitos/mexico.json";
 import silverstone from "../data/circuitos/silverstone.json";
 
@@ -70,6 +71,23 @@ test("México empieza en la meta nueva y no pierde piezas al partir el tramo", (
   assert.equal(t.length, 11);
   assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 38);
   assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 54);
+});
+
+test("Yeda: la meta y la salida cambian de sitio, y la física y las piezas son las de antes", () => {
+  const t = Object.values(registro("jeddah")), pista = buildTrack(jeddah);
+  assert.equal(t[0].desde, 0);
+  assert.equal(t.length, 16);
+  assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 41);
+  assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 63);
+  // el eje se guardaba con 151 puntos y ahora con 2061: sin `suavizado`, la curvatura y el agarre serían otros
+  assert.ok(Math.abs(pista.car.mu - 2.788) < 0.005, String(pista.car.mu));
+  assert.equal(pista.curvas.length, 13);
+  assert.ok(Math.abs(pista.curvas[0].r - 20.1) < 0.3, String(pista.curvas[0].r));
+  // la parrilla entera, entre la meta y la salida
+  const fila = benchRace("jeddah", 3).order();
+  assert.equal(fila.length, 22);
+  fila.forEach((c, i) => assert.equal(c.s, 250 - 12 - i * 8, `${c.d.abrev} en su casilla`));
+  assert.ok(fila[21].s > 0);
 });
 
 test("Miami empieza en la meta nueva y no pierde piezas al partir el tramo", () => {

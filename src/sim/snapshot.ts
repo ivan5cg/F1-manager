@@ -20,6 +20,7 @@ export interface SessionSnapshot {
 // campos de la sesión que se reconstruyen al crearla (o son referencias)
 const SKIP_SESS = new Set([
   "opt", "track", "onEvent", "onLap", "timers", "sonda", "cars", "carsById", "sectorMs", "teamIdx", "teamCount",
+  "N", "celdas", // salen del circuito, y con la meta en otro sitio puede haber un minisector más
   "_tyreEnv", "_yellowsPrunedAt", "_debrisPrunedAt",
   "_isRace", "_isY2027", "_isMo", "_activeAero", "_maxOvertake", "_partsTotalS", "_partsPrefixS", "_qualiEvoPart", "_qualiEvoT", "_qualiEvoVal",
   "_msMoScale", "_msXKm", "_msYKm", "_msRain",
@@ -135,7 +136,7 @@ export function snapshotConditions(snap: SessionSnapshot): { weather: WeatherSta
 export function applySnapshot(sess: Session, snap: SessionSnapshot) {
   const s = snap.sess;
   for (const [k, v] of Object.entries(s)) {
-    if (k === "cars" || k === "weather" || k === "water" || k === "waterOff" || k === "rngS") continue;
+    if (k === "cars" || k === "weather" || k === "water" || k === "waterOff" || k === "rngS" || k === "N") continue;
     (sess as unknown as Record<string, unknown>)[k] = v;
   }
   sess.timers = [];
