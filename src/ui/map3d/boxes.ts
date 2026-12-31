@@ -888,12 +888,15 @@ export class PasoBoxes {
       if (libre && !dentro) { e.modo = "pista"; return null; }
       // La fila de la simulación acaba junto a la salida, donde solo caben dos coches a lo ancho: mientras dura la
       // bandera roja se dibuja unos metros más atrás, delante de los garajes. Al reanudar, alcanzan a la simulación.
-      const atras = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) * sstep(0, R.dA, dSim) : 0;
+      const cola = dentro && sess.flag === "red" ? Math.min(Math.max(0, R.dSalida - 25 - (R.dB - 6)), R.dA * 0.4) : 0, atras = cola * sstep(0, R.dA, dSim);
+      // Mientras se va quedando atrás, su sitio avanza más despacio que la simulación. Si se le siguiera a la velocidad de
+      // esta, iría unos 8 m por delante de su sitio, y al abrir la partida daría un salto.
+      const u = clamp(dSim / R.dA, 0, 1), vSitio = c.v * (1 - (cola * 6 * u * (1 - u)) / R.dA);
       // (al abrir una partida o volver a la sesión, cada uno aparece ya en su sitio)
-      if (libre) { e.d = corte ? dSim - atras : dSim; e.v = c.v * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && (dentro || e.d > PREVIO)) { e.de = ""; if (dentro) e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
+      if (libre) { e.d = corte ? dSim - atras : dSim; e.v = (corte ? vSitio : c.v) * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && (dentro || e.d > PREVIO)) { e.de = ""; if (dentro) e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
       if (!e.enPistaS) {
         if (!libre && antes !== "roja") e.cose++;
-        if (!libre) this.sigue(e, dSim - atras, c.v, dt);
+        if (!libre) this.sigue(e, dSim - atras, vSitio, dt, false, 0, dSim);
         e.modo = "roja";
         if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }
         // si para llegar a su sitio tiene que pasar a otro ya parado, va por la fila siguiente a la de ese y se queda en ella
@@ -990,7 +993,7 @@ export class PasoBoxes {
     }
     return v;
   }
-  private sigue(e: Estado, d: number, v: number, dt: number, cede = false, empuje = 0) {
+  private sigue(e: Estado, d: number, v: number, dt: number, cede = false, empuje = 0, dEscala = d) {
     const R = this.o.R;
     // d sigue en metros del recorrido de boxes hasta alcanzar a la simulación. Si cambia la vuelta de
     // referencia, restar la longitud de la pista daría un salto de todo lo que ataja la calle.
@@ -1000,7 +1003,7 @@ export class PasoBoxes {
     // La simulación puede haberlo devuelto a pista antes de que el dibujo cruce la señal.
     const limite = e.d >= R.lineaEntrada && e.d <= R.lineaSalida ? this.M.limiteSenal : 200;
     const tope = e.d > 0 && e.d < R.largo ? Math.min(cede ? Math.max(5, e.v - 3 * dt) : 200, limite, nodo(R, R.tope, e.d), e.modo === "roja" ? 200 : this.enFila(e)) : 200;
-    seguir(e, { d, v: v * escalaDe(R, d) }, dt, tope, 0.6, empuje);
+    seguir(e, { d, v: v * escalaDe(R, dEscala) }, dt, tope, 0.6, empuje);
   }
 
   /** Plaza de Parc Fermé (P1, P2 o P3) si la sesión ha terminado con bandera a cuadros y el coche está en el podio/top 3. */

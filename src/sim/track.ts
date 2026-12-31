@@ -20,6 +20,13 @@ export const MIN_MASS = 768;
 
 export interface Minisector {
   i: number;
+  /**
+   * Si la meta cae dentro de una celda de la rejilla, el primer minisector y el último son sus dos trozos: comparten lo
+   * que describe la celda (velocidad, zonas, viento, agua) y se reparten lo que se suma (tiempo, energía). `parte` es la
+   * fracción de la celda que toca a cada uno y `sigue` marca el primero, que continúa el último de la vuelta anterior.
+   */
+  parte?: number;
+  sigue?: true;
   s0: number; // inicio (m)
   s1: number;
   sector: number; // 0,1,2
@@ -60,6 +67,10 @@ export interface Track {
   curv: Float64Array;
   ms: Minisector[];
   msOfPoint: Int32Array;
+  /** Celdas de la rejilla: tantas como minisectores, o una menos si la meta parte una (ver `limitesMs`). */
+  celdas: number;
+  /** Metros de la meta al ancla de la rejilla. */
+  rejilla: number;
   /**
    * Boxes. `zona`: dónde están los garajes (null en un circuito sin datos). `boca`: metros antes de la entrada en los que
    * el carril ya va separado de la pista, y desde ella no se puede entrar (0 si se separan en la propia entrada).
@@ -146,6 +157,8 @@ export function curvasDe(vref: ArrayLike<number>, curv: ArrayLike<number>, ds: n
     const wrap = (x: number) => ((x % length) + length) % length;
     out.push({ frena: wrap(top * ds), vertice: i * ds, salida: wrap(e * ds), vMax, vMin: v[i], r: 1 / Math.max(1e-4, Math.abs(k0)), interior: k0 > 0 ? -1 : 1 });
   }
+  // y si la meta cae entre los dos vértices, el primero es el último de la lista
+  if (out.length > 1 && Math.abs(out[out.length - 1].frena - out[0].frena) < 1) out.shift();
   return out;
 }
 
@@ -409,6 +422,121 @@ export function cornerBand(vMinKmh: number): [number, number, number] {
   return [slow, Math.max(0, 1 - slow - fast), fast];
 }
 
+/** Lo que se busca en cada celda de la rejilla: ver `Minisector`. */
+export interface Zona { throttle: number; vAvg: number; overtake: number; drs: boolean; drsDetect: boolean; xZone: boolean; moDetect: boolean }
+
+/** Límites (en puntos del eje, desde el ancla) de las `N` celdas de la rejilla. */
+const celdasDe = (n: number, N: number) => Array.from({ length: N + 1 }, (_, k) => Math.round((k * n) / N));
+
+/**
+ * Zonas de adelantamiento, rectas y puntos de detección. Se buscan en celdas de unos 150 m contadas desde un punto fijo
+ * del trazado, el ancla, a `ancla` puntos de la meta. Si se contaran desde la meta, al moverla
+ * (scripts/reconstruccion/trasladar-meta.ts) una frenada podría perderse o salir dos veces.
+ */
+function zonasDe(base: LapSimResult, curvas: Curva[], ds: number, N: number, ancla: number): Zona[] {
+  const n = base.v.length, celdas = celdasDe(n, N);
+  const punto = (p: number) => (((p + ancla) % n) + n) % n;
+  const zonas: Zona[] = Array.from({ length: N }, () => ({ throttle: 0, vAvg: 0, overtake: 0, drs: false, drsDetect: false, xZone: false, moDetect: false }));
+  const celdaDe = new Int32Array(n);
+  for (let k = 0; k < N; k++) {
+    let t = 0, fondo = 0;
+    for (let p = celdas[k]; p < celdas[k + 1]; p++) {
+      const i = punto(p);
+      celdaDe[i] = k;
+      t += base.dt[i];
+      if (base.ax[i] > -0.5 && Math.abs(base.ay[i]) < 8) fondo += base.dt[i];
+    }
+    zonas[k].throttle = fondo / t;
+    zonas[k].vAvg = ((celdas[k + 1] - celdas[k]) * ds) / Math.max(0.01, t) * 3.6;
+  }
+  // Zonas de adelantamiento: celda con frenada fuerte desde alta velocidad.
+  for (let k = 0; k < N; k++) {
+    let vmax = 0, vmin = 999;
+    for (let p = celdas[k]; p < celdas[k + 1]; p++) {
+      const v = base.v[punto(p)];
+      vmax = Math.max(vmax, v);
+      vmin = Math.min(vmin, v);
+    }
+    // recta previa: tiempo a fondo en las dos celdas anteriores
+    const prev = zonas[(k - 1 + N) % N], prev2 = zonas[(k - 2 + N) % N];
+    const straight = (prev.throttle + prev2.throttle) / 2;
+    const drop = (vmax - vmin) * 3.6;
+    if (drop > 80 && straight > 0.55) zonas[k].overtake = Math.min(1, (drop - 60) / 180) * straight;
+  }
+  // Recuperar frenadas fuertes de `curvas` que caen a caballo entre dos celdas de 150 m
+  // (p. ej. Les Combes y Bus Stop en Spa, T3 en Spielberg, T1/T15 en Sepang, T1/T12 en Austin)
+  const straightWin = Math.max(1, Math.round(300 / ds));
+  for (const c of curvas) {
+    const drop = (c.vMax - c.vMin) * 3.6;
+    if (drop <= 100) continue;
+    const iFrena = Math.floor(c.frena / ds) % n;
+    let thrT = 0, totT = 0;
+    for (let j = 1; j <= straightWin; j++) {
+      const idx = (iFrena - j + n) % n;
+      totT += base.dt[idx];
+      if (base.ax[idx] > -0.5 && Math.abs(base.ay[idx]) < 8) thrT += base.dt[idx];
+    }
+    const straight = totT > 0 ? thrT / totT : 0;
+    if (straight > 0.55) {
+      const score = Math.min(1, (drop - 60) / 180) * straight;
+      const mi = celdaDe[Math.floor(c.vertice / ds) % n];
+      if (score > zonas[mi].overtake) zonas[mi].overtake = score;
+    }
+  }
+  // DRS: los dos tramos más largos a fondo
+  const runs: { start: number; len: number }[] = [];
+  let k = 0;
+  while (k < N) {
+    if (zonas[k].throttle > 0.85) {
+      let j = k;
+      while (j < N && zonas[j].throttle > 0.85) j++;
+      runs.push({ start: k, len: j - k });
+      k = j;
+    } else k++;
+  }
+  // une la recta que cruza el ancla
+  if (runs.length > 1 && runs[0].start === 0 && runs[runs.length - 1].start + runs[runs.length - 1].len === N) {
+    const last = runs.pop()!;
+    runs[0] = { start: last.start, len: last.len + runs[0].len };
+  }
+  runs.sort((a, b) => b.len - a.len);
+  for (const r of runs.slice(0, 2)) {
+    for (let j = 0; j < r.len; j++) zonas[(r.start + j) % N].drs = true;
+    zonas[(r.start - 1 + N) % N].drsDetect = true;
+  }
+  // Aero activa 2026 (Modo X): todas las rectas rápidas donde se va mayormente a fondo (no solo las 2 zonas DRS)
+  for (let i = 0; i < N; i++) {
+    if (zonas[i].drs || (zonas[i].throttle > 0.72 && zonas[i].vAvg > 180)) zonas[i].xZone = true;
+  }
+  // Modo Adelantamiento 2026: un único punto de detección por vuelta (antes de la recta principal / final de vuelta)
+  const mainDetect = runs[0] ? (runs[0].start - 1 + N) % N : N - 1;
+  zonas[mainDetect].moDetect = true;
+  return zonas;
+}
+
+/**
+ * Límites de los minisectores, en puntos desde la meta: los de las `C` celdas de la rejilla, contadas desde el ancla, más
+ * la propia meta. La vuelta tiene que empezar en un minisector: si la meta cae dentro de una celda, la parte en dos y hay
+ * `C + 1`. Así ninguna zona se corre. `primera` es la celda en la que empieza la vuelta, y `desde`, dónde empieza cada
+ * celda a partir de ella (la partida, en negativo) y dónde acaba la última.
+ */
+export function limitesMs(n: number, C: number, ancla: number): { lim: number[]; primera: number; desde: number[] } {
+  const celdas = celdasDe(n, C), p = (((-ancla) % n) + n) % n; // la meta, desde el ancla
+  let primera = 0;
+  while (celdas[primera + 1] <= p) primera++;
+  const desde = Array.from({ length: C + 1 }, (_, k) => celdas[(primera + k) % C] + (primera + k >= C ? n : 0) - p);
+  return { lim: [0, ...desde.slice(1).filter((x) => x < n), n], primera, desde };
+}
+
+/**
+ * Minisectores en los que empiezan el segundo y el tercer sector: los de los tercios de la rejilla, para que las líneas de
+ * cronometraje tampoco se muevan con la meta. Si la meta se ha ido más allá de una de ellas, los tercios de la vuelta.
+ */
+export function iniciosSector(C: number, primera: number): [number, number] {
+  const a = Math.ceil(C / 3), b = Math.ceil((2 * C) / 3), s1 = (a - primera + C) % C, s2 = (b - primera + C) % C;
+  return s1 > 0 && s1 < s2 ? [s1, s2] : [a, b];
+}
+
 export function buildTrack(def: any): Track {
   const raw: number[][] = def.puntos.map((p: number[]) => [p[0] * (def.escala ?? 1), p[1] * (def.escala ?? 1)]);
   // trazados densos (datos reales): sin spline; los ligeros (a mano) se suavizan con Catmull-Rom
@@ -451,14 +579,18 @@ export function buildTrack(def: any): Track {
   const base = lapSimRun(curv, ds, car, baseBuf, undefined, true) as LapSimResult;
   def.minisectores = Math.max(18, Math.round(length / 150));
   const N = def.minisectores as number;
-  const msOfPoint = new Int32Array(n);
-  const bounds: number[] = [];
-  for (let k = 0; k <= N; k++) bounds.push(Math.round((k * n) / N));
-  for (let k = 0; k < N; k++) for (let i = bounds[k]; i < bounds[k + 1]; i++) msOfPoint[i] = k;
+  const msOfPoint = new Int32Array(n), celdaDe = new Int32Array(n); // la celda, contada desde la de la meta
+  const curvas = curvasDe(base.v, curv, ds, length);
+  // `rejilla` (m): de la meta al ancla de la rejilla, en el sentido de la marcha (negativo: el ancla queda antes). Lo
+  // escribe trasladar-meta.ts
+  const ancla = Math.round((def.rejilla ?? 0) / ds);
+  const zonas = zonasDe(base, curvas, ds, N, ancla), { lim, primera, desde: bounds } = limitesMs(n, N, ancla);
+  const M = lim.length - 1, [sector2, sector3] = iniciosSector(N, primera);
+  for (let k = 0; k < M; k++) for (let i = lim[k]; i < lim[k + 1]; i++) { msOfPoint[i] = k; celdaDe[i] = k % N; }
 
   const sumMs = (dt: Float64Array) => {
     const out = new Array(N).fill(0);
-    for (let i = 0; i < n; i++) out[msOfPoint[i]] += dt[i];
+    for (let i = 0; i < n; i++) out[celdaDe[i]] += dt[i];
     return out;
   };
   const tGrid = GRIP_GRID.map((gs) => sumMs(lapSimRun(curv, ds, car, buf, gs).dt));
@@ -474,7 +606,7 @@ export function buildTrack(def: any): Track {
     const v = base.v[i];
     const lat = Math.abs(base.ay[i]) * v * base.dt[i];
     const lon = base.ax[i] * v * base.dt[i];
-    const k = msOfPoint[i];
+    const k = celdaDe[i];
     eF[k] += lat * 0.55 + Math.max(0, -lon) * 0.6;
     eR[k] += lat * 0.45 + Math.max(0, lon) * 1.0 + Math.max(0, -lon) * 0.4;
     // a fondo: aceleración positiva y casi sin curva
@@ -485,7 +617,7 @@ export function buildTrack(def: any): Track {
   const hxW = new Array(N).fill(0), hyW = new Array(N).fill(0), hW = new Array(N).fill(0);
   const aeroFrac = (v: number) => { const df = 0.5 * car.rho * car.clA * v * v; return df / (car.mass * 9.81 + df); };
   for (let i = 0; i < n; i++) {
-    const k = msOfPoint[i];
+    const k = celdaDe[i];
     vMin[k] = Math.min(vMin[k], base.v[i]);
     if (Math.abs(base.ay[i]) > 8) { aeroW[k] += aeroFrac(base.v[i]) * base.dt[i]; aeroT[k] += base.dt[i]; }
     const j = (i + 1) % n, dx = xs[j] - xs[i], dy = ys[j] - ys[i], dl = Math.hypot(dx, dy) || 1;
@@ -499,12 +631,12 @@ export function buildTrack(def: any): Track {
   const gSens = t0.map((t, k) => t - tG[k]);
   const maxSens = Math.max(...gSens.map((s, k) => s / t0[k]));
   for (let k = 0; k < N; k++) {
-    const mid = Math.floor((bounds[k] + bounds[k + 1]) / 2);
+    const mid = (Math.floor((bounds[k] + bounds[k + 1]) / 2) + n) % n, zona = zonas[(primera + k) % N];
     ms.push({
       i: k,
-      s0: bounds[k] * ds,
-      s1: bounds[k + 1] * ds,
-      sector: Math.min(2, Math.floor((3 * k) / N)),
+      s0: lim[k] * ds,
+      s1: lim[k + 1] * ds,
+      sector: k < sector2 ? 0 : k < sector3 ? 1 : 2,
       tByGrip: tGrid.map((row) => row[k]),
       dPower: t0[k] - tPow[k],
       dDrag: t0[k] - tDrag[k],
@@ -518,78 +650,29 @@ export function buildTrack(def: any): Track {
       vAvg: ((bounds[k + 1] - bounds[k]) * ds) / Math.max(0.01, t0[k]) * 3.6,
       vMin: vMin[k] * 3.6,
       band: cornerBand(vMin[k] * 3.6),
-      overtake: 0,
-      drs: false,
-      drsDetect: false,
-      xZone: false,
-      moDetect: false,
+      overtake: zona.overtake,
+      drs: zona.drs,
+      drsDetect: zona.drsDetect,
+      xZone: zona.xZone,
+      moDetect: zona.moDetect,
       x: xs[mid],
       y: ys[mid],
     });
   }
-  const curvas = curvasDe(base.v, curv, ds, length);
-  // Zonas de adelantamiento: minisector con frenada fuerte desde alta velocidad.
-  for (let k = 0; k < N; k++) {
-    let vmax = 0, vmin = 999;
-    for (let i = bounds[k]; i < bounds[k + 1]; i++) {
-      vmax = Math.max(vmax, base.v[i]);
-      vmin = Math.min(vmin, base.v[i]);
-    }
-    // recta previa: tiempo a fondo en los dos minisectores anteriores
-    const prev = ms[(k - 1 + N) % N], prev2 = ms[(k - 2 + N) % N];
-    const straight = (prev.throttle + prev2.throttle) / 2;
-    const drop = (vmax - vmin) * 3.6;
-    if (drop > 80 && straight > 0.55) ms[k].overtake = Math.min(1, (drop - 60) / 180) * straight;
+  if (M > N) {
+    // la meta parte una celda: se reparte por tiempo lo que se suma. La detección es donde empieza la celda
+    const c = ms[0];
+    let t = 0;
+    for (let i = 0; i < lim[1]; i++) t += base.dt[i];
+    let total = t;
+    for (let i = lim[N]; i < n; i++) total += base.dt[i];
+    const trozo = (parte: number): Minisector => ({
+      ...c, parte, tByGrip: c.tByGrip.map((x) => x * parte), dPower: c.dPower * parte, dDrag: c.dDrag * parte, dMass: c.dMass * parte,
+      energyF: c.energyF * parte, energyR: c.energyR * parte,
+    });
+    ms[0] = { ...trozo(t / total), sigue: true, drsDetect: false, moDetect: false };
+    ms.push({ ...trozo(1 - t / total), i: N, s0: lim[N] * ds, s1: lim[M] * ds, sector: 2 });
   }
-  // Recuperar frenadas fuertes de `curvas` que caen a caballo entre dos minisectores de 150 m
-  // (p. ej. Les Combes y Bus Stop en Spa, T3 en Spielberg, T1/T15 en Sepang, T1/T12 en Austin)
-  const straightWin = Math.max(1, Math.round(300 / ds));
-  for (const c of curvas) {
-    const drop = (c.vMax - c.vMin) * 3.6;
-    if (drop <= 100) continue;
-    const iFrena = Math.floor(c.frena / ds) % n;
-    let thrT = 0, totT = 0;
-    for (let j = 1; j <= straightWin; j++) {
-      const idx = (iFrena - j + n) % n;
-      totT += base.dt[idx];
-      if (base.ax[idx] > -0.5 && Math.abs(base.ay[idx]) < 8) thrT += base.dt[idx];
-    }
-    const straight = totT > 0 ? thrT / totT : 0;
-    if (straight > 0.55) {
-      const score = Math.min(1, (drop - 60) / 180) * straight;
-      const mi = msOfPoint[Math.floor(c.vertice / ds) % n];
-      if (score > ms[mi].overtake) ms[mi].overtake = score;
-    }
-  }
-  // DRS: los dos tramos más largos a fondo
-  const runs: { start: number; len: number }[] = [];
-  let k = 0;
-  while (k < N) {
-    if (ms[k].throttle > 0.85) {
-      let j = k;
-      while (j < N && ms[j].throttle > 0.85) j++;
-      runs.push({ start: k, len: j - k });
-      k = j;
-    } else k++;
-  }
-  // une la recta que cruza la meta
-  if (runs.length > 1 && runs[0].start === 0 && runs[runs.length - 1].start + runs[runs.length - 1].len === N) {
-    const last = runs.pop()!;
-    runs[0] = { start: last.start, len: last.len + runs[0].len };
-  }
-  runs.sort((a, b) => b.len - a.len);
-  for (const r of runs.slice(0, 2)) {
-    for (let j = 0; j < r.len; j++) ms[(r.start + j) % N].drs = true;
-    ms[(r.start - 1 + N) % N].drsDetect = true;
-  }
-  // Aero activa 2026 (Modo X): todas las rectas rápidas donde se va mayormente a fondo (no solo las 2 zonas DRS)
-  for (let i = 0; i < N; i++) {
-    if (ms[i].drs || (ms[i].throttle > 0.72 && ms[i].vAvg > 180)) ms[i].xZone = true;
-  }
-  // Modo Adelantamiento 2026: un único punto de detección por vuelta (antes de la recta principal / final de vuelta)
-  const mainDetect = runs[0] ? (runs[0].start - 1 + N) % N : N - 1;
-  ms[mainDetect].moDetect = true;
-
   // calle de boxes: longitud para que la pérdida neta en carrera (con parada de 2,4 s y tramo saltado a ~1,07× pole) sea la del circuito
   const pitLim = def.boxes.limite / 3.6;
   let tPortion = 0;
@@ -621,6 +704,8 @@ export function buildTrack(def: any): Track {
     curv,
     ms,
     msOfPoint,
+    celdas: N,
+    rejilla: ancla * ds,
     pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, boca: def.boxes.boca ?? 0, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida) },
     abrasiveness: def.abrasividad,
     refLap: base.time,

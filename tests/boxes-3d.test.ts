@@ -360,6 +360,33 @@ test("bandera roja: el que ya ha pasado la boca del carril da otra vuelta de ver
   assert.equal(corre(true, true), sinDibujo, "ni cerrar y abrir a mitad de esa vuelta");
 });
 
+test("bandera roja: el que va hacia la fila se dibuja en su sitio, el mismo en el que aparece al abrir la partida", () => {
+  // (el que ya iba por el carril al salir la bandera sí tiene que ir quedándose atrás: no cuenta)
+  let vistos = 0;
+  for (const semilla of [9, 12]) {
+    const { sess, paso, R, T, track, hueco, fracciones } = monta("monaco", "RACE", semilla, true);
+    const dentro = new Map<number, boolean>();
+    let t0 = 0;
+    while (!t0 || sess.wall < t0 + 90) {
+      if (!t0 && sess.leaderLap >= 3 && sess.flag === "green") { t0 = sess.wall; sess.redFlag("prueba"); }
+      sess.step();
+      const nuevo = t0 && Math.round((sess.wall - t0) / sess.dt) % 20 === 0 ? new PasoBoxes({ T, track, sess, R, fracciones, hueco }) : null;
+      for (const c of sess.cars) {
+        paso.coche(c, c.s, sess.wall, 0);
+        const e = (paso as any).e.get(c.id);
+        if (c.redQ && e.modo === "roja" && !dentro.has(c.id)) dentro.set(c.id, e.d > 5);
+        if (!nuevo || dentro.get(c.id) !== false || e.modo !== "roja") continue;
+        nuevo.coche(c, c.s, sess.wall, 0);
+        const x = (nuevo as any).e.get(c.id);
+        if (x.modo !== "roja") continue;
+        vistos++;
+        assert.ok(Math.abs(e.d - x.d) < 2, `semilla ${semilla}, ${c.d.abrev}: desfase de ${(e.d - x.d).toFixed(1)} m respecto a su sitio`);
+      }
+    }
+  }
+  assert.ok(vistos > 100, String(vistos));
+});
+
 test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa distancia, manda la línea", () => {
   for (const [id, boca] of [["monaco", CIRCUITS.monaco.boxes.boca], ["bahrein", 0]] as const) for (const pide of [true, false]) {
     const { sess, track } = monta(id), c = sess.cars[0];
