@@ -64,6 +64,8 @@ import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from 
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf } from "./map3d/trazado";
+import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
+import { muelles, cruzaPista } from "./map3d/puerto";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
 import { pideTramos } from "./map3d/reconstruidos";
 import { Sectores, lejosDe } from "./map3d/sectores";
@@ -1056,6 +1058,26 @@ const BOAT_GEO = (() => {
   c.add(new THREE.BoxGeometry(0.42, 0.07, 0.17).translate(-0.06, 0.13, 0), [0.93, 0.93, 0.95]);
   c.add(new THREE.BoxGeometry(0.4, 0.025, 0.175).translate(-0.06, 0.135, 0), [0.06, 0.08, 0.1]);
   c.add(new THREE.BoxGeometry(0.24, 0.05, 0.13).translate(-0.1, 0.19, 0), [0.93, 0.93, 0.95]);
+  return c.done();
+})();
+// yate de los grandes (eslora 1): casco alto de proa lanzada, tres cubiertas con su banda de cristal y el mástil. El de
+// Blender es una lancha: a 40 m de eslora, las sillas miden dos metros.
+const YATE_GRANDE = 22; // m de eslora desde los que se usa
+const YATE_GEO = (() => {
+  const c = collect(), B = [0.93, 0.94, 0.95], V = [0.05, 0.07, 0.1], M = [0.5, 0.36, 0.22];
+  // planta de proa a popa: x, media manga
+  const planta = (k, x1, x0 = -0.5) => new THREE.Shape([[x0, -0.105 * k], [0.1, -0.105 * k], [0.3, -0.078 * k], [x1 - 0.05, -0.028 * k], [x1, 0], [x1 - 0.05, 0.028 * k], [0.3, 0.078 * k], [0.1, 0.105 * k], [x0, 0.105 * k]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const losa = (f, y, h, col) => c.add(new THREE.ExtrudeGeometry(f, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0), col);
+  losa(planta(0.94, 0.42), -0.04, 0.05, [0.06, 0.1, 0.22]);
+  losa(planta(1, 0.46), 0.01, 0.035, B); losa(planta(1.01, 0.48), 0.045, 0.03, B);
+  losa(planta(0.95, 0.46), 0.0755, 0.002, M);
+  // cubiertas: desde, hasta, media manga, altura
+  for (const [a, b, m, y, h] of [[-0.36, 0.2, 0.088, 0.077, 0.044], [-0.3, 0.13, 0.076, 0.127, 0.038], [-0.2, 0.05, 0.055, 0.171, 0.03]]) {
+    const caja = (x0, x1, z, y0, y1, col) => c.add(new THREE.BoxGeometry(x1 - x0, y1 - y0, 2 * z).translate((x0 + x1) / 2, (y0 + y1) / 2, 0), col);
+    caja(a, b, m * 0.95, y, y + h, B); caja(a - 0.003, b + 0.004, m * 0.965, y + h * 0.32, y + h * 0.78, V);
+    caja(a - 0.07, b + 0.025, m * 1.08, y + h, y + h + 0.006, B); // vuelo del techo, que es la cubierta de arriba
+  }
+  c.add(new THREE.BoxGeometry(0.03, 0.05, 0.03).translate(-0.09, 0.23, 0), B); c.add(new THREE.BoxGeometry(0.012, 0.008, 0.09).translate(-0.09, 0.245, 0), B);
   return c.done();
 })();
 // ------------------------------------------------------------------ paradas en boxes: mecánicos, gatos y ruedas
@@ -2639,7 +2661,9 @@ function* buildWorld() {
   };
   // Cota común de los tramos reconstruidos. Se crea en cuanto se conoce el carril, que se apoya en ella.
   let relieve = null;
-  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige, tramos.some(({ tramo }) => tramo.escalones));
+  const creaRelieve = (dist, corrige) => relieveComun(T, tramos.some(({tramo}) => tramo.relieveSuave), dist, ovp ? { sobre: ovp.sOver, bajo: ovp.sUnder, ds: T.ds } : undefined, corrige, tramos.some(({ tramo }) => tramo.escalones),
+    // delante de los edificios de vis.frentes el suelo sigue a la altura de la calle hasta la fachada
+    vis.frentes ? (k) => (vis.frentes.some((f) => f.edificio && k * T.ds >= f.s0 && k * T.ds <= f.s1) ? 22 : 12) : undefined);
   // Con tramos reconstruidos la cinta del carril empieza donde acaba la calzada, para no asomar sobre ella. Recorta el
   // borde del lado de la pista; `sitio(l, m)` da el punto a l medias anchuras y m metros.
   const recortaCarril = (cols, lado, sitio) => {
@@ -3348,6 +3372,7 @@ function* buildWorld() {
       wet = T.env.wet(x, z);
       far = wet ? T.env.sea - 6 : dsmFlat ? Math.max(T.env.sea + 1.5, Math.min(T.env.at(x, z), T.hmean + 2)) : T.env.at(x, z);
       b = wet ? sstep(T.SH * W_REAL + 22, T.SH * W_REAL + 72, d) : sstep(T.SH * T.Wov * 1.4, T.SH * T.Wov * 1.4 + 135, d);
+      if (T.env.puerto?.hayAgua(x, z)) b = 1; // la dársena llega hasta el muelle, a unos metros de la pista
     }
     const rawH = near + (far - near) * b - 0.85;
     // Recorte vertical más holgado en zonas cóncavas (p. ej. subida a T1 en Austin) para que la malla no atraviese el asfalto
@@ -3515,13 +3540,99 @@ function* buildWorld() {
   const cerca = [[0, 0], ...[20, 40, 60].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))];
   if (plan && T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
     const p = g.attributes.position; let cambia = false;
+    const pto = T.env.puerto;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), y = terrH(x, z) + 0.85;
+      if (pto) { // solo donde hay agua de verdad: el muelle tapa el corte
+        if (pto.cercaAgua(x, z, 3) && p.getY(i) > T.env.sea - 1.5) { p.setY(i, T.env.sea - 1.5); cambia = true; }
+        continue;
+      }
       if (y < p.getY(i) && cerca.some(([a, b]) => T.env.wet(x + a, z + b))) { p.setY(i, y); cambia = true; }
     }
     if (cambia) { p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.boundingBox = null; }
   }
   yield;
+  // ---- edificios y muros pegados a la calle donde la ladera sube de golpe (vis.frentes)
+  const enFrente = new Set(), celdaFrente = (x, z) => Math.floor(x / 2) * 65536 + Math.floor(z / 2);
+  if (vis.frentes?.length) {
+    const o = new Obra();
+    for (const f of vis.frentes) {
+      const cortes = [], lado = f.side, tramosF = Math.max(2, Math.round((f.s1 - f.s0) / 4));
+      for (let k = 0; k <= tramosF; k++) {
+        const s = f.s0 + (f.s1 - f.s0) * k / tramosF;
+        const q = sample(s, mkS()), i = Math.floor(mod(s, T.L) / T.ds) % n, wp = wallPos(i, lado === T.PS ? "P" : "O"), m = muroEn(i, lado);
+        const desde = (Number.isFinite(m) ? m : wp.lw * W_REAL * T.wr[i] + wp.lm + wp.thick) + (f.edificio ? 3 : 0.9), alturas = [];
+        let otraCalle;
+        for (let l = desde; l < desde + 60; l += PASO) {
+          const x = q.x + q.rx * lado * l, z = q.z + q.rz * lado * l, d = trackDist(x, z), c = tdNear, otra = dCirc(c * T.ds, s) > 60;
+          const borde = d - W_REAL * T.wr[c];
+          if (otra && borde < 2.2) { otraCalle = T.H[c] - q.y; break; } // hasta la calle de arriba
+          // el arcén de la calle de arriba también cuenta: baja casi a plomo
+          alturas.push(Math.max(terrH(x, z) + 0.85, otra ? T.H[c] - 2.6 * Math.max(0, borde - 2.2) : -99) - q.y);
+        }
+        cortes.push({ x: q.x, y: q.y, z: q.z, rx: q.rx * lado, rz: q.rz * lado, desde, otraCalle, alturas: alturas.length ? alturas : [0] });
+      }
+      if (f.recto) { // la misma línea recta para toda la fachada, con el terreno medido a partir de ella
+        const punta = (c) => { const d = lineas([c]).linea[0]; return [c.x + c.rx * d, c.z + c.rz * d]; };
+        let [ax, az] = punta(cortes[0]), [bx, bz] = punta(cortes.at(-1));
+        const L = Math.hypot(bx - ax, bz - az), [e0, e1] = f.recto, y0 = cortes[0].y, y1 = cortes.at(-1).y;
+        let rx = (bz - az) / L, rz = -(bx - ax) / L;
+        if (rx * cortes[0].rx + rz * cortes[0].rz < 0) { rx = -rx; rz = -rz; }
+        // Las defensas procedurales siguen la chicane: la fachada va por detrás de todas. Las medidas ya van rectas, y ahí
+        // un corte girado daría con una defensa lejana.
+        const fuera = tramos.length ? 0 : Math.max(0, ...cortes.map((c) => (c.x + c.rx * c.desde - ax) * rx + (c.z + c.rz * c.desde - az) * rz));
+        ax += rx * fuera; az += rz * fuera; bx += rx * fuera; bz += rz * fuera;
+        const N = Math.max(2, Math.round(L * (e1 - e0) / 4)); cortes.length = 0;
+        for (let k = 0; k <= N; k++) {
+          const t = e0 + (e1 - e0) * k / N, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = y0 + (y1 - y0) * t, alturas = [1]; // la fachada, justo en la línea
+          let otraCalle;
+          for (let l = PASO; l < 60; l += PASO) {
+            const d = trackDist(x + rx * l, z + rz * l), c = tdNear, borde = d - W_REAL * T.wr[c], otra = dCirc(c * T.ds, (f.s0 + f.s1) / 2) > (f.s1 - f.s0) / 2 + 60;
+            if (otra && borde < 2.2) { otraCalle = T.H[c] - y; break; }
+            alturas.push(Math.max(terrH(x + rx * l, z + rz * l) + 0.85, otra ? T.H[c] - 2.6 * Math.max(0, borde - 2.2) : -99) - y);
+          }
+          cortes.push({ x, y, z, rx, rz, desde: 0, otraCalle, alturas });
+        }
+      }
+      o.frente(f, cortes);
+      const { linea, fin } = lineas(cortes);
+      cortes.forEach((c, i) => { for (let d = (f.jardin ? c.desde : linea[i]) - 2; d < Math.min(fin[i], f.jardin ? c.desde + f.jardin : 999) + 1; d++) for (const t of [-2, 0, 2]) enFrente.add(celdaFrente(c.x + c.rx * d - c.rz * t, c.z + c.rz * d + c.rx * t)); });
+      yield;
+    }
+    // el hotel de la horquilla: su entrada, a la altura de la punta; por encima del túnel no baja de su techo
+    const planta = T.env?.puerto?.hotel;
+    if (planta) {
+      const calle = T.H[Math.floor(1290 / T.ds) % n] - 0.2;
+      o.hotel(planta, calle, (x, z) => { const d = trackDist(x, z); return d < 34 && enTunel(tdNear * T.ds, 12) ? T.H[tdNear] + 8.2 : terrH(x, z) - 1; });
+    }
+    const malla = (pos, mat, uv, color) => {
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      if (color) g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+      g.computeVertexNormals();
+      const m = add(new THREE.Mesh(g, mat)); m.castShadow = true; m.receiveShadow = true; m.name = "frentes";
+    };
+    const textura = (c) => { const t = srgb(new THREE.CanvasTexture(c)); t.anisotropy = 4; return t; };
+    const piedra = textura(lienzoMuro()); piedra.wrapS = piedra.wrapT = THREE.RepeatWrapping;
+    malla(o.muro, new THREE.MeshStandardMaterial({ map: piedra, roughness: 0.95, side: THREE.DoubleSide }), o.muroUv);
+    // un poco de luz propia: hace de rebote de la calle en las fachadas en sombra
+    const fachadas = textura(lienzoFachadas());
+    malla(o.pared, new THREE.MeshStandardMaterial({ map: fachadas, emissiveMap: fachadas, emissive: 0xffffff, emissiveIntensity: 0.14, roughness: 0.7, side: THREE.DoubleSide }), o.paredUv);
+    malla(o.liso, new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffe9c8, emissiveIntensity: 0.09, roughness: 0.85, side: THREE.DoubleSide }), null, o.lisoColor);
+    malla(o.jardin, new THREE.MeshStandardMaterial({ color: 0x4a5c36, roughness: 1, side: THREE.DoubleSide }));
+    yield;
+    const VERDES = [0x3f5a2c, 0x4d6a35, 0x35502a, 0x5b7540], mata = new THREE.IcosahedronGeometry(1, 1), v = mata.attributes.position;
+    for (let k = 0; k < v.count; k++) { const r = 0.82 + 0.3 * Math.abs(Math.sin(v.getX(k) * 7 + v.getY(k) * 11 + v.getZ(k) * 5)); v.setXYZ(k, v.getX(k) * r, v.getY(k) * r * 0.85 + 0.45, v.getZ(k) * r); }
+    mata.computeVertexNormals();
+    const matas = add(new THREE.InstancedMesh(mata, new THREE.MeshStandardMaterial({ roughness: 1 }), o.plantas.length)), u = new THREE.Object3D(), cv = new THREE.Color();
+    o.plantas.forEach(([x, y, z, a], k) => {
+      const t = 1.1 + 1.3 * ((a * 17) % 1); u.position.set(x, y - 0.2, z); u.rotation.y = a * 40; u.scale.set(t * 1.2, t * (0.9 + 0.7 * ((a * 29) % 1)), t); u.updateMatrix();
+      matas.setMatrixAt(k, u.matrix); matas.setColorAt(k, cv.set(VERDES[Math.floor((a * 53) % 1 * 4)]));
+    });
+    matas.computeBoundingSphere(); matas.castShadow = true; matas.receiveShadow = true; matas.name = "jardines";
+    yield;
+  }
   // ---- mar, puertos, lagos y ríos: lámina de agua a su cota real (solo en circuitos que tienen agua en el entorno)
   if (T.env && T.env.hasWater) {
     const en = T.env.en, NE = en.n, md = new Uint8Array(NE * NE * 4), wm0 = T.env.wMask;
@@ -3541,8 +3652,8 @@ function* buildWorld() {
     }
     yield;
     const mt = new THREE.DataTexture(md, NE, NE, THREE.RGBAFormat); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true;
-    const wm = new THREE.MeshStandardMaterial({ color: bio.sea, roughness: 0.18, metalness: 0, envMapIntensity: 0.72 });
     const span = en.paso * (NE - 1);
+    const matAgua = (mt) => { const wm = new THREE.MeshStandardMaterial({ color: bio.sea, roughness: 0.18, metalness: 0, envMapIntensity: 0.72 });
     wm.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uMask: { value: mt }, uTime: U.uTime, uFlood: U.uFlood, uG: { value: new THREE.Vector4(T.cx - en.x0, T.cy - en.y0, span, 0) } });
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWXZ;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWXZ = position.xz;");
@@ -3558,7 +3669,8 @@ function* buildWorld() {
         .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));")
         .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + diffuseColor.rgb * uFlood * 0.1;");
     };
-    wm.customProgramCacheKey = () => "agua";
+    wm.customProgramCacheKey = () => "agua"; return wm; };
+    const wm = matAgua(mt);
     // Acotar el plano de agua al bounding box real con agua en T.env para evitar discard masivos por fragmento
     let minI = NE, maxI = -1, minJ = NE, maxJ = -1;
     for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) {
@@ -3578,6 +3690,50 @@ function* buildWorld() {
     }
     const water = add(new THREE.Mesh(waterGeo, wm));
     water.frustumCulled = true; water.receiveShadow = true; water.renderOrder = 0;
+    // Puerto medido: su lámina de agua, los muelles, los pantalanes y el borde de la calle hasta el agua.
+    const pto = T.env.puerto;
+    if (pto) {
+      const lleno = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1); lleno.needsUpdate = true;
+      const forma = new THREE.Shape(pto.agua.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const lamina = add(new THREE.Mesh(new THREE.ShapeGeometry(forma).rotateX(-Math.PI / 2).translate(0, T.env.sea + 0.24, 0), matAgua(lleno)));
+      lamina.receiveShadow = true; lamina.name = "darsena";
+      const g = muelles(pto, T.env.sea + 1.2, T.env.sea, (x, z) => T.env.abs(x, z) <= 0.6);
+      for (const p of pto.pantalanes) for (let i = 0; i < p.length; i++) {
+        const [x0, z0] = p[i], [x1, z1] = p[(i + 1) % p.length], y = T.env.sea + 0.9;
+        g.cuadro([x0, y, z0], [x1, y, z1], [x1, T.env.sea - 1, z1], [x0, T.env.sea - 1, z0]);
+      }
+      for (const p of pto.pantalanes) for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(p.map(([x, z]) => new THREE.Vector2(x, z)), []))
+        g.pos.push(...[a, b, c].flatMap((k) => [p[k][0], T.env.sea + 0.9, p[k][1]]));
+      // de la defensa al agua, a la altura de la calle
+      if (tramos.length) for (const sg of [1, -1]) {
+        let antes = null;
+        for (let s = 0; s <= T.L; s += 4) {
+          const q = sample(s, mkS()), d0 = distanciaDefensa(tramos, q, sg);
+          let fila = null;
+          if (d0 < 30) for (let l = d0; l < d0 + 34; l += 1) if (pto.hayAgua(q.x + q.rx * sg * l, q.z + q.rz * sg * l)) {
+            const a = d0 + 0.35, b = Math.max(a + 0.3, l - 0.4), y = q.y - 0.04;
+            fila = [[q.x + q.rx * sg * a, y, q.z + q.rz * sg * a], [q.x + q.rx * sg * b, y, q.z + q.rz * sg * b]];
+            if (cruzaPista(T, s, [fila[0][0], fila[0][2]], [fila[1][0], fila[1][2]])) fila = null;
+            break;
+          }
+          if (fila && antes) {
+            g.cuadro(antes[0], fila[0], fila[1], antes[1]);
+            const abajo = (v) => [v[0], T.env.sea - 1.5, v[2]];
+            g.cuadro(antes[1], fila[1], abajo(fila[1]), abajo(antes[1]));
+          }
+          antes = fila;
+        }
+      }
+      yield;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(g.pos, 3)); geo.computeVertexNormals();
+      const m = add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x74736f, roughness: 0.95, side: THREE.DoubleSide })));
+      m.receiveShadow = true; m.name = "muelles";
+      if (pto.piscina) { // playa blanca y agua turquesa, a ras de la explanada
+        const [cx, cz] = [0, 1].map((k) => pto.piscina.reduce((s, p) => s + p[k], 0) / pto.piscina.length), y = Math.max(terrH(cx, cz) + 0.85, T.H[Math.floor(2650 / T.ds) % T.n]) + 0.06;
+        const placa = (k, alto, mat) => { const f = new THREE.Shape(pto.piscina.map(([x, z]) => new THREE.Vector2(cx + (x - cx) * k, -(cz + (z - cz) * k)))); const q = add(new THREE.Mesh(new THREE.ShapeGeometry(f).rotateX(-Math.PI / 2).translate(0, alto, 0), mat)); q.receiveShadow = true; };
+        placa(1.28, y, new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.9 })); placa(1, y + 0.03, new THREE.MeshStandardMaterial({ color: 0x1fa3c4, roughness: 0.15 }));
+      }
+    }
     // barcos amarrados cerca de la orilla (solo en puertos deportivos como Mónaco, Singapur y Yas Marina)
     const boats = [], rB = (() => { let q = 999 + n; return () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296); })();
     const isLand = (idx) => (wm0 ? !wm0[idx] : en.h[idx] > 1);
@@ -3589,9 +3745,19 @@ function* buildWorld() {
         if (rB() < 0.55) continue;
         const gx = en.x0 + (i + rB() - 0.5) * en.paso, gy = en.y0 + (j + rB() - 0.5) * en.paso, x = gx - T.cx, z = -(gy - T.cy);
         const dd = trackDist(x, z);
-        if (dd < T.SH * T.Wov + 25 || dd > 420 || !T.env.wet(x, z)) continue;
+        if (dd < T.SH * T.Wov + 25 || dd > 420 || !T.env.wet(x, z) || pto?.cercaAgua(x, z, 40)) continue;
         boats.push([x, z, 12 + rB() * rB() * 45, rB() * Math.PI * 2, rB()]);
       }
+    }
+    if (pto && vis.yachts) for (const [x, z, L, a] of pto.barcos) boats.push([x, z, L, a, rB()]);
+    // los grandes del puerto medido, con su propia malla: de cerca y de lejos es la misma
+    const grandes = pto && vis.yachts ? boats.filter((b) => b[2] >= YATE_GRANDE) : [];
+    if (grandes.length) {
+      for (let k = boats.length - 1; k >= 0; k--) if (boats[k][2] >= YATE_GRANDE) boats.splice(k, 1);
+      const mg = add(new THREE.InstancedMesh(YATE_GEO, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32 }), grandes.length));
+      const o = new THREE.Object3D();
+      grandes.forEach(([x, z, L, a], k) => { o.position.set(x, T.env.sea + 0.2, z); o.rotation.y = a; o.scale.setScalar(L); o.updateMatrix(); mg.setMatrixAt(k, o.matrix); });
+      mg.computeBoundingSphere(); mg.castShadow = true; mg.receiveShadow = true; mg.userData.sharedGeo = true; mg.name = "yates grandes";
     }
     if (boats.length) {
       const boatFallbackMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
@@ -4966,7 +5132,7 @@ function* buildWorld() {
       return wp.lw * W_REAL * T.wr[i] + wp.lm + wp.thick + 0.55;
     };
     const sitio = (x, z) => {
-      if (troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
+      if (enFrente.has(celdaFrente(x, z)) || T.env?.puerto?.enHotel(x, z) || troncos.has(celdaArbol(x, z)) || trackDist(x, z) < W_REAL + 3) return false;
       const i = tdNear, p = sample(i * T.ds, mkS()), lat = (x - p.x) * p.rx + (z - p.z) * p.rz;
       return Math.abs(lat) > bordePublico(i, Math.sign(lat)) + 1.8 &&
         !tramos.some(({ tramo }) => tramo.protegido(x, z, 1) || tramo.sinArboles(x, z, 1)) &&
@@ -5355,7 +5521,7 @@ function* buildWorld() {
       for (const [px, pz] of P) {
         const td = trackDist(px, pz), i = tdNear, sm = i * T.ds;
         const need = Math.max(T.SH * T.Wov + 8, T.SH * W_REAL * T.wr[i] + Math.max(T.rP[i], T.rO[i]) + 32);
-        if (td < need || T.env.wet(px, pz)) { ok = false; break; }
+        if (td < need || T.env.wet(px, pz) || T.env.puerto?.enExplanada(px, pz) || T.env.puerto?.enHotel(px, pz) || enFrente.has(celdaFrente(px, pz))) { ok = false; break; }
         if (realPit && realPit.dist(px, pz) < 25) { ok = false; break; }
         sample(sm, sq);
         const sg = (px - sq.x) * sq.rx + (pz - sq.z) * sq.rz >= 0 ? 1 : -1, run0 = T.SH * W_REAL * T.wr[i] + (sg === PS ? T.rP[i] : T.rO[i]);
@@ -5507,7 +5673,10 @@ function* buildWorld() {
             T.env.wet(pc.x + pc.rx * lat0 + btx, pc.z + pc.rz * lat0 + btz) ||
             T.env.wet(pc.x + pc.rx * lat0 - btx, pc.z + pc.rz * lat0 - btz) ||
             T.env.wet(pc.x + pc.rx * lat1 + btx, pc.z + pc.rz * lat1 + btz) ||
-            T.env.wet(pc.x + pc.rx * lat1 - btx, pc.z + pc.rz * lat1 - btz)
+            T.env.wet(pc.x + pc.rx * lat1 - btx, pc.z + pc.rz * lat1 - btz) ||
+            // ni en el muelle ni en la explanada del puerto
+            (enFrente.size && [lat0, latC, lat1].some((l) => [0, 0.5, 1, -0.5, -1].some((k) => enFrente.has(celdaFrente(pc.x + pc.rx * l + btx * k, pc.z + pc.rz * l + btz * k))))) ||
+            (T.env.puerto && [lat0, latC, lat1].some((l) => [0, 1, -1].some((k) => !T.env.puerto.casa(pc.x + pc.rx * l + btx * k, pc.z + pc.rz * l + btz * k))))
           );
           // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres
           const ck = cityK.length ? pickCity(isT && !(isBay && curvy && hashS(sc, sg) < 0.6), h, sc * 0.37 + sg) : null;
@@ -6123,7 +6292,9 @@ function* buildWorld() {
       const sec = new Sectores("yates", boatMeshRef.userData.barcos.map(([x, z, L], k) => {
         const matriz = new THREE.Matrix4(); boatMeshRef.getMatrixAt(k, matriz);
         return { matriz, x, y: T.env.sea, z, radio: L * 0.6, alto: L * 0.6, tam: L };
-      }), [{ geo: y.geo, mat }], [{ geo: BOAT_GEO, mat: matLejos }], YATE_PX);
+      }), [{ geo: y.geo, mat }], [{ geo: BOAT_GEO, mat: matLejos }],
+        // en un puerto medido hay cientos: el modelo entero, solo para los que se ven de cerca
+        T.env.puerto ? YATE_PX * 3 : YATE_PX, T.env.puerto ? { lado: 30 } : {});
       scene.remove(boatMeshRef);
       const i = all.indexOf(boatMeshRef); if (i >= 0) all.splice(i, 1);
       boatMeshRef.dispose();
@@ -10619,7 +10790,7 @@ return {
       if (o.material && !o.userData?.sharedMat) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
     cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); adsTex.dispose(); signTex.dispose(); LIV_TEX.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
-    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, PIT_TROLLEY_GEO, PIT_BOARD_GEO, GARAGE_RIG_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
+    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, YATE_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, PIT_TROLLEY_GEO, PIT_BOARD_GEO, GARAGE_RIG_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
     for (const r of envResDispose) r?.dispose();
     envResDispose.length = 0;
     for (const t of Object.values(DET)) t.dispose();

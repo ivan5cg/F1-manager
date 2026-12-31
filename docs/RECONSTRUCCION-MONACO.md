@@ -154,9 +154,36 @@ Se han mirado todas las curvas desde arriba y a bordo, el túnel por dentro, la 
 - Los pianos de la primera chicane de la Piscina: su forma sale de la foto antigua, y su sitio, de la calle actual.
 - El fondo de las escapatorias de Casino y Santa Devota.
 
+## El puerto
+
+`scripts/puerto.ts` escribe la clave `puerto` de `public/assets/env-tracks/monaco.json`: la orilla, los pantalanes, la piscina y la planta del hotel de la horquilla de OpenStreetMap, y 478 barcos en las filas de amarre leídas sobre la foto. Los barcos son de relleno: su número y eslora se parecen a los de la foto, pero no son los de un día concreto. `src/ui/map3d/puerto.ts` lo dibuja y quita las casas del muelle. Si se regenera ese archivo con `entorno.py`, hay que volver a pasar `puerto.ts`.
+
+La tribuna de Tabac son dos gradas rectas de 42 y 48 m: la grande de la realidad no cabe junto a boxes. Su sitio es estimado.
+
+## El hotel de la horquilla
+
+El Fairmont (antes Loews) está al fondo de la horquilla y encima del túnel. Su planta es la de OpenStreetMap (relación 2093796), en `puerto.hotel` de `env-tracks/monaco.json`, y lo dibuja `Obra.hotel` en `src/ui/map3d/frentes.ts`: bajo acristalado, cuatro plantas de terrazas y ático, contadas sobre las fotos. Donde pasa la pista no baja del techo del túnel. No lleva su nombre ni sus logotipos, y no están los dos patios interiores.
+
+## Los frentes de edificios
+
+La ladera sube 30 m en 20 m de ancho entre el puerto y la avenida de Ostende, y la rejilla del terreno la dibujaba como un talud gris. La clave `frentes` de `data/visuales/monaco.json` pone delante lo que hay en la realidad, y `src/ui/map3d/frentes.ts` lo dibuja:
+
+| Metros | Qué es | Estilo |
+|---|---|---|
+| 1200–1286, derecha | Jardín en la ladera del Casino, que tenía casas inventadas | `muro` y `jardin` |
+| 1326–1404, izquierda | Muro de mampostería de la bajada del Loews | `muro` de 9 m |
+| 1924–1966 | Muro junto a la salida del túnel | `muro` de 7 m, estimado |
+| 1968–2036 | Edificio crema tras el túnel | `crema`, estimado |
+| 2042–2141 | Quai Kennedy: mármol gris, terrazas y miradores turquesa | `marmol` |
+| 2142–2201 | Le Portobello: columnas y balaustradas | `columnas` |
+| 2202–2228 | Le Castellara: balcones corridos | `corrido` |
+| 2231–2274 | Fachada blanca y azul | `cristal` |
+| 2276–2404 | Muro y vegetación hasta Tabac | `muro` de 6 m, estimado |
+
+El sitio sale de las plantas de OpenStreetMap, y el aspecto, de fotos recientes de Wikimedia Commons («Circuit de Monaco - Chicane du port», «Épingle du Loews Fairmont»), que no se guardan en el proyecto. Las alturas están contadas a ojo sobre ellas. Quai Kennedy y Le Portobello comparten una fachada recta (`recto`), por detrás de la escapatoria de la chicane. Delante de los edificios, el relieve de los tramos sigue a la altura de la calle hasta 22 m del eje: antes la escapatoria trepaba por la ladera.
+
 ## Sin comprobar
 
 - No hay ninguna foto con el circuito montado posterior a 2014. El vídeo de 2026 confirma los muros y pianos a ojo, no al centímetro.
 - Peraltes: el modelo de 1 m del IGN no sirve para medirlos (24-12-2026). Los muros, los edificios y el túnel se meten en los cortes: salen 19° en 2000 m y 11° en 415 m, y el residuo p90 es de 18 cm, frente a 1 cm en Montreal. Además, el motor no admite peraltes con `escalones`.
-- El agua del puerto empieza más lejos de la pista que en la realidad, y hay casas en el muelle que no existen.
 - No se ha medido en un móvil. Pesa 1,14 M de triángulos como mucho.

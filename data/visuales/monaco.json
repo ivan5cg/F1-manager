@@ -353,14 +353,6 @@
       "colorIdx": 3
     },
     {
-      "s0": 2380,
-      "s1": 2710,
-      "side": 1,
-      "depth": 11,
-      "height": 9,
-      "colorIdx": 2
-    },
-    {
       "s0": 2788,
       "s1": 2895,
       "side": -1,
@@ -374,5 +366,93 @@
   "pitBoxVisual": [
     3140,
     85
+  ],
+  "straightStands": [
+    {
+      "s": 2432,
+      "side": 1,
+      "offset": 3,
+      "length": 42,
+      "depth": 13,
+      "angle": 0
+    },
+    {
+      "s": 2482,
+      "side": 1,
+      "offset": 3,
+      "length": 48,
+      "depth": 13,
+      "angle": 0
+    }
+  ],
+  "frentes": [
+    {
+      "s0": 1200,
+      "s1": 1286,
+      "side": 1,
+      "muro": 2.5,
+      "jardin": 26
+    },
+    {
+      "s0": 1326,
+      "s1": 1404,
+      "side": -1,
+      "muro": 9
+    },
+    {
+      "s0": 1924,
+      "s1": 1966,
+      "side": 1,
+      "muro": 7
+    },
+    {
+      "s0": 1968,
+      "s1": 2036,
+      "side": 1,
+      "edificio": "crema",
+      "plantas": 5
+    },
+    {
+      "s0": 2042,
+      "s1": 2202,
+      "side": 1,
+      "edificio": "marmol",
+      "plantas": 7,
+      "recto": [
+        0,
+        0.62
+      ]
+    },
+    {
+      "s0": 2042,
+      "s1": 2202,
+      "side": 1,
+      "edificio": "columnas",
+      "plantas": 7,
+      "recto": [
+        0.625,
+        0.995
+      ]
+    },
+    {
+      "s0": 2202,
+      "s1": 2228,
+      "side": 1,
+      "edificio": "corrido",
+      "plantas": 6
+    },
+    {
+      "s0": 2231,
+      "s1": 2274,
+      "side": 1,
+      "edificio": "cristal",
+      "plantas": 6
+    },
+    {
+      "s0": 2276,
+      "s1": 2404,
+      "side": 1,
+      "muro": 6
+    }
   ]
 }

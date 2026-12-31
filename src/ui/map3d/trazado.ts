@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Construcción de datos geométricos del circuito y muestreo continuo del eje y la calle de boxes.
+import { creaPuerto } from "./puerto";
 import * as THREE from "three";
 import { espacioLateral, suavizarMuro } from "../geometriaVisual";
 import { getTrackVisual } from "../trackVisuals";
@@ -72,8 +73,11 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
     } else if (en.tipo === "urbano") {
       for (let k = 0; k < N * N; k++) if (eh[k] <= 0) { hasWater = true; break; }
     }
+    // con el puerto medido, la dársena manda sobre la rejilla
+    const puerto = en.puerto ? creaPuerto(en.puerto, cx, cy) : null;
     const wet = (x, z) => {
       if (!hasWater) return false;
+      if (puerto?.hayAgua(x, z)) return true;
       if (!wMask) return abs(x, z) <= 0.6;
       const gx = (x + cx - en.x0) / en.paso, gy = (-z + cy - en.y0) / en.paso;
       const i = clamp(Math.floor(gx), 0, N - 2), j = clamp(Math.floor(gy), 0, N - 2), fx = clamp(gx - i, 0, 1), fy = clamp(gy - j, 0, 1);
@@ -99,7 +103,7 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
       const i = clamp(Math.floor(gx), 0, N - 2), j = clamp(Math.floor(gy), 0, N - 2), fx = clamp(gx - i, 0, 1), fy = clamp(gy - j, 0, 1);
       return (fMask[j * N + i] * (1 - fx) + fMask[j * N + i + 1] * fx) * (1 - fy) + (fMask[(j + 1) * N + i] * (1 - fx) + fMask[(j + 1) * N + i + 1] * fx) * fy;
     };
-    env = { en, abs, at: (x, z) => abs(x, z) - off, sea: wLvl - off, hasWater, wMask, wet, hasForest, forest, pitPts: en.pit || null, gradas: en.gradas || null, buildings: en.edificios || null };
+    env = { en, abs, at: (x, z) => abs(x, z) - off, sea: wLvl - off, hasWater, wMask, wet, puerto, hasForest, forest, pitPts: en.pit || null, gradas: en.gradas || null, buildings: en.edificios || null };
   }
   let sxx = 0, szz = 0, sxz = 0;
   for (let i = 0; i < n; i++) { sxx += X[i] * X[i]; szz += Z[i] * Z[i]; sxz += X[i] * Z[i]; }
