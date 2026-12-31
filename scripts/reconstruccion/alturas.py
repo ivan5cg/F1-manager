@@ -70,6 +70,31 @@ def en_ept(f,x,y):
         i=T.query_ball_point(q,2);i=i if len(i)>4 else T.query_ball_point(q,6);z.append(np.median(p[i,2]) if i else np.nan)
     return np.array(z)
 
+def rejilla_ept(f,caja,ruta,relleno=None):
+    """GeoTIFF con la media de la cota de los puntos de suelo en cada celda, para peraltes.py y dtm.py.
+
+    "caja" es (x0, x1, y0, y1) en el CRS de la fuente. Las celdas sin puntos toman la más próxima; con
+    "relleno", solo hasta esa distancia en metros, y más lejos quedan sin dato (NaN).
+    """
+    import laspy,rasterio
+    from rasterio.transform import from_origin
+    x0,x1,y0,y1=caja;c=f.get("celda",1);W,H=int((x1-x0)/c)+1,int((y1-y0)/c)+1;n=np.zeros(W*H);suma=n.copy()
+    b=json.loads(pedir(f["ept"]+"ept.json"))["bounds"];nodos=[];cola=["0-0-0-0"]
+    def toca(k):
+        d,x,y,_=map(int,k.split("-"));w=(b[3]-b[0])/2**d;return b[0]+x*w<x1 and b[0]+(x+1)*w>x0 and b[1]+y*w<y1 and b[1]+(y+1)*w>y0
+    with ThreadPoolExecutor(16) as pool:
+        while cola:
+            r=[(k,v) for h in pool.map(lambda k:json.loads(pedir(f["ept"]+f"ept-hierarchy/{k}.json")),cola) for k,v in h.items() if toca(k)]
+            cola=[k for k,v in r if v==-1];nodos+=[k for k,v in r if v>0]
+        def leer_nodo(k):
+            q=laspy.read(io.BytesIO(pedir(f["ept"]+f"ept-data/{k}.laz")));x,y,z=np.array(q.x),np.array(q.y),np.array(q.z)
+            v=np.isin(np.array(q.classification),f["clases"])&(x>=x0)&(x<x1)&(y>y0)&(y<=y1);return ((y1-y[v])/c).astype(int)*W+((x[v]-x0)/c).astype(int),z[v]
+        for i,z in pool.map(leer_nodo,sorted(set(nodos))):n+=np.bincount(i,minlength=W*H);suma+=np.bincount(i,z,W*H)
+    if not n.any():raise RuntimeError("la nube de puntos no tiene suelo en la zona pedida")
+    a=(suma/np.maximum(n,1)).reshape(H,W);dist,cerca=nd.distance_transform_edt((n==0).reshape(H,W),return_indices=True);a=a[tuple(cerca)]
+    if relleno is not None:a[dist*c>relleno]=np.nan
+    with rasterio.open(ruta,"w",driver="GTiff",width=W,height=H,count=1,dtype="float32",crs=f["crs"],transform=from_origin(x0,y1,c,c),nodata=np.nan,compress="deflate") as o:o.write(a.astype("float32"),1)
+
 def en_punto(u,q):
     x,y=q;e=.0004
     r=json.loads(pedir(u+"?"+urlencode(dict(f="json",geometry=f"{x:.7f},{y:.7f}",geometryType="esriGeometryPoint",sr=4326,layers="all",tolerance=1,mapExtent=f"{x-e:.6f},{y-e:.6f},{x+e:.6f},{y+e:.6f}",imageDisplay="600,600,96",returnGeometry="false"))))
