@@ -5256,11 +5256,12 @@ function* buildWorld() {
     }
     // En las vistas aéreas el pilar engorda con la pista: su cara interior se acerca 0,7 m por cada vez que crece.
     const holgura = Math.max(0.6, 0.7 * T.Wov / W_REAL - 1.6);
-    bridges.forEach(({ s, brand, right, left, angle, cantilever, width }, bk) => {
+    bridges.forEach(({ s, brand, right, left, angle, cantilever: enFoto, cantileverNormal, width }, bk) => {
       // El decorado se abre con la pista según su anchura en ese punto (wr). Donde es más estrecha que la nominal hay
       // que compensarlo (salvo en los automáticos, que siguen solo donde ya cabían), o el pilar acabaría dentro de la pista ensanchada de las vistas aéreas y no se pondría nunca.
       const i = iOf(s), wr = arrAt(T.wr, s), auto = brand === undefined && !width, lw = (T.SH + 0.02) / (auto ? 1 : Math.min(1, wr));
       const base=lw*W_REAL*wr+1.8, reconstruido=sustituido(s/T.ds), medido=right!==undefined;
+      const cantilever=reconstruido?enFoto:cantileverNormal??enFoto;
       // con los pilares medidos en la foto no se busca sitio
       const ang=(angle??0)*Math.PI/180, hondo=medido?-6:-2;
       const [der,izq,pilarD,pilarI]=medido?[right,left,cantilever!==1,cantilever!==-1]:reconstruido?apoyosPuente(s,wr):

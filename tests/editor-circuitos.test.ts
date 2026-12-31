@@ -246,6 +246,8 @@ test("los puentes admiten pilares medidos, juntos y con su ángulo", () => {
   const con = (b: object) => validarTrackVisualProfile({ ...clonarPerfil(getTrackVisual("austin")), bridges: [{ s: 1139, brand: 1, ...b }] }).ok;
   assert.equal(con({}), true);
   assert.equal(con({ right: 27, left: 42, angle: -8, cantilever: 1 }), true);
+  assert.equal(con({ right: 27, left: 42, cantilever: 1, cantileverNormal: -1 }), true);
+  assert.equal(con({ cantileverNormal: -1 }), false);
   assert.equal(con({ right: 27 }), false);
   assert.equal(con({ right: 27, left: 0 }), false);
   assert.equal(con({ right: 27, left: 42, angle: 80 }), false);
