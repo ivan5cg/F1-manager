@@ -19,11 +19,9 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Relieve DTM (`PLAN-OVERTURE-DTM.md`, sección 3)
 
-- [ ] **DTM de los circuitos que faltan** (15 hechos, ver el plan):
+- [ ] **DTM de los circuitos que faltan** (16 hechos, ver el plan):
       - Spa (Valonia, sin WCS), Nürburgring (Renania-Palatinado: desde un PC sí responde, y `dgm1-nurburgring.vrt` ya lee el modelo de 1 m) y Melbourne (ELVIS, 403 del WAF):
         basta con dejar `dtm-<id>.tif` en la caché, con su `.json` al lado. Piden descargas a mano en cada portal.
-      - Interlagos: el LIDAR de 2017 está abierto en AWS y sirve. `rejilla_ept` de `scripts/reconstruccion/peraltes.py` lo descarga (clases 2 y 20);
-        falta llevarlo a `scripts/dtm.py` y pasar `relieve.py`. Ver `docs/RECONSTRUCCION-INTERLAGOS.md`.
 
 ## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)
 

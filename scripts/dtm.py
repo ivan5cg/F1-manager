@@ -23,6 +23,9 @@ Fuentes que se descargan solas:
   - Austria, ALS DTM 1 m del BEV (COG de 50 km, CC BY 4.0): spielberg.
   - Italia, TINITALY 1.1 del INGV (teselas zip de 50 km, 10 m, CC BY 4.0): monza, imola, mugello.
   - Francia y Mónaco, RGE ALTI 1 m del IGN (WMS-R de la Géoplateforme, Licence Ouverte 2.0): monaco.
+  - Brasil, LIDAR 2017 de la Prefeitura de São Paulo (GeoSampa, nube de puntos EPT en AWS, GPL v3): interlagos.
+    Media de los puntos de suelo (clases 2 y 20) en celdas de 1 m, con rejilla_ept de reconstruccion/alturas.py;
+    la dirección, el CRS y las clases salen de reconstruccion/fuentes.json. Necesita laspy y lazrs.
 """
 import json, math, os, sys, urllib.parse, urllib.request
 import numpy as np
@@ -40,7 +43,7 @@ FUENTES = {
     "zandvoort": "ahn", "austin": "3dep", "miami": "3dep", "lasvegas": "3dep",
     "barcelona": "cnig", "madrid": "cnig", "silverstone": "defra", "suzuka": "gsi", "fuji": "gsi",
     "montreal": "nrcan", "spielberg": "bev", "monza": "tinitaly", "imola": "tinitaly", "mugello": "tinitaly",
-    "monaco": "ign",
+    "monaco": "ign", "interlagos": "ept",
 }
 INFO = {
     "ahn": {
@@ -88,7 +91,14 @@ INFO = {
         "licencia": "Licence Ouverte 2.0 (Etalab)",
         "datum": "NGF-IGN69",
     },
+    "ept": {
+        "fuente": "LIDAR de São Paulo (GeoSampa), vuelo de 2017, puntos de suelo en celdas de 1 m",
+        "licencia": "GPL v3",
+        "datum": "el de la nube publicada (no lo declara)",
+    },
 }
+# Huecos de la nube (bajo edificios y árboles densos) que se rellenan con el suelo de al lado; más lejos, sin dato
+RELLENO_EPT_M = 20
 UA = {"User-Agent": "muro-de-boxes/1.0"}
 
 
@@ -419,6 +429,29 @@ def usgs_3dep(cid, bbox, tr, W, H):
     return out, usados
 
 
+def ept(cid, bbox, tr, W, H):
+    """Nube de puntos de "alturas" en fuentes.json, rasterizada en su CRS y llevada a la rejilla de destino."""
+    from pyproj import Transformer
+    aqui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reconstruccion")
+    sys.path.insert(0, aqui)
+    from alturas import rejilla_ept
+    f = json.load(open(os.path.join(aqui, "fuentes.json"), encoding="utf8"))[cid]["alturas"]
+    w, s, e, n = bbox
+    t = Transformer.from_crs("EPSG:4326", f["crs"], always_xy=True)
+    xs, ys = zip(*[t.transform(x, y) for x in (w, e) for y in (s, n)])
+    caja_m = (math.floor(min(xs)) - 10, math.ceil(max(xs)) + 10, math.floor(min(ys)) - 10, math.ceil(max(ys)) + 10)
+    # la caja va en el nombre: si cambia el trazado o el margen, no se reutiliza el recorte viejo
+    raw_path = os.path.join(CACHE, f"dtm-raw-{cid}-ept-{'-'.join(map(str, caja_m))}.tif")
+    if not os.path.exists(raw_path):
+        print(f"   {f['ept']}ept.json, x {caja_m[0]}-{caja_m[1]}, y {caja_m[2]}-{caja_m[3]} ({f['crs']})", flush=True)
+        rejilla_ept(f, caja_m, raw_path + ".part", RELLENO_EPT_M)
+        os.replace(raw_path + ".part", raw_path)
+    return a_rejilla(raw_path, tr, W, H), [
+        f"{f['ept']}ept.json, clases {', '.join(map(str, f['clases']))}, {f['crs']} x {caja_m[0]}-{caja_m[1]}, "
+        f"y {caja_m[2]}-{caja_m[3]}, huecos rellenos hasta {RELLENO_EPT_M} m"
+    ]
+
+
 def main():
     import rasterio
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
@@ -433,7 +466,7 @@ def main():
         bbox = caja(cid)
         tr, W, H = rejilla(bbox)
         fn = {"ahn": ahn, "3dep": usgs_3dep, "cnig": cnig, "defra": defra, "gsi": gsi, "nrcan": nrcan,
-              "bev": bev, "tinitaly": tinitaly, "ign": ign}[tipo]
+              "bev": bev, "tinitaly": tinitaly, "ign": ign, "ept": ept}[tipo]
         a, usados = fn(cid, bbox, tr, W, H)
         out = os.path.join(CACHE, f"dtm-{cid}.tif")
         with rasterio.open(out, "w", driver="GTiff", width=W, height=H, count=1, dtype="float32", crs="EPSG:4326",

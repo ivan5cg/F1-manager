@@ -72,6 +72,10 @@ campo "h" de public/assets/env-tracks/*.json)
   Términos de uso del GSI (compatibles con CC BY 4.0), «出典：国土地理院».
 - Monza, Imola, Mugello: TINITALY 1.1 del Istituto Nazionale di Geofisica e Vulcanologia (INGV),
   Tarquini et al., doi:10.13127/tinitaly/1.1. Licencia CC BY 4.0.
+- Interlagos (campo "h" de env-tracks): LIDAR 2017 de la Prefeitura Municipal de São Paulo (GeoSampa,
+  Mapa 3D Digital da Cidade), https://registry.opendata.aws/pmsp-lidar/. Licencia que declara el registro
+  de datos abiertos de AWS: GNU GPL v3.0 (https://www.gnu.org/licenses/gpl-3.0.html). Con cambios: media
+  de los puntos de suelo, remuestreada a la rejilla de entorno.
 
 - Silverstone: LIDAR Composite DTM 2022, 1 m, Environment Agency (Open Government Licence v3.0).
   Contains public sector information licensed under the Open Government Licence v3.0. © Environment Agency copyright and/or database right 2022. All rights reserved.
