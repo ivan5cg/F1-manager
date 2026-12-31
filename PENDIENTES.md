@@ -40,10 +40,10 @@ Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonad
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
-Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid, Singapur, Las Vegas, Sepang, Imola y Mugello. Se ven con `?tramos=ID`.
-- [ ] **Resto de circuitos**, una PR por circuito: Fuji y Nürburgring, fuera del calendario. Para Fuji, el GSI tiene alturas de 1 m (`dem1a_png`, zoom 17). Los del calendario de 2027 (`completa2027` en `data/calendario.json`) están todos hechos.
+Hechos: Monza, Barcelona, Hungaroring, Zandvoort, Spa, Suzuka, Red Bull Ring, Baréin, Silverstone, Austin, Lusail, Interlagos, Estambul, Portimão, Shanghái, Montreal, Miami, Mónaco, Yeda, México, Yas Marina, Melbourne, Bakú, Madrid, Singapur, Las Vegas, Sepang, Imola, Mugello y Fuji. Se ven con `?tramos=ID`.
+- [ ] **Resto de circuitos**, una PR por circuito: Nürburgring, fuera del calendario. Los del calendario de 2027 (`completa2027` en `data/calendario.json`) están todos hechos.
 - [ ] **Repasar Madrid con la ortofoto de 2026** cuando el IGN la publique, durante 2027: se ha hecho sobre una foto de las obras (`docs/RECONSTRUCCION-MADRID.md`).
-- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Están todos los del calendario de 2027. Faltan Barcelona, Zandvoort, Sepang, Imola y Mugello, hechos y fuera del calendario.
+- [ ] **Activar para todos los jugadores** los que se vayan terminando: los ya activados están en `ACTIVADOS` (`src/ui/map3d/reconstruidos.ts`) y se apagan en Ajustes → «Circuitos detallados». Están todos los del calendario de 2027. Faltan Barcelona, Zandvoort, Sepang, Imola, Mugello y Fuji, hechos y fuera del calendario.
 ### Qué hace falta de Iván
 
 Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, grabada a pantalla completa (1080p, horizontal, sin controles ni subtítulos) y adjuntada a la conversación. Si no cabe, en trozos. Se usan para medir y no se suben al repositorio.
@@ -121,6 +121,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; el color de los pianos, que en la foto no parece rojo; y los adelantamientos, 70,6 por carrera para un objetivo de 45.
 - [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): el ancho de la simulación, 13 m frente a los 10,9 reales (cambia los resultados); la entrada y la salida de boxes, antes que las reales; y los bolardos de las chicanes, que el motor no dibuja en los tramos.
 - [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): el ancho de la simulación, 13 m frente a los 10,8 reales (cambia los resultados); la entrada a boxes, que cruza el cebreado entre 4860 y 4900 m; y dos señales dentro de la calle de boxes, en 239 m.
+- [ ] **Fuji** (`docs/RECONSTRUCCION-FUJI.md`): el carril de boxes, que cruza el muro real en 0–58, 4140–4222 y 4472–4512 m; la salida de boxes, a 0,01 s del límite que admite su test; y los adelantamientos, 56,4 por carrera para un objetivo de 40.
 - [ ] **Saltos y derrapes de los coches dibujados en pistas estrechas**: con la calzada reconstruida, más estrecha que la de la simulación, algunos coches se apartan de golpe. Imola (630 y 4143 m), Mugello (4534 y 4813 m), Suzuka y Hungaroring. Se mide con `carrera-boxes.mjs ID`, con y sin `--sin-tramos`. Solo es dibujo.
 - [ ] **Puentes en voladizo**: el motor exige sitio también en el extremo sin pilar, y en Shanghái ha habido que alargarlos hasta 5 m para que se dibujen en el juego normal.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
