@@ -41,6 +41,7 @@ export function moverVisuales(vis:any,c:Cambio){
     const a=vuelta(z[0]),b=vuelta(z[1]),r=z.slice(2);return a>b&&z[0]<=z[1]?[[a,Math.floor(c.L),...r],[0,b,...r]]:[[a,b,...r]];
   });
   if(vis.pitBoxRange)vis.pitBoxRange=vis.pitBoxRange.map(vuelta);
+  if(vis.pitInterior)vis.pitInterior[0]=vuelta(vis.pitInterior[0]); // los otros dos son longitudes
   if(vis.pitBoxVisual)vis.pitBoxVisual=vis.pitBoxVisual.map(vuelta);
   for(const k of ["apertura","cruce"])if(vis.pitTunnel?.[k])vis.pitTunnel[k]=vis.pitTunnel[k].map((x:number,i:number)=>i<2?vuelta(x):x);
   return vis;

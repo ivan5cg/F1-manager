@@ -1,6 +1,6 @@
 # Reconstrucción de Miami
 
-Vuelta completa en 13 tramos sobre la ortofoto del condado, repasada el 24-12-2026 con una vuelta a bordo de 2026. El eje, el relieve y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=miami`. Sin ese parámetro solo cambian los puentes y cuatro gradas, de `data/visuales/miami.json`.
+Vuelta completa en 14 tramos sobre la ortofoto del condado, repasada el 24-12-2026 con una vuelta a bordo de 2026. El eje y el relieve no cambian. **La meta sí, desde el 31-12-2026, y con ella los resultados de Miami.** Los tramos se ven en la carrera al añadir `?tramos=miami`. Sin ese parámetro solo cambian los puentes y cuatro gradas, de `data/visuales/miami.json`.
 
 ![Curvas 1, 4, 5, 7, 11, 14, 15 y 17, antes y ahora](visuales/miami/antes-despues.webp)
 
@@ -8,9 +8,39 @@ Vuelta completa en 13 tramos sobre la ortofoto del condado, repasada el 24-12-20
 
 ![A bordo, con la reconstrucción](visuales/miami/a-bordo.webp)
 
+## Meta y salida, dos líneas (31-12-2026)
+
+**Cambia los resultados de Miami.** La meta de verdad está unos 155 m antes que la línea que usaba el juego, y ahora el metro 0 es ese. El eje, la parrilla, el pórtico, los garajes, la calle de boxes y el decorado siguen en el mismo sitio. La torre de tiempos va con la meta y se ha movido con ella.
+
+**Los metros del resto de este documento son los de antes.** Para pasarlos a los de ahora, súmales 156 (y réstales 5422 si se pasan de la vuelta). El tramo 13 se ha partido por la meta: su segunda mitad es `miami-00`, y ahora son 14.
+
+| Prueba | Meta, desde la línea de antes |
+|---|---|
+| Banda a cuadros pintada, ortofoto de enero de 2025 | −154,8 m |
+| Línea de control del [plano de la FIA de 2026](https://www.fia.com/system/files/decision-document/2026_miami_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf) | −154 m (medida previa, sin repetir aquí) |
+| Telemetría de clasificación, 2026, 2025 y 2024 | −162 (± 6), −158 (± 7) y −160 m (± 6), con el retraso estimado |
+
+- **Se ha movido 156,04 m**: son 52 pasos exactos del eje. La banda pintada queda a 1,3 m de la meta del juego.
+- **La salida real no está clara, y no se ha tocado.** En el juego queda a 156 m de la meta, donde estaba. La [visa de la FIA de 2026](https://www.fia.com/system/files/decision-document/2026_miami_grand_prix_-_competition_visa.pdf) dice 158 m. Pero en la ortofoto de 2025 hay una raya de lado a lado, justo delante de la primera casilla, a unos 137 m de la meta, y la pole paró en −18 m en 2024 y en 2026: las dos cosas pondrían la salida unos 18 m antes que en el juego. Falta una foto de 2026 con la pintura.
+- **La meta cae en la casilla 19 de la parrilla.** Los 18 primeros salen por delante, uno justo encima y los demás por detrás. Todos dan las mismas vueltas, también tras una bandera roja.
+
+| | Antes | Ahora |
+|---|---|---|
+| Eje, muestra a muestra | | 15 mm de lado y 0,12 m a lo largo, como mucho |
+| Bordes / ancho / alturas | | 0,052 / 0,088 / 0,077 m como mucho |
+| Pole simulada, mediana de 34 semillas en seco (real: 87,798 s) | 87,728 s | 87,507 s |
+| La misma, media | 87,770 s (± 0,08) | 87,602 s (± 0,09) |
+| Adelantamientos por carrera, 144 carreras (semillas 301–444) | 45,5 (± 1,2) | 52,3 (± 1,7) |
+| Umbral que pediría `calibra.ts --carreras=18` (el del circuito es 2,08) | 2,6 (daría 35,7) | 2,6 (daría 42,4) |
+| Boxes: entrada antes de la meta / salida | 400 / 225 m | 244 / 381 m |
+| Con parada doble y bandera roja, semillas 42 y 7 | 83 paradas, 0 contactos con muros | 78 paradas, 0 contactos con muros |
+
+- **Ni `poleAjuste` ni el umbral de adelantamientos cambian.** Los adelantamientos suben unos 7 por carrera (± 2). Ya se pasaba antes del objetivo (30 × 1,25 = 37,5), así que la recalibración queda pendiente. La pole sale unas dos décimas más rápida; con esa dispersión puede ser azar en parte.
+- **Las partidas a medias se conservan** (`src/sim/origen.ts`), las de la versión anterior y las que ya guardaban dónde estaba la meta. Cada coche sigue en el mismo punto de la pista. Al volver a medir el eje, la vuelta sale 0,4 m más corta y los metros acumulados se pasan en proporción. Al que está parado justo encima de la meta nueva, tras una bandera roja, la hora de paso se le estima con hasta 3,3 s de error. Tras abrirla, la carrera no sigue igual que en la versión anterior.
+
 ## Cómo verla
 
-Con `npm run dev`: `/vuelta.html?circuito=miami&metro=1440` (con `&original`, la versión anterior) o `/?tramos=miami` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar miami` las descarga.
+Con `npm run dev`: `/vuelta.html?circuito=miami&metro=1596` (con `&original`, la versión anterior) o `/?tramos=miami` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar miami` las descarga.
 
 ## Fuentes
 
@@ -65,7 +95,7 @@ No llega al 10 % acordado para corregirlo, así que los resultados de Miami son 
 - **Muros movidos**: el derecho de 3080 a 3298 m estaba a 13–16 m del eje y va a 2–3 m de la línea; el izquierdo de 3178 a 3270 m pasa de 7 a 2 m de la línea; y el izquierdo de 3884 a 4052 m, de 5 a 1,3 m.
 - **Un piano** más, a la derecha, de 3392 a 3440 m.
 - **Cuatro pórticos** más: 660, 955, 1895 y 2165 m.
-- **La meta real está unos 130 m antes** que la del juego, según el cronómetro del vídeo. Moverla cambiaría los resultados y no se ha tocado.
+- **La meta real está unos 130 m antes** que la del juego, según el cronómetro del vídeo. Corregido el 31-12-2026, con mejores medidas: ver «Meta y salida».
 
 ## Superficies y defensas
 

@@ -7,7 +7,7 @@ import { benchRace, circuit, TEAMS } from "../scripts/banco";
 import { buildTrack, type Track } from "../src/sim/track";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
-import { desfaseMeta, mueveAgua, origenDe, trasladaInstantanea } from "../src/sim/origen";
+import { desfaseMeta, mueveAgua, origenDe, trasladaInstantanea, type Origen } from "../src/sim/origen";
 import { buildTrackData, scEnBoxes } from "../src/ui/map3d/trazado";
 
 const MOMENTOS = ["parrilla", "salida", "entre-metas", "lider-entre-metas", "boxes", "roja", "a-la-parrilla", "parrilla-tras-roja", "relanzada", "cuadros", "lluvia", "clasificacion"];
@@ -29,7 +29,7 @@ function conMetaEn(id: string, m: number) {
 test("México: la meta de antes está 231 m después de la de ahora", () => {
   assert.ok(Math.abs(D - 231.06) < 0.05, String(D));
   assert.equal(desfaseMeta(mexico, origenDe(mexico)), 0);
-  for (const id of ["silverstone", "monaco", "miami", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
+  for (const id of ["silverstone", "monaco", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
 });
 
 test("Bakú: la meta de antes está 147 m después de la de ahora, y la salida, 36 m después de la de ahora", () => {
@@ -39,17 +39,35 @@ test("Bakú: la meta de antes está 147 m después de la de ahora, y la salida, 
   assert.equal(desfaseMeta(track, origenDe(track)), 0);
 });
 
-for (const id of ["mexico", "baku"]) for (const n of id === "baku" ? [...MOMENTOS, "llegando-a-la-parrilla"] : MOMENTOS) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
+test("Miami: la meta de antes está 156 m después de la de ahora, y la salida no se ha movido", () => {
+  const { track } = circuit("miami"), d = desfaseMeta(track);
+  assert.ok(Math.abs(d - 156.04) < 0.05, String(d));
+  assert.equal(track.salida, 156);
+  assert.equal(desfaseMeta(track, origenDe(track)), 0);
+});
+
+/** La meta que guardaban las partidas de #492 y #497, que ya llevaban la referencia. */
+const META_GUARDADA: Record<string, Origen> = {
+  baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
+  miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538, salida: 0 },
+};
+
+for (const id of ["mexico", "baku", "miami"]) for (const n of id === "mexico" ? MOMENTOS : [...MOMENTOS, "llegando-a-la-parrilla"]) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
   const { track } = circuit(id), L = track.length, N = track.ms.length, D = desfaseMeta(track);
-  // las casillas van con la línea de salida: en México no se movió y en Bakú sí
-  const G = id === "mexico" ? D : track.salida;
+  // las casillas van con la línea de salida: en México y Miami no se movió, y en Bakú sí
+  const G = id === "baku" ? track.salida : D;
   const horas = JSON.parse(readFileSync(carpeta(id) + "horas.json", "utf8")) as Record<string, Record<string, Record<string, number>>>;
   const raw = lee(n, id), p = parseSnapshot(raw)!, a = p.sess as any, s = abre(raw, track), carrera = p.kind === "RACE";
   assert.equal(p.origen, undefined, "las de main no llevan referencia");
   const vivos = (xs: any[]) => xs.filter((c) => c.loc !== "out" && c.loc !== "garage").sort((x, y) => y.s - x.s).map((c) => c.id);
   assert.deepEqual(vivos(s.cars), vivos(a.cars), "mismo orden en pista");
   const cierran = new Set(trasladaInstantanea(p, track).cruces.map((x) => x.id));
-  for (const o of a.cars) {
+  // en Miami la vuelta mide 0,4 m menos al volver a medir el eje: los metros acumulados se pasan en proporción
+  const k = id === "miami" ? L / META_GUARDADA.miami.L : 1;
+  for (const guardado of a.cars) {
+    const o = { ...guardado, s: guardado.s * k, gridS: guardado.gridS * k };
+    for (const [obj, campos] of [["pit", ["entryS"]], ["redQ", ["entry", "at"]]] as const) if (o[obj]) o[obj] = { ...o[obj], ...Object.fromEntries(campos.map((q) => [q, o[obj][q] * k])) };
+    if (o.gridAt !== undefined) o.gridAt *= k;
     const c = s.carById(o.id), quien = `${c.d.abrev} (${o.loc})`;
     // parado en la parrilla, en su casilla de ahora; si iba hacia ella y ya la ha pasado, también; si no, donde estaba
     const parado = (n === "parrilla" || n === "parrilla-tras-roja") && o.loc === "track";
@@ -68,7 +86,9 @@ for (const id of ["mexico", "baku"]) for (const n of id === "baku" ? [...MOMENTO
     // la hora a la que pasó por la meta nueva, frente a la medida en aquella carrera
     for (const [v, t] of Object.entries(horas[n]?.[o.id] ?? {})) {
       const x = c.cross[+v * N];
-      if (x !== undefined && +v * N > o.crossFrom) assert.ok(Math.abs(x - t) < 2.5, `${quien}, vuelta ${v}: ${x} y pasó a las ${t}`);
+      // (el que para justo encima de la meta nueva la pasa casi parado, y su hora se estima peor: Miami, casilla 19)
+      const encima = c.v === 0 && Math.abs(c.s - +v * L) < 0.5;
+      if (x !== undefined && +v * N > o.crossFrom) assert.ok(Math.abs(x - t) < (encima ? 4 : 2.5), `${quien}, vuelta ${v}: ${x} y pasó a las ${t}`);
       if (n === "entre-metas" && cierran.has(o.id) && +v === s.lapsDone(c)) assert.ok(Math.abs(x - t) < 0.05 && c.lapStart === x, `${quien}: cierra la vuelta a su hora`);
     }
   }
@@ -81,16 +101,16 @@ for (const id of ["mexico", "baku"]) for (const n of id === "baku" ? [...MOMENTO
   const otra = parseSnapshot(snapshotSession(s, p.weekend))!;
   assert.equal(trasladaInstantanea(otra, track).snap, otra);
   assert.deepEqual(abre(snapshotSession(s, p.weekend), track).cars.map((c: any) => [c.s, c.msK]), s.cars.map((c: any) => [c.s, c.msK]));
-  // las de #492 ya guardaban dónde estaba la meta, y se abren igual
-  if (id === "baku") {
-    const con = { ...p, origen: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 } };
+  // las que ya guardaban dónde estaba la meta se abren igual
+  if (META_GUARDADA[id]) {
+    const con = { ...p, origen: META_GUARDADA[id] };
     assert.deepEqual(trasladaInstantanea(con, track), trasladaInstantanea(p, track));
   }
   // y abrir dos veces la misma da lo mismo: la guardada no se toca
   assert.deepEqual(new Weekend(p.weekend, track, TEAMS, "-").restore(p).cars.map((c) => c.s), s.cars.map((c: any) => c.s));
 });
 
-for (const id of ["mexico", "baku"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
+for (const id of ["mexico", "baku", "miami"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
   for (const n of ["parrilla", "roja", "parrilla-tras-roja", "cuadros"]) {
     const s = abre(lee(n, id), circuit(id).track), antes = s.order().filter((c: any) => c.loc === "fin").map((c: any) => c.id);
     if (n === "cuadros") {
@@ -99,7 +119,7 @@ for (const id of ["mexico", "baku"]) test(`${id}, con partidas de main: la carre
     }
     while (!s.finished) s.step();
     const r = s.results();
-    assert.equal(r[0].laps, id === "mexico" ? 71 : 51, n);
+    assert.equal(r[0].laps, { mexico: 71, baku: 51, miami: 57 }[id], n);
     assert.deepEqual(r.slice(0, antes.length).map((x: any) => x.id), antes, n);
   }
 });

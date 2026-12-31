@@ -16,6 +16,7 @@ export interface CrucePendiente { id: number; k: number; t: number }
 const META_ANTES: Record<string, Origen> = {
   mexico: { x: -1.97, y: 2.73, L: 4273.18228347599 },
   baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
+  miami: { x: 37.946799999999996, y: 163.17124, L: 5422.367034237538 },
 };
 
 const mod = (x: number, m: number) => ((x % m) + m) % m;
