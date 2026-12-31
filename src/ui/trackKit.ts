@@ -24,6 +24,8 @@ export interface TrackKitInit {
   sitioMedico?: { x: number; y: number; z: number; tx: number; tz: number };
   /** Si un objeto de radio r en ese punto queda en medio de la calle de boxes. */
   estorba?: (x: number, z: number, r: number) => boolean;
+  /** ¿Un cartel puesto ahí, de través (rx, rz), atraviesa una defensa? y es la altura del suelo. */
+  cortaDefensa?: (x: number, y: number, z: number, rx: number, rz: number) => boolean;
   tramoPersonalizado?: (s: number) => boolean;
   despejar?: (s:number,lat:number,radio:number,maximo?:number)=>number|null;
   fueraDeZona?: (s:number,lat:number,radio:number)=>number|null;
@@ -128,6 +130,34 @@ function mergeBoxes(
   out.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
   out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   return out;
+}
+
+/** Medio ancho del tablero de los carteles de boxes (m). */
+export const MEDIO_CARTEL = 0.74;
+/**
+ * Si el cartel, que se planta de través, deja libre la calle de boxes con todo su ancho y no solo con el poste del
+ * centro. estorba(x, z, r) da por ocupado lo que esté a menos de 0,95 + r m del eje: con r = 1,3 ningún punto del
+ * tablero queda a menos de 2,2 m, que es lo que exige objetosEnCalle (scripts/reconstruccion/medir-boxes.js).
+ */
+export function cartelLibre(estorba: TrackKitInit["estorba"], x: number, z: number, rx: number, rz: number): boolean {
+  return [-MEDIO_CARTEL, 0, MEDIO_CARTEL].every((o) => !estorba?.(x + rx * o, z + rz * o, 1.3));
+}
+
+/**
+ * Lado (m) del cartel de boxes: desde el de siempre (base) hacia fuera (sg), el primero que deja libre la calle sin
+ * cortar una defensa. Si ninguno se libra de ellas, el primero libre: mejor verlo que perderlo.
+ */
+export function latCartel(
+  base: number, sg: number, despejar: (l: number) => number | null, libre: (l: number) => boolean, corta: (l: number) => boolean,
+): number | null {
+  let reserva: number | null = null;
+  for (let d = 0; d <= 20; d += 0.5) {
+    const l = despejar(base + sg * d);
+    if (l === null || !libre(l)) continue;
+    if (!corta(l)) return l;
+    reserva ??= l;
+  }
+  return reserva;
 }
 
 export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
@@ -615,11 +645,10 @@ export function createTrackKit(THREE: any, cfg: TrackKitInit): TrackKitHandle {
     cfg.sample(s, tmp);
     const base=vergeLat(sg,s,2.0);
     // En medio de la calle estorba a los coches: hacia fuera hasta que no.
-    let lat:number|null=null;
-    for(let d=0;d<=12&&lat===null;d+=.5){
-      const l=cfg.despejar?cfg.despejar(s,base+sg*d,1.3,12):base+sg*d;
-      if(l!==null&&!cfg.estorba?.(tmp.x+tmp.rx*l,tmp.z+tmp.rz*l,.9))lat=l;
-    }
+    const lat = latCartel(base, sg,
+      (l) => (cfg.despejar ? cfg.despejar(s, l, 1.3, 12) : l),
+      (l) => cartelLibre(cfg.estorba, tmp.x + tmp.rx * l, tmp.z + tmp.rz * l, tmp.rx, tmp.rz),
+      (l) => !!cfg.cortaDefensa?.(tmp.x + tmp.rx * l, tmp.y, tmp.z + tmp.rz * l, tmp.rx, tmp.rz));
     if(lat===null)return;
     const x = tmp.x + tmp.rx * lat;
     const z = tmp.z + tmp.rz * lat;
