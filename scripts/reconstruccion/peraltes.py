@@ -21,7 +21,7 @@ from urllib.request import urlopen
 import numpy as np
 from scipy import ndimage as nd
 from scipy.optimize import least_squares
-from alturas import mosaico_zip
+from alturas import mosaico_zip,rejilla_ept
 from bordes import leer,raiz
 from alturas import remoto
 
@@ -38,26 +38,6 @@ def recortar(cog,caja,ruta):
         w=from_bounds(x0,y0,x1,y1,d.transform).round_offsets().round_lengths();a=d.read(1,window=w)
         p=dict(driver="GTiff",width=a.shape[1],height=a.shape[0],count=1,dtype=a.dtype,crs=d.crs,transform=d.window_transform(w))
     with rasterio.open(ruta,"w",**p) as o:o.write(a,1)
-
-def rejilla_ept(f,caja,ruta):
-    """Media de la cota de los puntos de suelo en cada celda."""
-    import io,laspy,rasterio
-    from concurrent.futures import ThreadPoolExecutor
-    from rasterio.transform import from_origin
-    x0,x1,y0,y1=caja;c=f.get("celda",1);W,H=int((x1-x0)/c)+1,int((y1-y0)/c)+1;n=np.zeros(W*H);suma=n.copy()
-    pedir=lambda q:urlopen(f["ept"]+q,timeout=120).read();b=json.loads(pedir("ept.json"))["bounds"];nodos=[];cola=["0-0-0-0"]
-    def toca(k):
-        d,x,y,_=map(int,k.split("-"));w=(b[3]-b[0])/2**d;return b[0]+x*w<x1 and b[0]+(x+1)*w>x0 and b[1]+y*w<y1 and b[1]+(y+1)*w>y0
-    with ThreadPoolExecutor(16) as pool:
-        while cola:
-            r=[(k,v) for h in pool.map(lambda k:json.loads(pedir(f"ept-hierarchy/{k}.json")),cola) for k,v in h.items() if toca(k)]
-            cola=[k for k,v in r if v==-1];nodos+=[k for k,v in r if v>0]
-        def leer_nodo(k):
-            q=laspy.read(io.BytesIO(pedir(f"ept-data/{k}.laz")));x,y,z=np.array(q.x),np.array(q.y),np.array(q.z)
-            v=np.isin(np.array(q.classification),f["clases"])&(x>=x0)&(x<x1)&(y>y0)&(y<=y1);return ((y1-y[v])/c).astype(int)*W+((x[v]-x0)/c).astype(int),z[v]
-        for i,z in pool.map(leer_nodo,sorted(set(nodos))):n+=np.bincount(i,minlength=W*H);suma+=np.bincount(i,z,W*H)
-    a=(suma/np.maximum(n,1)).reshape(H,W);a=a[tuple(nd.distance_transform_edt((n==0).reshape(H,W),return_distances=False,return_indices=True))]
-    with rasterio.open(ruta,"w",driver="GTiff",width=W,height=H,count=1,dtype="float32",crs=f["crs"],transform=from_origin(x0,y1,c,c),compress="deflate") as o:o.write(a.astype("float32"),1)
 
 def bil(f,caja,ruta):
     """Alturas de un WMS en flotantes, a 0,5 m de EPSG:3857 y en trozos de 1500 px."""

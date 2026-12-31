@@ -4,7 +4,8 @@ https://www.gnu.org/licenses/gpl-3.0.html
 
 Usados en Interlagos (data/tramos/interlagos-*.json, data/visuales/interlagos.json,
 scripts/reconstruccion/rectifica-interlagos.json, guias-bordes-interlagos.json y
-capas/interlagos-*.json), con cambios: se han leído las líneas de la pista y las defensas,
+capas/interlagos-*.json) y en el terreno
+de public/assets/env-tracks/interlagos.json (campo "h"), con cambios: se han leído las líneas de la pista y las defensas,
 medido los peraltes y calculado cuánto se aparta la foto de satélite.
 
 - PMSP LiDAR Point Cloud, vuelo de 2017

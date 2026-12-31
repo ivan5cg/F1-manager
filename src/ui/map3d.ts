@@ -20,6 +20,7 @@ import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, parti
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
 import * as THREE from "three";
+import { hundirTerreno } from "./map3d/hundirTerreno";
 import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
 import { completar, porTandas, respirar } from "./map3d/tandas";
 import { compilaEfectos, esperaGpu, esperaShaders } from "./precompila";
@@ -2491,12 +2492,16 @@ function* buildWorld() {
   };
   // Donde lo tapan la calzada o la escapatoria, el arcén se hunde. Cada cinta parte sus tramos por su diagonal, y en una
   // curva con pendiente la hierba asomaba en cuñas sobre el asfalto.
-  const conEscape = !street || !!vis.runoffZones?.length;
+  // Sin reconstrucción y con medidas (vis.sinTramos), entre la pista y la defensa hay césped: solo se pinta la grava,
+  // salvo donde se hayan cambiado las capas del perfil.
+  const medido = tramos.length ? undefined : vis.sinTramos;
+  const sueloEditado = (k, abs) => !!T.sueloEditado?.[abs < 0 ? 0 : 1][mod(k, n)];
+  const conEscape = (i, lado) => (medido ? T.escapatoriaBaseEditada || sueloEditado(i, lado * T.PS) : !street || !!vis.runoffZones?.length);
   const escape = (i, r) => [i - 1, i, i + 1].every((k) => r[(k + n) % n] > 0.15);
   const bajoEscape = (i, wp, r, lado, fin, y, bk) => {
     // en un puente el arcén se recoge: nada puede sobresalir de su borde
     if (bk > 0) return [1 / 3, 2 / 3].map((t) => [lado * (1 + (fin[0] - 1) * t), lado * fin[1] * t, y * t, 0]);
-    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape && d > 1.6 && total > d && escape(i, r);
+    const d = wp.distFromEdge, total = (fin[0] - 1) * W_REAL * T.wr[i] + fin[1], tapa = conEscape(i, lado) && d > 1.6 && total > d && escape(i, r);
     const en = (m) => (tapa ? -0.4 : y * clamp(m / Math.max(0.1, total), 0, 1));
     const a = Math.min(0.4, d * 0.25), b = d - a;
     return [[lado, lado * a, en(a), 0], [lado * wp.lw, lado * (wp.lm - a), en(b), 0]];
@@ -2593,22 +2598,63 @@ function* buildWorld() {
     };
     const rOCols = columnasEscape("O", -1), rPCols = columnasEscape("P", 1);
     yield;
+    // Los tramos seguidos de un lado que pintan las capas del perfil: la vuelta entera, o solo lo que se ha cambiado.
+    const trechos = (signo) => {
+      const abs = signo * T.PS;
+      if (!medido || sueloEditado(0, abs) && Array.from({ length: n }, (_, i) => i).every((i) => sueloEditado(i, abs))) return [[0, n]];
+      const r = [];
+      for (let i = 0; i < n; i++) {
+        if (!sueloEditado(i, abs) || sueloEditado((i - 1 + n) % n, abs)) continue;
+        let k = 1;
+        while (sueloEditado((i + k) % n, abs)) k++;
+        r.push([i, k]);
+      }
+      return r;
+    };
+    const lados = [["O", absO, rOCols], ["P", absP, rPCols]];
+    if (medido) {
+      const gMat = ribbonMat(bio.gravel, 4, -3);
+      for (const z of medido.grava) {
+        const signo = z.side * T.PS, lado = signo > 0 ? "P" : "O";
+        const s0 = z.puntos[0].s, largo = mod(z.puntos[z.puntos.length - 1].s - s0, T.L);
+        ribbon(Math.floor(s0 / T.ds), Math.ceil(largo / T.ds), (i, s) => {
+          // lo que se lleva recorrido de la trampa, sin pasarse de sus extremos
+          const x = clamp(mod(s - s0 + T.ds, T.L) - T.ds, 0, largo);
+          const k = Math.max(1, z.puntos.findIndex((q) => mod(q.s - s0, T.L) >= x));
+          const a = z.puntos[k - 1], b = z.puntos[k], t = clamp((x - mod(a.s - s0, T.L)) / (mod(b.s - a.s, T.L) || 1), 0, 1);
+          const tope = wallPos(i, lado).distFromEdge;
+          const desde = Math.min(tope, a.desde + (b.desde - a.desde) * t);
+          const hasta = sueloEditado(i, z.side) ? desde : Math.min(tope, a.hasta + (b.hasta - a.hasta) * t);
+          const cols = [[signo, signo * desde, .0175, 0], [signo, signo * hasta, .0175, hasta - desde]];
+          return signo > 0 ? cols : cols.reverse();
+        }, gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+      }
+    }
+    // cambiar la escapatoria base la enseña en toda la vuelta, por debajo de la grava medida
+    if (medido && T.escapatoriaBaseEditada) {
+      for (const [, signo, columnas] of lados) {
+        ribbon(0, n, i => columnas(i, 1, .0138), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
+      }
+    }
     if (painted && hasCustomGravel) {
       const gMat = ribbonMat(bio.gravel, 4, -3);
       // La grava entra desde el muro. Su borde y el final del asfalto
       // comparten la misma sección, incluida la transición al arcén.
-      for (const [lado, signo, columnas] of [["O", absO, rOCols], ["P", absP, rPCols]]) {
+      for (const [lado, signo, columnas] of lados) {
         const inicio = (i, ga) => {
           const total = wallPos(i, lado).distFromEdge + .2;
           return total + (Math.min(total, ga.startOffset) - total) * ga.k;
         };
-        ribbon(0, n, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
-        ribbon(0, n, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        for (const [i0, cnt] of trechos(signo)) {
+          ribbon(i0, cnt, (i, s) => columnas(i, inicio(i, gravelAt(s, signo)) / (wallPos(i, lado).distFromEdge + .2)), rMat, 2, false, () => [0, 1]).userData.editorLayer = "escapatorias";
+          ribbon(i0, cnt, (i, s) => columnas(i, 1, .0175, inicio(i, gravelAt(s, signo))), gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+        }
       }
     } else {
       const rl = painted ? "escapatorias" : "grava";
-      ribbon(0, n, i => rOCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
-      ribbon(0, n, i => rPCols(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
+      for (const [, signo, columnas] of lados) {
+        for (const [i0, cnt] of trechos(signo)) ribbon(i0, cnt, i => columnas(i, 1), rMat, 2, false, () => [0, 1]).userData.editorLayer = rl;
+      }
     }
     yield;
     if (painted && normStrips.length) {
@@ -3223,7 +3269,7 @@ function* buildWorld() {
   yield;
   // Salchichas 3D disuasorias y bolardos flexibles FIA (sausageKerbs)
   let sausageMeshes = null, bollardMeshes = null, lastSausageW = -1;
-  const celdasLocales=celdasHd;
+  const celdasLocales=celdasHd, bajoTramos=[];
   if (tramos.length) {
     // Sin carril real, distancia al sintético, que corre paralelo a la recta.
     const carril = [];
@@ -3290,6 +3336,7 @@ function* buildWorld() {
       yield* tramo.montarPorPasos(THREE, o=>{
         if (o.userData.editorLayer === "pista") { visteCalzada(o.geometry, inicio, fin); o.material.dispose(); o.material = matPista; }
         if(o.userData.editorLayer==="terreno")celdasLocales.push(o);
+        else if(vis.terrenoBajoTramos && o.userData.editorLayer!=="anuncios" && o.geometry?.attributes.position) bajoTramos.push(o);
         add(o);
       }, T.cx, T.cy, extremo(inicio), extremo(fin%n), DET_U,
         elevado(inicio,fin) ? {...relieve,altura:relieve.tablero,terreno:relieve.altura} : relieve, abrirHuecos(relieve.suelo(inicio,fin),zanja),acabado,U.uFlood);
@@ -3411,6 +3458,9 @@ function* buildWorld() {
   yield;
   const ti = [];
   for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) { const p = a * (G + 1) + b; ti.push(p, p + 1, p + G + 1, p + 1, p + G + 2, p + G + 1); }
+  // Las superficies de los tramos siguen la cota del eje y el suelo real puede subir por encima lejos de la pista
+  // (la grava de la Goodyear Kehre del Nürburgring): se hunden los tres vértices del triángulo que las taparía.
+  hundirTerreno(tp, terrRawH, G, bajoTramos);
   const tg = new THREE.BufferGeometry();
   tg.setAttribute("position", new THREE.BufferAttribute(tp, 3));
   tg.setAttribute("color", new THREE.BufferAttribute(tc, 3));
