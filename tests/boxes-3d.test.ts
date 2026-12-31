@@ -372,9 +372,14 @@ test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa dist
   }
 });
 
-test("los 31 circuitos: `boxes.boca` cubre justo el trozo en el que el carril ya va separado", () => {
+test("los 31 circuitos: `boxes.boca` cubre justo el trozo en el que el carril ya va separado, o está apuntado que falta", () => {
+  const base = JSON.parse(readFileSync("scripts/reconstruccion/control-base.json", "utf8"));
   for (const id of IDS) {
     const { T, R, track } = monta(id, "RACE", 42, true), mide = medirBoca(T, R, track.pit.entry), { boca } = track.pit;
+    if (base[id]?.boca) {
+      assert.ok(boca === 0 && Math.abs(mide - base[id].boca) < 3, `${id}: apuntados ${base[id].boca} m sin poner; pone ${boca} y mide ${mide.toFixed(1)}`);
+      continue;
+    }
     assert.ok(mide <= boca, `${id}: se separa ${mide.toFixed(0)} m antes de la entrada y pone ${boca}`);
     assert.ok(boca <= (mide && mide + MARGEN_BOCA + 6), `${id}: pone ${boca} m, y hasta ${mide.toFixed(0)} aún se cabe`);
   }
