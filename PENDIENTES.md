@@ -92,7 +92,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Bakú**:
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
       - La grada de 4958–5068 m no cabe.
-- [ ] **Singapur, Montreal, Bakú, Las Vegas y Yeda**: el editor no deja guardar; sus `wallMargins` publicados piden la defensa sobre el asfalto.
 - [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; el color de los pianos, que en la foto no parece rojo; y los adelantamientos, 70,6 por carrera para un objetivo de 45.
 - [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): el ancho de la simulación, 13 m frente a los 10,9 reales (cambia los resultados); la entrada y la salida de boxes, antes que las reales; y los bolardos de las chicanes, que el motor no dibuja en los tramos.
 - [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): el ancho de la simulación, 13 m frente a los 10,8 reales (cambia los resultados); la entrada a boxes, que cruza el cebreado entre 4860 y 4900 m; y dos señales dentro de la calle de boxes, en 239 m.
