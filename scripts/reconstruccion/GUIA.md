@@ -93,3 +93,24 @@ Todo se ejecuta desde la raíz, con los paquetes de `requirements-circuitos.txt`
 Los contactos de `comprobar` con pocos puntos suelen ser roces de una defensa con el borde de una superficie. El alcance y los límites de esa medida están en [ENTORNO.md](ENTORNO.md).
 
 Monza y Barcelona se hicieron con un flujo anterior, dibujando en píxeles. Sus guías están en `docs/archivo/reconstruccion/`.
+
+## Herramientas de Monza sin uso
+
+Decisión del 31-12-2026: **retirarlas**, en una PR aparte que borre también sus comandos de `package.json`. Esta decisión no borra código.
+
+Ninguna de estas herramientas aparece en el flujo de la tabla de arriba, ni en `scripts/check.sh`, ni en los tests de `npm test`. Comprobado con `grep` sobre todo el repositorio, fuera de `docs/archivo/` y de `PENDIENTES.md`: solo se citan entre ellas, en su propio comando de `package.json` o en esta guía. No se ha ejecutado ninguna, porque faltan las fotos locales de `comparativas-locales/`.
+
+| Herramienta | Archivos | Quién la usa | Decisión |
+|---|---|---|---|
+| `corregir` | `corregir.mjs`, `corregir.py` | `corregir.py` lo importan `continuidad`, `exteriores`, `geometria`, `lote` y `semantica`. Su comando no lo llama nadie | Retirar con la familia |
+| `continuidad` | `continuidad.mjs`, `.py`, `.html` | Solo su comando | Retirar |
+| `geometria` | `geometria.mjs`, `.py`, `.html` | Solo su comando. Su `.py` importa `semantica.py` | Retirar |
+| `semantica` | `semantica.mjs`, `.py`, `.html` | `geometria.py` y `transferir.py`, que también se retiran | Retirar |
+| `transferir` | `transferir.py` | Nadie. Aplicaba las etiquetas de Monza a otro circuito; hoy eso lo hace `borrador.py aprender` (ver «Al terminar») | Retirar |
+| `exteriores` | `exteriores.mjs`, `.py`, `.html` | Solo su comando, y `docs/archivo/reconstruccion/AJUSTE.md` | Retirar |
+| `lote` | `lote.mjs`, `lote.py`, y `publicar-lote.mjs` con `panel-lote.html` (`circuito:panel-lote`) | Solo sus comandos. Escribe en `comparativas-locales/monza-ajuste/` | Retirar |
+| `superficies` | `superficies.mjs` | Solo su comando | Retirar |
+
+Todas dependen de `src/ui/map3d/monza.ts` o de `monza-ajuste/`, y son de Monza o lo tienen por defecto. **Se quedan**: `evaluar.ts`, `anchura.ts` y `registro.ts`, que usan `tests/reconstruccion.test.ts` y `tests/percances-3d.test.ts`; y `src/ui/map3d/monza.ts`, que importa `registro.ts`.
+
+Antes de borrar: lo que se pierde son las salidas locales de Monza en `comparativas-locales/`, que no están en git. El código sigue en el historial (commits `f957bd4`, del 21-12-2026, y `fa9a890`, del 25-12-2026).
