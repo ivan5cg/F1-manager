@@ -1876,6 +1876,37 @@ function creaHueco(R) {
     cerca: (x, z, r) => N.some((p) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (0.95 + r) ** 2),
   };
 }
+/**
+ * ¿El tablero de un cartel (1,48 m de través) corta la coronación de una barrera o de un muro de boxes ya dibujados?
+ * Los segmentos se sacan de la escena la primera vez que se pregunta.
+ */
+function creaCorteDefensas(escena, W) {
+  let muros = null;
+  const sacar = () => {
+    const r = [];
+    escena.traverse((o) => {
+      const capa = o.userData?.editorLayer, a = o.geometry?.attributes, ix = o.geometry?.index;
+      if (!o.isMesh || o.userData.suelo || (capa !== "boxes" && capa !== "barreras") || !a?.aGeo || !a.aWr || !ix) return;
+      const punto = (v) => { const l = W * a.aGeo.getX(v) * a.aWr.getX(v) + a.aGeo.getY(v); return [a.position.getX(v) + a.aSide.getX(v) * l, a.position.getY(v), a.position.getZ(v) + a.aSide.getZ(v) * l]; };
+      for (let i = 0; i < ix.count; i += 3) for (let k = 0; k < 3; k++) {
+        const u = ix.getX(i + k), v = ix.getX(i + (k + 1) % 3);
+        // solo lo alto (no el pie), a lo largo de la pista y por la misma cara
+        if (u > v || a.aGeo.getZ(u) < 0.5 || a.aGeo.getZ(v) < 0.5 || a.aU.getX(u) !== a.aU.getX(v) || Math.abs(a.aV.getX(u) - a.aV.getX(v)) < 0.01) continue;
+        r.push([...punto(u), ...punto(v)]);
+      }
+    });
+    return r;
+  };
+  return (x, y, z, rx, rz) => (muros ??= sacar()).some(([x0, y0, z0, x1, , z1]) => {
+    if (Math.abs(y0 - y - 1) > 2 || Math.abs(x0 - x) > 30 || Math.abs(z0 - z) > 30) return false;
+    const e = x1 - x0, f = z1 - z0, q = e * e + f * f || 1;
+    for (let o = -0.75; o <= 0.76; o += 0.15) {
+      const px = x + rx * o, pz = z + rz * o, k = Math.max(0, Math.min(1, ((px - x0) * e + (pz - z0) * f) / q));
+      if (Math.hypot(px - x0 - k * e, pz - z0 - k * f) < 0.15) return true;
+    }
+    return false;
+  });
+}
 const inspeccionar=import.meta.env?.DEV && new URLSearchParams(globalThis.location?.search).has("auditar");
 function propBuilder() {
   const P = [], AN = [], SD = [], LW = [], CO = [], PA = [], CH = [], LV = [], f = mkS();
@@ -6155,6 +6186,7 @@ function* buildWorld() {
     desvioBoxes: realPit?.sEntry ?? mod(track.pit.entry - (T.pitLead ?? 0), T.L),
     lineaSalida: puntoDe(calleKit, calleKit.lineaSalida, W_REAL, {}).s,
     estorba:(x,z,r)=>!!huecoCalle?.cerca(x,z,r),
+    cortaDefensa: creaCorteDefensas(scene, W_REAL),
     despejar:tramos.length?despejar:undefined,
     fueraDeZona:tramos.length?fueraDeZona:undefined,
     trasDefensa:tramos.length?trasDefensa:undefined,
