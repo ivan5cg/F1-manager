@@ -91,7 +91,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Melbourne**:
       - La meta, que en el vídeo está unos 75 m antes que en el juego. Moverla cambia los resultados.
       - Boxes: los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después (`pitBoxVisual` ajustado parcialmente).
-      - Decorado: en el juego normal, las gravas y escapatorias no siguen la forma real.
 - [ ] **Bakú**:
       - La meta, que en el vídeo está unos 165 m antes que en el juego. Moverla cambia los resultados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.

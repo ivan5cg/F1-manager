@@ -2492,7 +2492,9 @@ function* buildWorld() {
   };
   // Donde lo tapan la calzada o la escapatoria, el arcén se hunde. Cada cinta parte sus tramos por su diagonal, y en una
   // curva con pendiente la hierba asomaba en cuñas sobre el asfalto.
-  const conEscape = !street || !!vis.runoffZones?.length;
+  // Sin reconstrucción y con medidas (vis.sinTramos), entre la pista y la defensa hay césped: solo se pinta la grava.
+  const medido = tramos.length ? undefined : vis.sinTramos;
+  const conEscape = !medido && (!street || !!vis.runoffZones?.length);
   const escape = (i, r) => [i - 1, i, i + 1].every((k) => r[(k + n) % n] > 0.15);
   const bajoEscape = (i, wp, r, lado, fin, y, bk) => {
     // en un puente el arcén se recoge: nada puede sobresalir de su borde
@@ -2594,7 +2596,23 @@ function* buildWorld() {
     };
     const rOCols = columnasEscape("O", -1), rPCols = columnasEscape("P", 1);
     yield;
-    if (painted && hasCustomGravel) {
+    if (medido) {
+      const gMat = ribbonMat(bio.gravel, 4, -3);
+      for (const z of medido.grava) {
+        const signo = z.side * T.PS, lado = signo > 0 ? "P" : "O";
+        const s0 = z.puntos[0].s, largo = mod(z.puntos[z.puntos.length - 1].s - s0, T.L);
+        ribbon(Math.floor(s0 / T.ds), Math.ceil(largo / T.ds), (i, s) => {
+          // lo que se lleva recorrido de la trampa, sin pasarse de sus extremos
+          const x = clamp(mod(s - s0 + T.ds, T.L) - T.ds, 0, largo);
+          const k = Math.max(1, z.puntos.findIndex((q) => mod(q.s - s0, T.L) >= x));
+          const a = z.puntos[k - 1], b = z.puntos[k], t = clamp((x - mod(a.s - s0, T.L)) / (mod(b.s - a.s, T.L) || 1), 0, 1);
+          const tope = wallPos(i, lado).distFromEdge;
+          const desde = Math.min(tope, a.desde + (b.desde - a.desde) * t), hasta = Math.min(tope, a.hasta + (b.hasta - a.hasta) * t);
+          const cols = [[signo, signo * desde, .0175, 0], [signo, signo * hasta, .0175, hasta - desde]];
+          return signo > 0 ? cols : cols.reverse();
+        }, gMat, 2, false, () => [0, 1]).userData.editorLayer = "grava";
+      }
+    } else if (painted && hasCustomGravel) {
       const gMat = ribbonMat(bio.gravel, 4, -3);
       // La grava entra desde el muro. Su borde y el final del asfalto
       // comparten la misma sección, incluida la transición al arcén.
