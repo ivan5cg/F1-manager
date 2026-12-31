@@ -204,3 +204,27 @@ test("una partida con la meta en su sitio y los minisectores de antes se pasa a 
   const charco = viejo.ms.map((m) => +(m.i === 20)), agua = mueveAgua(track, charco, 0), en = viejo.ms[20];
   track.ms.forEach((m) => assert.equal(agua[m.i] > 0, m.s0 < en.s1 - 1 && m.s1 > en.s0 + 1 || !!m.parte && agua[0] > 0));
 });
+
+test("en clasificación, cruzar la meta en celda partida activa el ERS de vuelta lanzada desde ms[0]", () => {
+  for (const id of ["baku", "monaco"]) {
+    const { def: d, track } = circuit(id);
+    const st = newWeekend(d.ronda, d, TEAMS, 42);
+    for (const x of st.days) x.scenario = "seco";
+    const wk = new Weekend(st, track, TEAMS, "-");
+    st.next = wk.sessions().indexOf("Q");
+    const s = wk.build("Q") as any, fase = new Map<number, string>();
+    let lanzadas = 0;
+    while (!s.finished && s.wall < 600) {
+      s.step();
+      for (const c of s.cars) {
+        const ph = c.run?.phase ?? "";
+        if (ph === "push" && fase.get(c.id) !== "push" && c.msK % s.N === 0) {
+          lanzadas++;
+          assert.ok(c.ers > 0, `${id}, ${c.d.abrev}: arrancó vuelta lanzada en ms[0] con ers=${c.ers}`);
+        }
+        fase.set(c.id, ph);
+      }
+    }
+    assert.ok(lanzadas >= 10, `${id}: solo ${lanzadas} vueltas lanzadas`);
+  }
+});

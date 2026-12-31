@@ -3257,7 +3257,12 @@ export class Session {
       const lap = k / this.N;
       if (isRaceKind(this.kind)) this.raceLine(c, k, lap);
       else this.sessionLine(c, k);
-      if (c.loc !== "track" || sigue) return;
+      if (c.loc !== "track") return;
+      if (sigue) {
+        c.xMode = this.era.activeAero && m.xZone && this.xModeAllowed(c);
+        if (!isRaceKind(this.kind)) aiErs(this, c);
+        return;
+      }
     }
     const y2027 = (this.opt.year ?? 2026) >= 2027;
     c.xMode = this.era.activeAero && m.xZone && this.xModeAllowed(c);

@@ -77,9 +77,12 @@ const suma=(p:any)=>p.ms.reduce((a:number,m:any)=>a+(m.sigue?0:m.overtake),0);
 // Compara también el número de marcas: buscar solo la más cercana no detectaría una que desaparece.
 function deteccion(k:string) {
   const puntos=(p:any,delta:number)=>p.ms.filter((m:any)=>m[k]&&!m.sigue).map((m:any)=>mod(Math.round(m.s0/p.ds)-delta,n)).sort((a:number,b:number)=>a-b);
-  const antes=puntos(p0,0),despues=puntos(p1,pasos);
-  if(antes.length!==despues.length)throw Error(`Cambiaría el número de marcas de ${k}: ${antes.length} → ${despues.length}`);
-  return Math.max(0,...antes.map((x:number,i:number)=>Math.abs(x-despues[i])*ds));
+  const antes=puntos(p0,0),despues=puntos(p1,pasos),m=antes.length;
+  if(m!==despues.length)throw Error(`Cambiaría el número de marcas de ${k}: ${m} → ${despues.length}`);
+  const dist=(a:number,b:number)=>Math.abs(mod(b-a+n/2,n)-n/2)*ds;
+  let mejor=m?Infinity:0;
+  for(let r=0;r<m;r++)mejor=Math.min(mejor,Math.max(...antes.map((x:number,i:number)=>dist(x,despues[(i+r)%m]))));
+  return mejor;
 }
 const dSuma=Math.abs(suma(p0)-suma(p1)),dZonas=["overtake","xZone","drs"].map(distintos),dDet=["moDetect","drsDetect"].map(deteccion);
 // (perder o repetir una frenada mueve la suma más de esto; el redondeo de una que está en el umbral justo, 0,13 en Bakú)

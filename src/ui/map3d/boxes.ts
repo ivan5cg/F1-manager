@@ -896,7 +896,7 @@ export class PasoBoxes {
       if (libre) { e.d = corte ? dSim - atras : dSim; e.v = (corte ? vSitio : c.v) * escalaDe(R, dSim); e.de = ""; e.enPistaS = false; } else if (antes === "vuelve" || (antes === "pit" && e.d < e.dSale - 0.5)) { e.de = ""; e.cose++; } else if (antes === "aprox" && (dentro || e.d > PREVIO)) { e.de = ""; if (dentro) e.cose++; } else if (antes === "aprox" && !dentro) { e.modo = "sale"; e.enPistaS = true; e.d = pistaDe(R, e.d); }
       if (!e.enPistaS) {
         if (!libre && antes !== "roja") e.cose++;
-        if (!libre) this.sigue(e, dSim - atras, vSitio, dt);
+        if (!libre) this.sigue(e, dSim - atras, vSitio, dt, false, 0, dSim);
         e.modo = "roja";
         if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }
         // si para llegar a su sitio tiene que pasar a otro ya parado, va por la fila siguiente a la de ese y se queda en ella
@@ -993,7 +993,7 @@ export class PasoBoxes {
     }
     return v;
   }
-  private sigue(e: Estado, d: number, v: number, dt: number, cede = false, empuje = 0) {
+  private sigue(e: Estado, d: number, v: number, dt: number, cede = false, empuje = 0, dEscala = d) {
     const R = this.o.R;
     // d sigue en metros del recorrido de boxes hasta alcanzar a la simulación. Si cambia la vuelta de
     // referencia, restar la longitud de la pista daría un salto de todo lo que ataja la calle.
@@ -1003,7 +1003,7 @@ export class PasoBoxes {
     // La simulación puede haberlo devuelto a pista antes de que el dibujo cruce la señal.
     const limite = e.d >= R.lineaEntrada && e.d <= R.lineaSalida ? this.M.limiteSenal : 200;
     const tope = e.d > 0 && e.d < R.largo ? Math.min(cede ? Math.max(5, e.v - 3 * dt) : 200, limite, nodo(R, R.tope, e.d), e.modo === "roja" ? 200 : this.enFila(e)) : 200;
-    seguir(e, { d, v: v * escalaDe(R, d) }, dt, tope, 0.6, empuje);
+    seguir(e, { d, v: v * escalaDe(R, dEscala) }, dt, tope, 0.6, empuje);
   }
 
   /** Plaza de Parc Fermé (P1, P2 o P3) si la sesión ha terminado con bandera a cuadros y el coche está en el podio/top 3. */

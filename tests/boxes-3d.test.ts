@@ -380,7 +380,7 @@ test("bandera roja: el que va hacia la fila se dibuja en su sitio, el mismo en e
         const x = (nuevo as any).e.get(c.id);
         if (x.modo !== "roja") continue;
         vistos++;
-        assert.ok(e.d - x.d < 2, `semilla ${semilla}, ${c.d.abrev}: va ${(e.d - x.d).toFixed(1)} m por delante de su sitio`);
+        assert.ok(Math.abs(e.d - x.d) < 2, `semilla ${semilla}, ${c.d.abrev}: desfase de ${(e.d - x.d).toFixed(1)} m respecto a su sitio`);
       }
     }
   }

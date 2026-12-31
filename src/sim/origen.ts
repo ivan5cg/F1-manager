@@ -108,10 +108,10 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
   const curvas = t.curvas.map((_, i) => i).sort((a, b) => mod(t.curvas[a].vertice - D, L) - mod(t.curvas[b].vertice - D, L));
 
   // a la longitud de vuelta de ahora: un metro de diferencia serían 60 en la vuelta 60
-  const ref0 = snap.origen ?? META_ANTES[t.id], escala = L / ref0.L, m = (s?: number) => (s === undefined ? s : s * escala) as number;
+  const ref0 = snap.origen ?? META_ANTES[t.id], escala = L / (ref0?.L ?? L), m = (s?: number) => (s === undefined ? s : s * escala) as number;
   // Las casillas van con la línea de salida, que puede haberse movido otro tanto que la meta (Bakú): los que están
   // parados en la parrilla pasan a su casilla de ahora. En lo demás, cada coche sigue en el mismo punto de la pista.
-  const G0 = t.salida - (ref0.salida ?? 0), G = Math.abs(G0 - D) < 1 ? D : G0;
+  const G0 = t.salida - (ref0?.salida ?? 0), G = Math.abs(G0 - D) < 1 ? D : G0;
   const enParrilla = (o: CocheGuardado) => (ahora === 0 ? carrera && o.msK < 0 && o.s === o.gridS : !!g.restartHold && o.loc === "track");
   const coche = (guardado: CocheGuardado): CocheGuardado => {
     const o = { ...guardado, s: m(guardado.s), gridS: m(guardado.gridS), gridAt: m(guardado.gridAt), unlapFrom: m(guardado.unlapFrom) };
