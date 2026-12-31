@@ -1,11 +1,12 @@
 // Cambia dónde está la meta (el metro 0) de un circuito reconstruido y renumera todo lo que va en metros de vuelta. El
 // eje físico no se mueve: son los mismos puntos, empezando por otro. CAMBIA LOS RESULTADOS de ese circuito: después
 // hay que calibrar la pole y repasar las carreras (GUIA.md, «Mover la meta»).
-// Uso: npx tsx scripts/reconstruccion/trasladar-meta.ts ID METROS [--salida-fija] [--aplicar]
+// Uso: npx tsx scripts/reconstruccion/trasladar-meta.ts ID METROS [--salida-fija | --salida=M] [--aplicar]
 //   METROS       cuánto se atrasa la meta, contra el sentido de la marcha (negativo: se adelanta). Se redondea a un
 //                múltiplo del paso del eje (unos 3 m), para que los tramos casen al milímetro.
 //   --salida-fija  la parrilla y el pórtico se quedan donde están: la meta y la salida pasan a ser dos líneas
 //                («salida» en data/circuitos/ID.json, metros desde la meta). Sin esto se mueven con la meta.
+//   --salida=M     la línea de salida queda a M metros de la meta nueva, medidos aparte: ni donde estaba ni con ella (Bakú).
 //   Sin --aplicar solo informa y comprueba. Lo que se renumera:
 //   data/circuitos/ID.json     puntos, ancho, relieve, boxes y salida
 //   data/tramos/ID-*.json      costuras. El tramo por el que pasa la meta nueva se parte en dos: el principio de la
@@ -22,8 +23,8 @@ import {intervalos,medirCalzada} from "../../src/ui/map3d/conjunto";
 import {leer,registro} from "./registro";
 import {enLinea,mod,moverColores,moverCurvas,moverVisuales,textoCajones,textoCapas,textoCircuito,type Cambio} from "./referencias";
 
-const args=process.argv.slice(2),aplicar=args.includes("--aplicar"),fija=args.includes("--salida-fija"),[id,pedido]=args.filter(a=>!a.startsWith("--")),metros=Number(pedido);
-if(!id||!/^[a-z0-9-]+$/.test(id)||id==="monza"||!Number.isFinite(metros)||!metros)throw Error("Uso: trasladar-meta.ts ID METROS [--salida-fija] [--aplicar] (Monza guarda las uniones en el código)");
+const args=process.argv.slice(2),aplicar=args.includes("--aplicar"),fija=args.includes("--salida-fija"),aparte=args.find(a=>a.startsWith("--salida="))?.slice(9),[id,pedido]=args.filter(a=>!a.startsWith("--")),metros=Number(pedido);
+if(!id||!/^[a-z0-9-]+$/.test(id)||id==="monza"||!Number.isFinite(metros)||!metros||aparte!==undefined&&(fija||!aparte||!(+aparte>=0&&+aparte<1000)))throw Error("Uso: trasladar-meta.ts ID METROS [--salida-fija | --salida=M] [--aplicar] (Monza guarda las uniones en el código)");
 const r2=(x:number)=>+x.toFixed(2),escrituras=new Map<string,string>();
 const guarda=(ruta:string,texto:string)=>escrituras.set(ruta,texto+"\n");
 const datos=(d:any)=>{const pista:any=buildTrack(d),t:any=buildTrackData(pista,id,null);return {pista,t}};
@@ -50,7 +51,7 @@ if(Array.isArray(def.ancho))nuevo.ancho=gira(def.ancho,2);
 if(Array.isArray(def.relieve?.m))nuevo.relieve={...def.relieve,m:gira(def.relieve.m,2)};
 nuevo.boxes={...def.boxes,entrada:Math.round(def.boxes.entrada-S),salida:Math.round(def.boxes.salida+S)};
 if(nuevo.boxes.entrada<=0||nuevo.boxes.salida<=0)throw Error("La meta tiene que quedar entre la entrada y la salida de boxes");
-delete nuevo.salida;const salida=(def.salida??0)+(fija?S:0);
+delete nuevo.salida;const salida=aparte!==undefined?+aparte:(def.salida??0)+(fija?S:0);
 if(salida<0)throw Error("La línea de salida no puede ir antes de la meta");
 if(salida>=.5)nuevo.salida=Math.round(salida);
 const {pista:p1,t:t1}=datos(structuredClone(nuevo));
@@ -147,7 +148,7 @@ const colores=moverColores(id,u);if(colores)guarda(colores.ruta,JSON.stringify(c
 
 // Informe.
 console.log(`${id}: la meta se ${S>0?"atrasa":"adelanta"} ${Math.abs(S).toFixed(2)} m (${pasos} pasos de ${ds.toFixed(4)} m) y queda en el metro ${corte.toFixed(1)} de antes`);
-console.log(`  línea de salida: ${salida>=.5?`a ${nuevo.salida} m de la meta, ${fija?"donde estaba":"movida con ella"}`:"en la meta"}`);
+console.log(`  línea de salida: ${salida>=.5?`a ${nuevo.salida} m de la meta, ${aparte!==undefined?`a ${Math.abs(salida-S-(def.salida??0)).toFixed(1)} m de donde estaba`:fija?"donde estaba":"movida con ella"}`:"en la meta"}`);
 console.log(`  eje: ${n} puntos, ${L.toFixed(2)} → ${t1.L.toFixed(2)} m, se mueve ${(1000*dEje).toFixed(1)} mm de lado y ${(1000*dLargo).toFixed(1)} a lo largo como mucho`);
 console.log(`  ancho hasta ${dAncho.toFixed(3)} m, altura hasta ${dAlto.toFixed(3)} m y bordes hasta ${dBorde.toFixed(3)} m de diferencia, por volver a leer las muestras`);
 if(curvo)console.log(`  el eje pasa de ${def.puntos.length} a ${n} puntos, sobre la misma curva`);

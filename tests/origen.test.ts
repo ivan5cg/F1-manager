@@ -10,9 +10,9 @@ import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
 import { desfaseMeta, mueveAgua, origenDe, trasladaInstantanea } from "../src/sim/origen";
 import { buildTrackData, scEnBoxes } from "../src/ui/map3d/trazado";
 
-const DIR = "tests/instantaneas-mexico/", MOMENTOS = ["parrilla", "salida", "entre-metas", "lider-entre-metas", "boxes", "roja", "a-la-parrilla", "parrilla-tras-roja", "relanzada", "cuadros", "lluvia", "clasificacion"];
-const horas = JSON.parse(readFileSync(DIR + "horas.json", "utf8")) as Record<string, Record<string, Record<string, number>>>;
-const lee = (n: string) => gunzipSync(readFileSync(`${DIR}${n}.json.gz`)).toString();
+const MOMENTOS = ["parrilla", "salida", "entre-metas", "lider-entre-metas", "boxes", "roja", "a-la-parrilla", "parrilla-tras-roja", "relanzada", "cuadros", "lluvia", "clasificacion"];
+const carpeta = (id: string) => `tests/instantaneas-${id}/`;
+const lee = (n: string, id = "mexico") => gunzipSync(readFileSync(`${carpeta(id)}${n}.json.gz`)).toString();
 const abre = (raw: string, track: Track) => { const p = parseSnapshot(raw)!; return new Weekend(p.weekend, track, TEAMS, "-").restore(p) as any; };
 const mexico = circuit("mexico").track, L = mexico.length, N = mexico.ms.length, D = desfaseMeta(mexico);
 const mod = (x: number, m: number) => ((x % m) + m) % m;
@@ -29,18 +29,32 @@ function conMetaEn(id: string, m: number) {
 test("México: la meta de antes está 231 m después de la de ahora", () => {
   assert.ok(Math.abs(D - 231.06) < 0.05, String(D));
   assert.equal(desfaseMeta(mexico, origenDe(mexico)), 0);
-  for (const id of ["silverstone", "baku", "monaco", "miami", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
+  for (const id of ["silverstone", "monaco", "miami", "melbourne"]) assert.equal(desfaseMeta(circuit(id).track), 0, id);
 });
 
-for (const n of MOMENTOS) test(`instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
-  const raw = lee(n), p = parseSnapshot(raw)!, a = p.sess as any, s = abre(raw, mexico), carrera = p.kind === "RACE";
+test("Bakú: la meta de antes está 147 m después de la de ahora, y la salida, 36 m después de la de ahora", () => {
+  const { track } = circuit("baku"), d = desfaseMeta(track);
+  assert.ok(Math.abs(d - 146.98) < 0.05, String(d));
+  assert.equal(track.salida, 111);
+  assert.equal(desfaseMeta(track, origenDe(track)), 0);
+});
+
+for (const id of ["mexico", "baku"]) for (const n of id === "baku" ? [...MOMENTOS, "llegando-a-la-parrilla"] : MOMENTOS) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
+  const { track } = circuit(id), L = track.length, N = track.ms.length, D = desfaseMeta(track);
+  // las casillas van con la línea de salida: en México no se movió y en Bakú sí
+  const G = id === "mexico" ? D : track.salida;
+  const horas = JSON.parse(readFileSync(carpeta(id) + "horas.json", "utf8")) as Record<string, Record<string, Record<string, number>>>;
+  const raw = lee(n, id), p = parseSnapshot(raw)!, a = p.sess as any, s = abre(raw, track), carrera = p.kind === "RACE";
   assert.equal(p.origen, undefined, "las de main no llevan referencia");
   const vivos = (xs: any[]) => xs.filter((c) => c.loc !== "out" && c.loc !== "garage").sort((x, y) => y.s - x.s).map((c) => c.id);
   assert.deepEqual(vivos(s.cars), vivos(a.cars), "mismo orden en pista");
-  const cierran = new Set(trasladaInstantanea(p, mexico).cruces.map((x) => x.id));
+  const cierran = new Set(trasladaInstantanea(p, track).cruces.map((x) => x.id));
   for (const o of a.cars) {
     const c = s.carById(o.id), quien = `${c.d.abrev} (${o.loc})`;
-    assert.ok(Math.abs(c.s - o.s - D) < 1e-6, `${quien}: a ${c.s - 231 - o.s} m de donde estaba`);
+    // parado en la parrilla, en su casilla de ahora; si iba hacia ella y ya la ha pasado, también; si no, donde estaba
+    const parado = (n === "parrilla" || n === "parrilla-tras-roja") && o.loc === "track";
+    const sitio = parado ? o.s + G : o.gridAt !== undefined ? Math.min(o.s + D, o.gridAt + G) : o.s + D;
+    assert.ok(Math.abs(c.s - sitio) < 1e-6, `${quien}: a ${c.s - sitio} m de su sitio`);
     // lo que ya tenía cerrado no cambia; el que está entre las dos metas cierra una vuelta más
     assert.deepEqual(c.lapTimes.slice(0, o.lapTimes.length), o.lapTimes, quien);
     assert.equal(c.lapTimes.length - o.lapTimes.length <= (cierran.has(o.id) ? 1 : 0), true, quien);
@@ -49,8 +63,8 @@ for (const n of MOMENTOS) test(`instantánea de main «${n}»: cada coche donde 
     if (carrera && o.loc !== "out") assert.equal(c.lapTimes.length, s.lapsDone(c), `${quien}: tantos tiempos como vueltas`);
     if (o.pit) assert.ok(Math.abs(c.s - (c.pit?.entryS ?? c.s) - (o.s - o.pit.entryS)) < 1e-6, `${quien}: mismo sitio del pit-lane`);
     if (o.redQ) for (const k of ["entry", "at"]) assert.ok(Math.abs(c.redQ[k] - o.redQ[k] - D) < 1e-6, quien);
-    if (o.gridAt !== undefined) assert.ok(Math.abs(c.gridAt - o.gridAt - D) < 1e-6, quien);
-    if (n === "parrilla-tras-roja") assert.ok(Math.abs(c.gridS - o.gridS - D) < 1e-6 && c.v === 0, quien);
+    if (o.gridAt !== undefined) assert.ok(Math.abs(c.gridAt - o.gridAt - G) < 1e-6, quien);
+    if (n === "parrilla-tras-roja" && parado) assert.ok(Math.abs(c.gridS - o.gridS - G) < 1e-6 && c.v === 0, quien);
     // la hora a la que pasó por la meta nueva, frente a la medida en aquella carrera
     for (const [v, t] of Object.entries(horas[n]?.[o.id] ?? {})) {
       const x = c.cross[+v * N];
@@ -59,28 +73,33 @@ for (const n of MOMENTOS) test(`instantánea de main «${n}»: cada coche donde 
     }
   }
   if (carrera && a.flag !== "red") assert.equal(s.leaderLap, Math.max(a.leaderLap, ...s.cars.filter((c: any) => c.loc !== "out").map((c: any) => s.lapsDone(c))));
-  assert.equal(s.msParada, benchRace("mexico", 3).msParada, "el punto donde se decide parar es el de este circuito");
-  const media = (w: ArrayLike<number>) => Array.from(w).reduce((x, y, i) => x + y * (mexico.ms[i].s1 - mexico.ms[i].s0), 0) / L;
+  assert.equal(s.msParada, benchRace(id, 3).msParada, "el punto donde se decide parar es el de este circuito");
+  const media = (w: ArrayLike<number>) => Array.from(w).reduce((x, y, i) => x + y * (track.ms[i].s1 - track.ms[i].s0), 0) / L;
   assert.ok(Math.abs(media(s.water) - media(a.water)) < 1e-9 && Math.abs(media(s.waterOff) - media(a.waterOff)) < 1e-9, "la misma agua");
 
   // una partida ya pasada a la meta de ahora no se vuelve a mover
   const otra = parseSnapshot(snapshotSession(s, p.weekend))!;
-  assert.equal(trasladaInstantanea(otra, mexico).snap, otra);
-  assert.deepEqual(abre(snapshotSession(s, p.weekend), mexico).cars.map((c: any) => [c.s, c.msK]), s.cars.map((c: any) => [c.s, c.msK]));
+  assert.equal(trasladaInstantanea(otra, track).snap, otra);
+  assert.deepEqual(abre(snapshotSession(s, p.weekend), track).cars.map((c: any) => [c.s, c.msK]), s.cars.map((c: any) => [c.s, c.msK]));
+  // las de #492 ya guardaban dónde estaba la meta, y se abren igual
+  if (id === "baku") {
+    const con = { ...p, origen: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 } };
+    assert.deepEqual(trasladaInstantanea(con, track), trasladaInstantanea(p, track));
+  }
   // y abrir dos veces la misma da lo mismo: la guardada no se toca
-  assert.deepEqual(new Weekend(p.weekend, mexico, TEAMS, "-").restore(p).cars.map((c) => c.s), s.cars.map((c: any) => c.s));
+  assert.deepEqual(new Weekend(p.weekend, track, TEAMS, "-").restore(p).cars.map((c) => c.s), s.cars.map((c: any) => c.s));
 });
 
-test("México, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden", () => {
-  for (const n of ["roja", "parrilla-tras-roja", "cuadros"]) {
-    const s = abre(lee(n), mexico), antes = s.order().filter((c: any) => c.loc === "fin").map((c: any) => c.id);
+for (const id of ["mexico", "baku"]) test(`${id}, con partidas de main: la carrera acaba con sus vueltas y las llegadas en orden`, () => {
+  for (const n of ["parrilla", "roja", "parrilla-tras-roja", "cuadros"]) {
+    const s = abre(lee(n, id), circuit(id).track), antes = s.order().filter((c: any) => c.loc === "fin").map((c: any) => c.id);
     if (n === "cuadros") {
-      assert.equal(antes[0], (parseSnapshot(lee(n))!.sess as any).cars.find((c: any) => c.loc === "fin").id, "el ganador sigue siendo el que ya había llegado");
+      assert.equal(antes[0], (parseSnapshot(lee(n, id))!.sess as any).cars.filter((c: any) => c.loc === "fin").sort((x: any, y: any) => x.finishT - y.finishT)[0].id, "el ganador sigue siendo el que ya había llegado");
       assert.ok(antes.length > 1);
     }
     while (!s.finished) s.step();
     const r = s.results();
-    assert.equal(r[0].laps, 71, n);
+    assert.equal(r[0].laps, id === "mexico" ? 71 : 51, n);
     assert.deepEqual(r.slice(0, antes.length).map((x: any) => x.id), antes, n);
   }
 });

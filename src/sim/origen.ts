@@ -8,15 +8,18 @@ import type { SessionSnapshot } from "./snapshot";
 import type { Track } from "./track";
 
 /** Punto de la meta en el plano del circuito y longitud de la vuelta (m), que puede variar un poco al volver a medir el eje. */
-export interface Origen { x: number; y: number; L: number }
+export interface Origen { x: number; y: number; L: number; /** Metros de la meta a la línea de salida; si falta, eran la misma. */ salida?: number }
 /** Un coche que ya ha pasado la meta de ahora, pero no la de cuando se guardó: hay que cerrarle la vuelta. */
 export interface CrucePendiente { id: number; k: number; t: number }
 
 /** La meta de los circuitos que se movieron antes de guardar la referencia (31-12-2026). */
-const META_ANTES: Record<string, Origen> = { mexico: { x: -1.97, y: 2.73, L: 4273.18228347599 } };
+const META_ANTES: Record<string, Origen> = {
+  mexico: { x: -1.97, y: 2.73, L: 4273.18228347599 },
+  baku: { x: 1063.576472, y: 413.730576, L: 5972.113430825314 },
+};
 
 const mod = (x: number, m: number) => ((x % m) + m) % m;
-export const origenDe = (t: Track): Origen => ({ x: t.xs[0], y: t.ys[0], L: t.length });
+export const origenDe = (t: Track): Origen => ({ x: t.xs[0], y: t.ys[0], L: t.length, salida: t.salida });
 
 /** Metros que hay que sumar a lo guardado con la meta en `ref` (sin ella, la de antes de guardar la referencia). */
 export function desfaseMeta(t: Track, ref: Origen | undefined = META_ANTES[t.id]): number {
@@ -78,7 +81,11 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
   const curvas = t.curvas.map((_, i) => i).sort((a, b) => mod(t.curvas[a].vertice - D, L) - mod(t.curvas[b].vertice - D, L));
 
   // a la longitud de vuelta de ahora: un metro de diferencia serían 60 en la vuelta 60
-  const escala = L / (snap.origen ?? META_ANTES[t.id]).L, m = (s?: number) => (s === undefined ? s : s * escala) as number;
+  const ref0 = snap.origen ?? META_ANTES[t.id], escala = L / ref0.L, m = (s?: number) => (s === undefined ? s : s * escala) as number;
+  // Las casillas van con la línea de salida, que puede haberse movido otro tanto que la meta (Bakú): los que están
+  // parados en la parrilla pasan a su casilla de ahora. En lo demás, cada coche sigue en el mismo punto de la pista.
+  const G0 = t.salida - (ref0.salida ?? 0), G = Math.abs(G0 - D) < 1 ? D : G0;
+  const enParrilla = (o: CocheGuardado) => (ahora === 0 ? carrera && o.msK < 0 && o.s === o.gridS : !!g.restartHold && o.loc === "track");
   const coche = (guardado: CocheGuardado): CocheGuardado => {
     const o = { ...guardado, s: m(guardado.s), gridS: m(guardado.gridS), gridAt: m(guardado.gridAt), unlapFrom: m(guardado.unlapFrom) };
     if (o.redQ) o.redQ = { ...o.redQ, entry: m(o.redQ.entry), at: m(o.redQ.at) };
@@ -90,9 +97,13 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
       const k = Math.floor(s / L) * L;
       return D < 0 && s >= 0 && s + D < k ? k + (s - k) * 1e-3 : s + D;
     };
-    c.s = mueve(o.s);
-    if (o.gridS !== undefined) c.gridS = mueve(o.gridS);
-    if (o.gridAt !== undefined) c.gridAt = mueve(o.gridAt);
+    const parado = enParrilla(o);
+    c.s = parado ? o.s + G : mueve(o.s);
+    if (o.gridS !== undefined) c.gridS = parado ? o.gridS + G : mueve(o.gridS);
+    if (o.gridAt !== undefined) {
+      c.gridAt = o.gridAt + G;
+      if (G < D) c.s = Math.min(c.s, c.gridAt); // el que ya ha pasado su casilla de ahora espera en ella
+    }
     if (o.unlapFrom !== undefined) c.unlapFrom = mueve(o.unlapFrom);
     if (o.redQ) c.redQ = { ...o.redQ, entry: o.redQ.entry + D, at: o.redQ.at + D };
     if (o.pit) c.pit = { ...o.pit, entryS: o.pit.entryS + D };

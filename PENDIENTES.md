@@ -60,7 +60,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 ### Lo que cambia resultados, por orden
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
-- [ ] **Líneas de meta**: la real está antes que la del juego en Bakú (165 m), Miami (130), Melbourne (75) y Mónaco (60). Son medidas del cronómetro del vídeo, aproximadas. Mover una obliga a mover todos los metros del circuito: tramos, pianos, defensas, boxes, garajes, puentes, gradas y nombres de curvas. Lo hace `trasladar-meta.ts`, y `medir-meta.py` la sitúa con telemetría (GUIA.md, «Mover la meta»; México ya está hecho). Mira antes si la línea del juego es la de salida, como pasaba en México: entonces se mueve la meta y la parrilla se queda. En Yeda falta confirmar cuál es la buena.
+- [ ] **Líneas de meta**: la real está antes que la del juego en Miami (130), Melbourne (75) y Mónaco (60). Son medidas del cronómetro del vídeo, aproximadas. Mover una obliga a mover todos los metros del circuito: tramos, pianos, defensas, boxes, garajes, puentes, gradas y nombres de curvas. Lo hace `trasladar-meta.ts`, y `medir-meta.py` la sitúa con telemetría (GUIA.md, «Mover la meta»; México y Bakú ya están hechos). Mira antes si la línea del juego es la de salida, como pasaba en México: entonces se mueve la meta y la parrilla se queda. Si no es ninguna de las dos, como en Bakú, se mueven las dos. En Yeda falta confirmar cuál es la buena.
 - [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40).
 - [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México y Bakú. `calibra.ts` busca el dato del circuito por 1,25, sin contar la primera vuelta: 32,5, 60, 37,5 y 47,5. El 31-12-2026 salían 32, 92, 62 y 43 (18 carreras cada uno; México, 144). Los que se alejan son Shanghái y México. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
 
@@ -100,7 +100,6 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Boxes: los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después (`pitBoxVisual` ajustado parcialmente).
       - Decorado: en el juego normal, las gravas y escapatorias no siguen la forma real.
 - [ ] **Bakú**:
-      - La meta, que en el vídeo está unos 165 m antes que en el juego. Moverla cambia los resultados.
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
       - La grada de 4958–5068 m no cabe.
 - [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; el color de los pianos, que en la foto no parece rojo; y los adelantamientos, 70,6 por carrera para un objetivo de 45.
