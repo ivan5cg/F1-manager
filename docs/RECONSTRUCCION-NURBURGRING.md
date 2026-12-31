@@ -1,6 +1,6 @@
 # Reconstrucción del Nürburgring
 
-Trazado de Gran Premio con el Mercedes Arena: vuelta completa en 14 tramos sobre la ortofoto oficial, con peraltes. El eje, la simulación y la meta no se han tocado. Los tramos se ven en la carrera al añadir `?tramos=nurburgring`.
+Trazado de Gran Premio con el Mercedes Arena: vuelta completa en 14 tramos sobre la ortofoto oficial, con peraltes. El eje y la meta no se han tocado, salvo la chicane; la entrada y la salida de boxes de la simulación, sí (abajo). Los tramos se ven en la carrera al añadir `?tramos=nurburgring`.
 
 ![Vistas aéreas](visuales/nurburgring/curvas.webp)
 
@@ -92,10 +92,25 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 ## Boxes
 
 - El carril de OSM pasaba por encima del muro real entre 4660 y 4820 m, y en la carrera los coches lo rozaban. Nueve puntos de `public/assets/env-tracks/nurburgring.json` pasan a donde está el asfalto en la foto (unos 14 m del eje). Lo ven todos los jugadores, también sin `?tramos`.
-- **Descuadres que quedan, sin tocar** (`FILA_GARAJES` y `boxes.entrada` no se cambian):
-  - La simulación entra a boxes en 4464 m y el dibujo se separa en 4353 m. La línea del coche de seguridad de la foto está hacia 4512 m.
-  - La simulación sale en 250 m y el dibujo se une en 357 m.
-  - Los garajes del juego llegan hasta 176 m: la valla exterior de la salida no se dibuja entre 88 y 176 m para no pisarlos.
+- **Entrada y salida** (31-12-2026, **cambia los resultados**). La simulación y el dibujo usan ahora las líneas pintadas de la foto de 2023:
+
+| | Antes: simulación / dibujo | Ahora: simulación | Ahora: dibujo |
+|---|---|---|---|
+| Entrada, línea transversal que cruza pista y carril | 4475 / 4364 m | 4512 m | Se separa entre 4470 y 4530 m |
+| Salida, línea transversal donde acaba la de boxes | 250 / 357 m | 312 m | Acaba en 312 m |
+
+- El carril (`pit` en `public/assets/env-tracks/nurburgring.json`) está calcado entero sobre la foto enderezada, ±1 m. Antes iba hasta 5 m fuera del asfalto en la Hyundai N.
+- Ya no hace falta `boxes.boca`: el carril no se separa antes de la línea de entrada.
+- Con bandera roja, el primero de la fila sigue parando en 225 m (`boxes.fila`), después de los garajes del juego.
+- **Queda sin tocar**: los garajes del juego (`FILA_GARAJES`) llegan hasta 175 m, y la línea de final de limitación de la foto está hacia 78 m. La valla exterior de la salida no se dibuja entre 88 y 176 m para no pisarlos.
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Pole, semillas 1 a 6 (cinco válidas), frente al objetivo de 87,57 s | −0,02 s | 0,00 s |
+| Adelantamientos por carrera, 40 carreras (objetivo, 34; sin calibrar) | 72,3 | 59,1 |
+| Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 16,9 s | 17,4 s |
+| Coches dibujados, 4 carreras: choques / saltos / derrapes / contactos con muros | 22 / 37 / 56 / 0 | 5 / 26 / 38 / 0 |
+
 
 ## Comprobado
 
