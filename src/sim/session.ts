@@ -905,7 +905,7 @@ export class Session {
     return pre > 0 && isRaceKind(this.kind) && (this.t === 0 || this.restartHold) && this.flag === "green" && this.startHold < pre;
   }
   /** Cuánto dura la secuencia: Pre-Start (5 s en 2027+), 5 s de luces y espera de 0,4 a 2,6 s (sin azar). */
-  startHoldMax() { return this.preStartS() + 5.4 + ((this.laps * 37 + this.N * 11) % 23) / 10; }
+  startHoldMax() { return this.preStartS() + 5.4 + ((this.laps * 37 + this.celdas * 11) % 23) / 10; }
   /** Semáforos encendidos ahora mismo (0 a 5): se encienden en la parrilla y se apagan todos a la vez en la salida. */
   startLights() {
     if (!isRaceKind(this.kind) || (this.t > 0 && !this.restartHold) || this.flag !== "green" || this.startHold >= this.startHoldMax()) return 0;
@@ -917,6 +917,8 @@ export class Session {
   lapRefRace: number;
   secPerGrip: number;
   N: number;
+  /** Celdas de la rejilla (`Track.celdas`): N, o N − 1 si la meta parte una en dos minisectores. */
+  private celdas: number;
   fuelPerLap: number;
   laps: number;
   durationS: number; // libres: duración; clasificación: duración de la parte
@@ -1116,6 +1118,7 @@ export class Session {
     this.track = opt.track;
     applyNomination(this.track.def.compuestos, this.track.def.intermedio);
     this.N = this.track.ms.length;
+    this.celdas = this.track.celdas;
     // el último que empieza a PIT_DECIDE m o más de la entrada; antes era siempre el tercero por el final, y en algunos
     // circuitos la orden llegaba a 24 m, con el carril de boxes ya separado de la pista
     this.msParada = this.N - 3;
@@ -1129,6 +1132,7 @@ export class Session {
     this.weather = opt.weather;
     this.water = Float64Array.from(opt.water.length === this.N ? opt.water : new Array(this.N).fill(0));
     this.waterOff = Float64Array.from(opt.waterOff?.length === this.N ? opt.waterOff : this.water);
+    if (this.celdas < this.N) for (const w of [this.water, this.waterOff]) w[this.celdas] = w[0]; // la misma celda
     this.rubber = opt.rubber;
     this.hidden = opt.hidden;
     this.sprintWeekend = opt.sprintWeekend;
@@ -1169,6 +1173,10 @@ export class Session {
         if (v1 >= v0) continue;
         const ke = 0.5 * (MIN_MASS + 30) * (v0 * v0 - v1 * v1), cap = harvestW * (tr.ds / Math.max(10, (v0 + v1) / 2));
         brake[tr.msOfPoint[i]] += Math.min(ERS_ETA * ke, cap) / 1e6;
+      }
+      if (this.celdas < this.N) { // la celda partida por la meta recupera al mismo ritmo a los dos lados
+        const total = brake[0] + brake[this.celdas];
+        for (const i of [0, this.celdas]) brake[i] = total * ms[i].parte!;
       }
       const lift = ms.map((m, i) => harvestMJ * (1 - m.throttle) * this.tRef[i]);
       const off = ms.map((_, i) => brake[i] + ERS_LIFT * lift[i]);
@@ -1280,8 +1288,8 @@ export class Session {
     this._activeAero = this.era.activeAero;
     const moBonus = this.era.moBonus ?? 1;
     this._msMoScale = new Float64Array(this.N);
-    this._msXKm = new Float64Array(this.N);
-    this._msYKm = new Float64Array(this.N);
+    this._msXKm = new Float64Array(this.celdas);
+    this._msYKm = new Float64Array(this.celdas);
     this._msRain = new Float64Array(this.N);
     this._suWk0 = new Float64Array(this.N);
     this._suV0 = new Float64Array(this.N);
@@ -1296,8 +1304,10 @@ export class Session {
       this.sectorMs[m.sector].push(mi);
       if (m.overtake > maxOv) maxOv = m.overtake;
       this._msMoScale[mi] = this._isMo ? clamp((m.vAvg - 190) / 85, 0.35, 1.15) * moBonus : 1;
-      this._msXKm[mi] = m.x / 1000;
-      this._msYKm[mi] = m.y / 1000;
+      if (mi < this.celdas) {
+        this._msXKm[mi] = m.x / 1000;
+        this._msYKm[mi] = m.y / 1000;
+      }
     }
     this._maxOvertake = maxOv;
     let pref = 0;
@@ -1422,8 +1432,8 @@ export class Session {
   }
   avgWater(): number {
     let w = 0;
-    for (let i = 0; i < this.N; i++) w += this.water[i];
-    return w / this.N;
+    for (let i = 0; i < this.celdas; i++) w += this.water[i];
+    return w / this.celdas;
   }
   sectorWater(): number[] {
     const out = [0, 0, 0];
@@ -1843,6 +1853,7 @@ export class Session {
     const evap = evaporation(w);
     const rain = this._msRain;
     const { avg: raining, max: maxR } = rainAtBatch(w, this._msXKm, this._msYKm, rain);
+    if (this.celdas < this.N) rain[this.celdas] = rain[0];
     const water = this.water;
     const waterOff = this.waterOff;
     for (let i = 0; i < this.N; i++) {
@@ -1862,9 +1873,9 @@ export class Session {
     const now = r > 0.4;
     if (now && !this.wasRaining && this.wall - this.lastRainMsg > 120) {
       this.lastRainMsg = this.wall;
-      const wet = this.track.ms.filter((m) => rainAt(this.weather, m.x / 1000, m.y / 1000) > 0.3);
+      const wet = this.track.ms.filter((m) => !m.sigue && rainAt(this.weather, m.x / 1000, m.y / 1000) > 0.3);
       const secs = [...new Set(wet.map((m) => m.sector + 1))].sort();
-      const all = wet.length > this.N * 0.8;
+      const all = wet.length > this.celdas * 0.8;
       const list = secs.length === 1 ? `el sector ${secs[0]}` : `los sectores ${secs.slice(0, -1).join(", ")} y ${secs[secs.length - 1]}`;
       const txt = all ? `🌧️ Empieza a llover en todo el circuito (${r.toFixed(1)} mm/h)` : secs.length === 3 ? `🌧️ Lluvia en zonas de los tres sectores; hay tramos aún secos` : `🌧️ Lluvia en ${list}; el resto sigue seco`;
       this.log({ kind: "weather", text: txt, important: true, code: "lluvia" });
@@ -2154,7 +2165,8 @@ export class Session {
     }
     for (let i = 0; i < this.yellows.length; i++) {
       const y = this.yellows[i];
-      if (y.ms === ms || (y.ms + 1) % this.N === ms || (y.ms - 1 + this.N) % this.N === ms) return y;
+      const d = this.celdaMs(y.ms - ms); // cuántas celdas hay entre las dos
+      if (d === 0 || d === 1 || d === this.celdas - 1) return y;
     }
     return undefined;
   }
@@ -2172,7 +2184,7 @@ export class Session {
     }
     for (let i = 0; i < this.debris.length; i++) {
       const d = this.debris[i];
-      if (d.ms === ms && this.t - d.t0 >= 1.5) return d;
+      if (this.celdaMs(d.ms - ms) === 0 && this.t - d.t0 >= 1.5) return d;
     }
     return undefined;
   }
@@ -3193,6 +3205,14 @@ export class Session {
     return this.track.msOfPoint[pi];
   }
 
+  /** Celda de la rejilla de un minisector (o diferencia entre dos): si la meta parte una, el primero y el último son la misma. */
+  private celdaMs(ms: number) { return ((ms % this.celdas) + this.celdas) % this.celdas; }
+
+  /** El de antes, entero: por delante de una celda partida por la meta va la celda anterior, no su otro trozo. */
+  private msAnterior(m: Minisector): Minisector {
+    return this.track.ms[(m.i - (m.sigue ? 2 : 1) + this.N) % this.N];
+  }
+
   /** Cronometraje por sectores (como en las pantallas de tiempos). */
   private sectorTiming(c: Car, k: number, ms: number) {
     const j = ms === this.secStart[1] ? 0 : ms === this.secStart[2] ? 1 : ms === 0 ? 2 : -1;
@@ -3223,16 +3243,21 @@ export class Session {
     const qk = this.kind === "Q" || this.kind === "SQ" ? QUALI_NOISE : 1;
     const sigma = 0.0035 * qk * (1.25 - c.d.regularidad / 100) * (1 + this.water[ms] * 0.6);
     // cada coche aparta agua de la trazada: así se abre la línea seca
-    if (this.water[ms] > 0) this.water[ms] *= 1 - CAR_DRY * Math.min(1, c.v / 60);
+    // (al pasar por la meta en mitad de una celda no se entra en otra: solo cambia de vuelta. En la salida, sí se entra)
+    const sigue = m.sigue && k > 0, ruidoVuelta = c.lapNoise ?? 0;
+    if (this.water[ms] > 0 && !sigue) {
+      this.water[ms] *= 1 - CAR_DRY * Math.min(1, c.v / 60);
+      if (m.parte) this.water[this.celdas - ms] = this.water[ms];
+    }
     if (ms === 0) c.lapNoise = this.rng.gauss(0, LAP_NOISE * qk * (1.25 - c.d.regularidad / 100) * (1 + this.water[ms] * 0.6));
-    c.noise = this.rng.gauss(0, sigma) + (c.lapNoise ?? 0);
+    c.noise = (sigue ? c.noise - ruidoVuelta : this.rng.gauss(0, sigma)) + (c.lapNoise ?? 0);
     this.sectorTiming(c, k, ms);
 
     if (ms === 0) {
       const lap = k / this.N;
       if (isRaceKind(this.kind)) this.raceLine(c, k, lap);
       else this.sessionLine(c, k);
-      if (c.loc !== "track") return;
+      if (c.loc !== "track" || sigue) return;
     }
     const y2027 = (this.opt.year ?? 2026) >= 2027;
     c.xMode = this.era.activeAero && m.xZone && this.xModeAllowed(c);
@@ -4332,10 +4357,10 @@ export class Session {
     const grip = clamp((clean(c, wAtt) / clean(a, water) - 1) * 100 * this.secPerGrip, -3, 5) * (lap1 ? 0.5 : 1);
     // la recta anterior, cada uno con lo que llevaba: rebufo, modo adelantamiento (también el de delante si va en tren),
     // batería, motor, resistencia y peso
-    const prev = this.track.ms[(m.i - 1 + this.N) % this.N];
+    const prev = this.msAnterior(m);
     // (el que va a atacar se mete detrás en la recta a por el rebufo, aunque viniera abierto de la curva anterior)
     const prevAid = this.era.ayuda === "mo" ? prev.xZone : prev.drs;
-    const onStraight = (x: Car) => { const d = x.drs, dl = x.aheadDl, o = x.offLine; x.drs = x.drsEligible && prevAid && (this.era.ayuda !== "mo" || x.soc > 0.05); if (x === c) { x.aheadDl = 0; x.offLine = 0; } const t = this.msTime(x, prev, this.water[prev.i]).t; x.drs = d; x.aheadDl = dl; x.offLine = o; return t; };
+    const onStraight = (x: Car) => { const d = x.drs, dl = x.aheadDl, o = x.offLine; x.drs = x.drsEligible && prevAid && (this.era.ayuda !== "mo" || x.soc > 0.05); if (x === c) { x.aheadDl = 0; x.offLine = 0; } const t = this.msTime(x, prev, this.water[prev.i]).t / (prev.parte ?? 1); x.drs = d; x.aheadDl = dl; x.offLine = o; return t; };
     const straight = onStraight(a) - onStraight(c);
     const skill = (c.d.ataque - a.d.defensa) / 100;
     const hardC = this.hard(c, a), hardA = this.hard(a, c);
@@ -4395,7 +4420,7 @@ export class Session {
    * activo, modo adelantamiento en la recta anterior), la que hace falta ahí y lo que gana en esa recta. Sin azar.
    */
   private outlookAt(c: Car, a: Car, m: Minisector, extra: number): { adv: number; need: number; straight: number; mode: "normal" | "defend" | "yield" } {
-    const prev = this.track.ms[(m.i - 1 + this.N) % this.N];
+    const prev = this.msAnterior(m);
     const keep = (x: Car) => ({ fg: x.followGap, ah: x.aheadId, drs: x.drs, n: x.noise, dl: x.aheadDl, off: x.offLine });
     const put = (x: Car, k: { fg: number; ah: number; drs: boolean; n: number; dl?: number; off?: number }) => { x.followGap = k.fg; x.aheadId = k.ah; x.drs = k.drs; x.noise = k.n; x.aheadDl = k.dl; x.offLine = k.off; };
     const kc = keep(c), ka = keep(a);
@@ -4410,7 +4435,7 @@ export class Session {
     const prevAid = this.era.ayuda === "mo" ? prev.xZone : prev.drs;
     c.followGap = 0.3; c.aheadId = a.id; c.drs = moOn && prevAid && (this.era.ayuda !== "mo" || c.soc > 0.05); c.aheadDl = 0; c.offLine = 0;
     a.followGap = ka.fg; a.drs = a.drsEligible && prevAid && (this.era.ayuda !== "mo" || a.soc > 0.05);
-    const straight = this.msTime(a, prev, this.water[prev.i]).t - this.msTime(c, prev, this.water[prev.i]).t;
+    const straight = (this.msTime(a, prev, this.water[prev.i]).t - this.msTime(c, prev, this.water[prev.i]).t) / (prev.parte ?? 1);
     put(c, kc); put(a, ka);
     const adv = grip + PASS_KS * straight + (c.d.ataque - a.d.defensa) / 100 + (this.hard(c, a) ? RISK_ADV : 0);
     const mode = this.fightMode(a);

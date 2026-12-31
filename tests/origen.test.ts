@@ -18,7 +18,7 @@ const mexico = circuit("mexico").track, L = mexico.length, N = mexico.ms.length,
 const mod = (x: number, m: number) => ((x % m) + m) % m;
 const punto = (t: Track, s: number) => { const i = Math.floor(mod(s, t.length) / t.ds) % t.xs.length, j = (i + 1) % t.xs.length, w = mod(s, t.length) / t.ds - i; return [t.xs[i] + (t.xs[j] - t.xs[i]) * w, t.ys[i] + (t.ys[j] - t.ys[i]) * w]; };
 /** Límites (m) de los minisectores de las partidas de main: iguales y contados desde la meta de entonces. */
-const msDeMain = (t: Track) => limitesMs(t.xs.length, t.ms.length, 0, 0).map((x) => x * t.ds);
+const msDeMain = (t: Track) => limitesMs(t.xs.length, t.celdas, 0).lim.map((x) => x * t.ds);
 /** El mismo circuito con la meta `m` metros más atrás (o más adelante, en negativo). */
 function conMetaEn(id: string, m: number) {
   const { def, track: t } = circuit(id), n = t.xs.length, k = Math.round(m / t.ds), d = structuredClone(def);
@@ -79,7 +79,7 @@ const META_GUARDADA: Record<string, Origen> = {
 };
 
 for (const id of ["mexico", "baku", "miami", "monaco", "melbourne", "jeddah"]) for (const n of [...MOMENTOS, ...(id === "mexico" ? [] : ["llegando-a-la-parrilla"]), ...(id === "mexico" || id === "baku" ? [] : ["espera-en-parrilla"]), ...(id === "monaco" || id === "melbourne" || id === "jeddah" ? ["fila-roja"] : []), ...(id === "melbourne" || id === "jeddah" ? ["tras-la-espera"] : [])]) test(`${id}, instantánea de main «${n}»: cada coche donde estaba, con sus vueltas y sus tiempos`, () => {
-  const { track } = circuit(id), L = track.length, N = track.ms.length, D = desfaseMeta(track);
+  const { track } = circuit(id), L = track.length, N = track.ms.length, NA = track.celdas, D = desfaseMeta(track); // (NA: los minisectores de main)
   // las casillas van con la línea de salida: en México y Miami no se movió, y en Bakú, Mónaco, Melbourne y Yeda sí
   const G = id === "baku" || id === "monaco" || id === "melbourne" || id === "jeddah" ? track.salida : D;
   const horas = JSON.parse(readFileSync(carpeta(id) + "horas.json", "utf8")) as Record<string, Record<string, Record<string, number>>>;
@@ -114,7 +114,7 @@ for (const id of ["mexico", "baku", "miami", "monaco", "melbourne", "jeddah"]) f
     if (o.msK < 0) continue;
     assert.equal(c.msK, entre ? vueltas * N : Math.floor(c.s / L) * N + s.msIndexAt(c.s), quien);
     if (entre) { // la vuelta está cerrada, a su hora si está parado o, si va en marcha, a la que pasará por la de ahora
-      const cerro = o.crossArr[vueltas * N - o.crossFrom], x = c.cross[vueltas * N];
+      const cerro = o.crossArr[vueltas * NA - o.crossFrom], x = c.cross[vueltas * N];
       assert.ok(s.lapsDone(c) === vueltas && c.lapStart === (o.lapStart > 0 ? x : 0), quien);
       assert.ok(o.pit || o.redQ ? x === cerro : x > cerro && x < a.t + 1.2, `${quien}: ${x}, y cerró a las ${cerro}`);
     }
@@ -126,7 +126,7 @@ for (const id of ["mexico", "baku", "miami", "monaco", "melbourne", "jeddah"]) f
     // la hora a la que pasó por la meta nueva, frente a la medida en aquella carrera
     for (const [v, t] of Object.entries(horas[n]?.[o.id] ?? {})) {
       const x = c.cross[+v * N];
-      if (x !== undefined && +v * N > o.crossFrom) assert.ok(Math.abs(x - t) < 2.5, `${quien}, vuelta ${v}: ${x} y pasó a las ${t}`);
+      if (x !== undefined && +v * NA > o.crossFrom) assert.ok(Math.abs(x - t) < 2.5, `${quien}, vuelta ${v}: ${x} y pasó a las ${t}`);
       if (n === "entre-metas" && cierran.has(o.id) && +v === s.lapsDone(c)) assert.ok(Math.abs(x - t) < 0.05 && c.lapStart === x, `${quien}: cierra la vuelta a su hora`);
     }
   }
@@ -226,16 +226,18 @@ test("agua, amarillas y restos se quedan en su sitio de la pista", () => {
     assert.ok(centro >= z.s0 && centro < z.s1);
     assert.equal(b.yellows[i].until, y.until);
   });
-  const charco = mexico.ms.map((m) => (m.i === 0 ? 1 : 0)), movido = mueveAgua(mexico, charco, D);
-  // los minisectores no se mueven con la meta: el primero de entonces es, entero, el segundo de ahora
-  assert.deepEqual(movido, mexico.ms.map((m) => (m.i === 1 ? 1 : 0)));
+  const charco = Array.from({ length: mexico.celdas }, (_, i) => (i === 0 ? 1 : 0)), movido = mueveAgua(mexico, charco, D);
+  // los minisectores no se mueven con la meta: el primero de entonces es, entero, el tercero de ahora (el primero de
+  // ahora es lo que queda, tras la meta, del que esta parte)
+  assert.deepEqual(movido, mexico.ms.map((m) => (m.i === 2 ? 1 : 0)));
   // la pista que dejó la sesión anterior del día
   const { def } = circuit("mexico"), st = newWeekend(def.ronda, def, TEAMS, 1);
   for (const d of st.days) d.scenario = "seco";
   st.cierre = { kind: "FP1", day: 0, clock: 13 * 60, water: charco, waterOff: charco, rubber: 0.3 };
   const moja = (t: Track) => new Weekend(st, t, TEAMS, "-").conditions(0, 13 * 60).water.map((x) => x > 0.01);
-  assert.deepEqual(moja(mexico).slice(0, 4), [false, true, false, false]);
-  st.cierre.origen = origenDe(mexico);
+  assert.deepEqual(moja(mexico).slice(0, 4), [false, false, true, false]);
+  const partida = mexico.ms.map((m) => (m.parte ? 1 : 0));
+  Object.assign(st.cierre, { origen: origenDe(mexico), water: partida, waterOff: partida });
   assert.deepEqual(moja(mexico).slice(0, 4), [true, false, false, false]);
 });
 

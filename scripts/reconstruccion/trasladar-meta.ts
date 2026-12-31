@@ -70,13 +70,21 @@ const dCurva=maximo((a,b)=>Math.abs(p0.curv[a]-p1.curv[b])),dRef=Math.abs(p0.ref
 if(dCurva>.002||dMu>.01)throw Error(`Cambiaría la física: curvatura ${dCurva.toFixed(4)} 1/m, agarre ${(100*dMu).toFixed(1)} %`);
 if(dEje>(curvo?.05:.02)||dLargo>(curvo?.3:.02)||Math.hypot(t0.cx-t1.cx,t0.cy-t1.cy)>.02)throw Error(`El eje se movería ${dEje.toFixed(3)} m de lado y ${dLargo.toFixed(3)} a lo largo`);
 
-// Las zonas de adelantamiento y de Modo X, y las detecciones, en el mismo sitio de la pista. Si la meta queda a media celda,
-// alguna puede correrse unos metros junto a ella (src/sim/track.ts, `giroDe`): se dice cuántos.
+// Las zonas de adelantamiento y de Modo X, y las detecciones, en el mismo sitio de la pista, aunque la meta caiga dentro de
+// una celda (src/sim/track.ts, `limitesMs`).
 const en=(p:any,i:number)=>p.ms[p.msOfPoint[i]],distintos=(k:string)=>{let m=0;for(let i=0;i<n;i++)if(Math.abs(Number(en(p0,mod(i-pasos,n))[k])-Number(en(p1,i)[k]))>.02)m+=ds;return m};
-const suma=(p:any)=>p.ms.reduce((a:number,m:any)=>a+m.overtake,0),deteccion=(k:string)=>p1.ms.filter((m:any)=>m[k]).reduce((a:number,m:any)=>Math.max(a,Math.min(...p0.ms.filter((x:any)=>x[k]).map((x:any)=>Math.abs(mod(m.s0-S-x.s0+L/2,L)-L/2)))),0);
+const suma=(p:any)=>p.ms.reduce((a:number,m:any)=>a+(m.sigue?0:m.overtake),0);
+// Compara también el número de marcas: buscar solo la más cercana no detectaría una que desaparece.
+function deteccion(k:string) {
+  const puntos=(p:any,delta:number)=>p.ms.filter((m:any)=>m[k]&&!m.sigue).map((m:any)=>mod(Math.round(m.s0/p.ds)-delta,n)).sort((a:number,b:number)=>a-b);
+  const antes=puntos(p0,0),despues=puntos(p1,pasos);
+  if(antes.length!==despues.length)throw Error(`Cambiaría el número de marcas de ${k}: ${antes.length} → ${despues.length}`);
+  return Math.max(0,...antes.map((x:number,i:number)=>Math.abs(x-despues[i])*ds));
+}
 const dSuma=Math.abs(suma(p0)-suma(p1)),dZonas=["overtake","xZone","drs"].map(distintos),dDet=["moDetect","drsDetect"].map(deteccion);
 // (perder o repetir una frenada mueve la suma más de esto; el redondeo de una que está en el umbral justo, 0,13 en Bakú)
 if(dSuma>.2)throw Error(`Cambiarían las zonas de adelantamiento: suman ${suma(p0).toFixed(2)} y sumarían ${suma(p1).toFixed(2)}`);
+if(Math.max(deteccion("overtake"),dZonas[1],dZonas[2],...dDet)>0)throw Error(`Se moverían zonas de adelantamiento, Modo X, DRS o detecciones`);
 
 // 4. Tramos. Se busca el metro de cada pieza en el eje para saber a qué mitad va.
 const medir=(ps:Perfil[],t:any,curv:ArrayLike<number>)=>(medirCalzada(intervalos(ps.map(crearTramo),id,t.n,t.ds).lista,t,curv) as any).bordes as Float32Array[];

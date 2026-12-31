@@ -20,6 +20,13 @@ export const MIN_MASS = 768;
 
 export interface Minisector {
   i: number;
+  /**
+   * Si la meta cae dentro de una celda de la rejilla, el primer minisector y el último son sus dos trozos: comparten lo
+   * que describe la celda (velocidad, zonas, viento, agua) y se reparten lo que se suma (tiempo, energía). `parte` es la
+   * fracción de la celda que toca a cada uno y `sigue` marca el primero, que continúa el último de la vuelta anterior.
+   */
+  parte?: number;
+  sigue?: true;
   s0: number; // inicio (m)
   s1: number;
   sector: number; // 0,1,2
@@ -60,8 +67,10 @@ export interface Track {
   curv: Float64Array;
   ms: Minisector[];
   msOfPoint: Int32Array;
-  /** Rejilla de los minisectores: metros de la meta al ancla, y celda del minisector 0 (ver `limitesMs`). */
-  rejilla: { ancla: number; giro: number };
+  /** Celdas de la rejilla: tantas como minisectores, o una menos si la meta parte una (ver `limitesMs`). */
+  celdas: number;
+  /** Metros de la meta al ancla de la rejilla. */
+  rejilla: number;
   /**
    * Boxes. `zona`: dónde están los garajes (null en un circuito sin datos). `boca`: metros antes de la entrada en los que
    * el carril ya va separado de la pista, y desde ella no se puede entrar (0 si se separan en la propia entrada).
@@ -505,40 +514,26 @@ function zonasDe(base: LapSimResult, curvas: Curva[], ds: number, N: number, anc
   return zonas;
 }
 
-/** Un minisector más corto que esto (m) no compensa: se deja que una zona se corra esos metros. */
-const MS_MIN = 20;
 /**
- * Límites de los minisectores, en puntos desde la meta. Son los de las celdas, salvo uno: la vuelta tiene que empezar en
- * un minisector, así que el límite de antes o el de después de la meta se lleva a ella. `giro` es la celda que queda como
- * minisector 0. Con la meta en el ancla, los minisectores son las celdas.
+ * Límites de los minisectores, en puntos desde la meta: los de las `C` celdas de la rejilla, contadas desde el ancla, más
+ * la propia meta. La vuelta tiene que empezar en un minisector: si la meta cae dentro de una celda, la parte en dos y hay
+ * `C + 1`. Así ninguna zona se corre. `primera` es la celda en la que empieza la vuelta, y `desde`, dónde empieza cada
+ * celda a partir de ella (la partida, en negativo) y dónde acaba la última.
  */
-export function limitesMs(n: number, N: number, ancla: number, giro: number): number[] {
-  const celdas = celdasDe(n, N), a = ((ancla % n) + n) % n;
-  return Array.from({ length: N + 1 }, (_, k) => (k === 0 ? 0 : k === N ? n : (a + celdas[(giro + k) % N]) % n));
-}
-
-/** Cuál de los dos límites se lleva a la meta: el que menos cambie las zonas de sitio y, a igualdad, el más cercano. */
-function giroDe(zonas: Zona[], n: number, ds: number, ancla: number): number {
-  const N = zonas.length, celdas = celdasDe(n, N), p = (((-ancla) % n) + n) % n; // la meta, desde el ancla
-  let c = 0;
-  while (celdas[c + 1] <= p) c++;
-  const antes = p - celdas[c], despues = celdas[c + 1] - p;
-  // metros de zona que cambian si el límite entre la celda anterior y `k` se corre `d` puntos
-  const coste = (k: number, d: number) => {
-    const a = zonas[(k - 1 + N) % N], b = zonas[k % N];
-    return d * (+(a.xZone !== b.xZone) + +(a.drs !== b.drs) + +(a.overtake !== b.overtake) + +b.moDetect + +b.drsDetect);
-  };
-  if (Math.min(antes, despues) * ds < MS_MIN) return antes <= despues ? c : (c + 1) % N;
-  const x = coste(c, antes), y = coste(c + 1, despues);
-  return x < y || (x === y && antes <= despues) ? c : (c + 1) % N;
+export function limitesMs(n: number, C: number, ancla: number): { lim: number[]; primera: number; desde: number[] } {
+  const celdas = celdasDe(n, C), p = (((-ancla) % n) + n) % n; // la meta, desde el ancla
+  let primera = 0;
+  while (celdas[primera + 1] <= p) primera++;
+  const desde = Array.from({ length: C + 1 }, (_, k) => celdas[(primera + k) % C] + (primera + k >= C ? n : 0) - p);
+  return { lim: [0, ...desde.slice(1).filter((x) => x < n), n], primera, desde };
 }
 
 /**
  * Minisectores en los que empiezan el segundo y el tercer sector: los de los tercios de la rejilla, para que las líneas de
  * cronometraje tampoco se muevan con la meta. Si la meta se ha ido más allá de una de ellas, los tercios de la vuelta.
  */
-export function iniciosSector(N: number, giro: number): [number, number] {
-  const a = Math.ceil(N / 3), b = Math.ceil((2 * N) / 3), s1 = (a - giro + N) % N, s2 = (b - giro + N) % N;
+export function iniciosSector(C: number, primera: number): [number, number] {
+  const a = Math.ceil(C / 3), b = Math.ceil((2 * C) / 3), s1 = (a - primera + C) % C, s2 = (b - primera + C) % C;
   return s1 > 0 && s1 < s2 ? [s1, s2] : [a, b];
 }
 
@@ -584,18 +579,18 @@ export function buildTrack(def: any): Track {
   const base = lapSimRun(curv, ds, car, baseBuf, undefined, true) as LapSimResult;
   def.minisectores = Math.max(18, Math.round(length / 150));
   const N = def.minisectores as number;
-  const msOfPoint = new Int32Array(n);
+  const msOfPoint = new Int32Array(n), celdaDe = new Int32Array(n); // la celda, contada desde la de la meta
   const curvas = curvasDe(base.v, curv, ds, length);
   // `rejilla` (m): de la meta al ancla de la rejilla, en el sentido de la marcha (negativo: el ancla queda antes). Lo
   // escribe trasladar-meta.ts
   const ancla = Math.round((def.rejilla ?? 0) / ds);
-  const zonas = zonasDe(base, curvas, ds, N, ancla), giro = giroDe(zonas, n, ds, ancla);
-  const bounds = limitesMs(n, N, ancla, giro), [sector2, sector3] = iniciosSector(N, giro);
-  for (let k = 0; k < N; k++) for (let i = bounds[k]; i < bounds[k + 1]; i++) msOfPoint[i] = k;
+  const zonas = zonasDe(base, curvas, ds, N, ancla), { lim, primera, desde: bounds } = limitesMs(n, N, ancla);
+  const M = lim.length - 1, [sector2, sector3] = iniciosSector(N, primera);
+  for (let k = 0; k < M; k++) for (let i = lim[k]; i < lim[k + 1]; i++) { msOfPoint[i] = k; celdaDe[i] = k % N; }
 
   const sumMs = (dt: Float64Array) => {
     const out = new Array(N).fill(0);
-    for (let i = 0; i < n; i++) out[msOfPoint[i]] += dt[i];
+    for (let i = 0; i < n; i++) out[celdaDe[i]] += dt[i];
     return out;
   };
   const tGrid = GRIP_GRID.map((gs) => sumMs(lapSimRun(curv, ds, car, buf, gs).dt));
@@ -611,7 +606,7 @@ export function buildTrack(def: any): Track {
     const v = base.v[i];
     const lat = Math.abs(base.ay[i]) * v * base.dt[i];
     const lon = base.ax[i] * v * base.dt[i];
-    const k = msOfPoint[i];
+    const k = celdaDe[i];
     eF[k] += lat * 0.55 + Math.max(0, -lon) * 0.6;
     eR[k] += lat * 0.45 + Math.max(0, lon) * 1.0 + Math.max(0, -lon) * 0.4;
     // a fondo: aceleración positiva y casi sin curva
@@ -622,7 +617,7 @@ export function buildTrack(def: any): Track {
   const hxW = new Array(N).fill(0), hyW = new Array(N).fill(0), hW = new Array(N).fill(0);
   const aeroFrac = (v: number) => { const df = 0.5 * car.rho * car.clA * v * v; return df / (car.mass * 9.81 + df); };
   for (let i = 0; i < n; i++) {
-    const k = msOfPoint[i];
+    const k = celdaDe[i];
     vMin[k] = Math.min(vMin[k], base.v[i]);
     if (Math.abs(base.ay[i]) > 8) { aeroW[k] += aeroFrac(base.v[i]) * base.dt[i]; aeroT[k] += base.dt[i]; }
     const j = (i + 1) % n, dx = xs[j] - xs[i], dy = ys[j] - ys[i], dl = Math.hypot(dx, dy) || 1;
@@ -636,11 +631,11 @@ export function buildTrack(def: any): Track {
   const gSens = t0.map((t, k) => t - tG[k]);
   const maxSens = Math.max(...gSens.map((s, k) => s / t0[k]));
   for (let k = 0; k < N; k++) {
-    const mid = Math.floor((bounds[k] + bounds[k + 1]) / 2), zona = zonas[(giro + k) % N];
+    const mid = (Math.floor((bounds[k] + bounds[k + 1]) / 2) + n) % n, zona = zonas[(primera + k) % N];
     ms.push({
       i: k,
-      s0: bounds[k] * ds,
-      s1: bounds[k + 1] * ds,
+      s0: lim[k] * ds,
+      s1: lim[k + 1] * ds,
       sector: k < sector2 ? 0 : k < sector3 ? 1 : 2,
       tByGrip: tGrid.map((row) => row[k]),
       dPower: t0[k] - tPow[k],
@@ -663,6 +658,20 @@ export function buildTrack(def: any): Track {
       x: xs[mid],
       y: ys[mid],
     });
+  }
+  if (M > N) {
+    // la meta parte una celda: se reparte por tiempo lo que se suma. La detección es donde empieza la celda
+    const c = ms[0];
+    let t = 0;
+    for (let i = 0; i < lim[1]; i++) t += base.dt[i];
+    let total = t;
+    for (let i = lim[N]; i < n; i++) total += base.dt[i];
+    const trozo = (parte: number): Minisector => ({
+      ...c, parte, tByGrip: c.tByGrip.map((x) => x * parte), dPower: c.dPower * parte, dDrag: c.dDrag * parte, dMass: c.dMass * parte,
+      energyF: c.energyF * parte, energyR: c.energyR * parte,
+    });
+    ms[0] = { ...trozo(t / total), sigue: true, drsDetect: false, moDetect: false };
+    ms.push({ ...trozo(1 - t / total), i: N, s0: lim[N] * ds, s1: lim[M] * ds, sector: 2 });
   }
   // calle de boxes: longitud para que la pérdida neta en carrera (con parada de 2,4 s y tramo saltado a ~1,07× pole) sea la del circuito
   const pitLim = def.boxes.limite / 3.6;
@@ -695,7 +704,8 @@ export function buildTrack(def: any): Track {
     curv,
     ms,
     msOfPoint,
-    rejilla: { ancla: ancla * ds, giro },
+    celdas: N,
+    rejilla: ancla * ds,
     pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, boca: def.boxes.boca ?? 0, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida) },
     abrasiveness: def.abrasividad,
     refLap: base.time,
