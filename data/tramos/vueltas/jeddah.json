@@ -1,93 +1,99 @@
 {
+  "jeddah-00": {
+    "fin": 72,
+    "zoom": 19,
+    "titulo": "Entrada a boxes y recta de meta (desde la meta)",
+    "camara": 36
+  },
   "jeddah-01": {
-    "fin": 363,
+    "fin": 435,
     "zoom": 19,
     "titulo": "Recta de meta",
-    "camara": 282
+    "camara": 354
   },
   "jeddah-02": {
-    "fin": 825,
+    "fin": 897,
     "zoom": 19,
     "titulo": "Curvas 1 a 3",
-    "camara": 510
+    "camara": 582
   },
   "jeddah-03": {
-    "fin": 1185,
+    "fin": 1257,
     "zoom": 19,
     "titulo": "Curva 4",
-    "camara": 984
+    "camara": 1056
   },
   "jeddah-04": {
-    "fin": 1635,
+    "fin": 1707,
     "zoom": 19,
     "titulo": "Curvas 5 a 7",
-    "camara": 1410
+    "camara": 1482
   },
   "jeddah-05": {
-    "fin": 2061,
+    "fin": 2133,
     "zoom": 19,
     "titulo": "Curvas 8 a 12",
-    "camara": 1620
+    "camara": 1692
   },
   "jeddah-06": {
-    "fin": 2526,
+    "fin": 2598,
     "zoom": 19,
     "titulo": "Curva 13, principio",
-    "camara": 2391
+    "camara": 2463
   },
   "jeddah-07": {
-    "fin": 2901,
+    "fin": 2973,
     "zoom": 19,
     "titulo": "Curva 13, salida, y recta norte",
-    "camara": 2655
+    "camara": 2727
   },
   "jeddah-08": {
-    "fin": 3255,
+    "fin": 3327,
     "zoom": 19,
     "titulo": "Curvas 14 a 17",
-    "camara": 3060
+    "camara": 3132
   },
   "jeddah-09": {
-    "fin": 3717,
+    "fin": 3789,
     "zoom": 19,
     "titulo": "Curvas 18 y 19",
-    "camara": 3336
+    "camara": 3408
   },
   "jeddah-10": {
-    "fin": 4164,
+    "fin": 4236,
     "zoom": 19,
     "titulo": "Curvas 20 y 21",
-    "camara": 3720
+    "camara": 3792
   },
   "jeddah-11": {
-    "fin": 4533,
+    "fin": 4605,
     "zoom": 19,
     "titulo": "Curvas 22 a 24",
-    "camara": 4290
+    "camara": 4362
   },
   "jeddah-12": {
-    "fin": 4947,
+    "fin": 5019,
     "zoom": 19,
     "titulo": "Curva 25 y paseo marítimo",
-    "camara": 4794
+    "camara": 4866
   },
   "jeddah-13": {
-    "fin": 5355,
+    "fin": 5427,
     "zoom": 19,
     "titulo": "Curva 26",
-    "camara": 5139
+    "camara": 5211
   },
   "jeddah-14": {
-    "fin": 5772,
+    "fin": 5844,
     "zoom": 19,
     "titulo": "Curva 27",
-    "camara": 5520,
+    "camara": 5592,
     "anchoMax": 19
   },
   "jeddah-15": {
     "fin": 6183,
     "zoom": 19,
-    "titulo": "Entrada a boxes y recta de meta",
-    "camara": 5949
+    "titulo": "Entrada a boxes y recta de meta (hasta la meta)",
+    "camara": 6021
   }
 }
