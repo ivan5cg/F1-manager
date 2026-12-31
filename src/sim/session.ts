@@ -2233,7 +2233,7 @@ export class Session {
     this.log({ kind: "control", text: `🟥 BANDERA ROJA — ${why}. Carrera suspendida: todos despacio al pit-lane, en fila en el fast lane. Se pueden cambiar neumáticos y el morro.`, pause: true, important: true, code: "roja" });
     // la fila del fast lane, en el orden de carrera: el líder delante, junto a la salida del pit-lane
     const tr = this.track, L = this.L;
-    const laneDist = L - tr.pit.entry + tr.pit.exit;
+    const laneDist = L - tr.pit.entry + tr.pit.fila;
     const ord0 = this.order().filter((c) => c.loc === "track" || c.loc === "pit" || c.loc === "lane_out");
     // los doblados se ponen delante de la fila (junto a la salida): al reanudarse salen los primeros para desdoblarse
     const leadS = ord0[0]?.s ?? 0;

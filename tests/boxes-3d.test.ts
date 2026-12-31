@@ -521,6 +521,16 @@ test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado"
   assert.ok(debajo > 5, "pasa por debajo de la calzada");
 });
 
+test("bandera roja en Yas Marina: la fila para antes del túnel de salida", () => {
+  const { T, track, sess, R } = monta("yasmarina");
+  while (sess.leaderLap < 3) sess.step();
+  sess.redFlag("prueba");
+  const cola = sess.cars.filter((c: any) => c.redQ);
+  assert.ok(cola.length > 15);
+  for (const c of cola) assert.ok(c.redQ.at - c.redQ.entry <= T.L - track.pit.entry + T.pitTunnel.s0, `${c.d.abrev} queda dentro del túnel`);
+  assert.ok(R.dFila < R.dSalida);
+});
+
 test("3D: cola ante el semáforo rojo del pit-lane sin solapes y arranque en orden al ponerse verde", () => {
   const { sess, paso, R } = monta("silverstone", "Q");
   sess.preOpen = 75;

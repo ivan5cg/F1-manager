@@ -74,8 +74,9 @@ export interface Track {
   /**
    * Boxes. `zona`: dónde están los garajes (null en un circuito sin datos). `boca`: metros antes de la entrada en los que
    * el carril ya va separado de la pista, y desde ella no se puede entrar (0 si se separan en la propia entrada).
+   * `fila`: metro junto al que para la fila de la bandera roja; es la salida, salvo donde queda tras un túnel (Yas Marina).
    */
-  pit: { entry: number; exit: number; boca: number; laneLength: number; limit: number; zona: ZonaGarajes | null };
+  pit: { entry: number; exit: number; fila: number; boca: number; laneLength: number; limit: number; zona: ZonaGarajes | null };
   abrasiveness: number;
   refLap: number;
   /** Urbano (Mónaco, Singapur, Bakú, Las Vegas): sin escapatorias y, sin anchura real, más estrecho. */
@@ -706,7 +707,7 @@ export function buildTrack(def: any): Track {
     msOfPoint,
     celdas: N,
     rejilla: ancla * ds,
-    pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, boca: def.boxes.boca ?? 0, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida) },
+    pit: { entry: length - def.boxes.entrada, exit: def.boxes.salida, fila: def.boxes.fila ?? def.boxes.salida, boca: def.boxes.boca ?? 0, laneLength, limit: pitLim, zona: zonaGarajes(def.id, length, length - def.boxes.entrada, def.boxes.salida, def.boxes.salidaLenta) },
     abrasiveness: def.abrasividad,
     refLap: base.time,
     street, urban, wReal, wr,
