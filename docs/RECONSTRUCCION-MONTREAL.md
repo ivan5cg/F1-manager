@@ -120,7 +120,7 @@ Medidas en la foto de 2022 (0,1 m por píxel en origen, leída a zoom 19) y cont
 
 - **La causa era la escapatoria, no el río.** El motor retira la grada que queda dentro de la escapatoria: 34 m de `runoffZones` en la horquilla y unos 20 m automáticos en las primeras curvas. El agua del juego sí está más cerca que la de OpenStreetMap (su rejilla es de 53 m), pero en su sitio ninguna grada la toca. No se ha tocado el agua ni el terreno.
 - **Las dos gradas del metro 354 y 396** se sustituyen por `straightStands`: la de 354 es una copia exacta de la de OpenStreetMap, para que se procese después de la de 396. El fondo de esta se recorta a 19 m porque los últimos 3 m pisaban el agua dibujada, que no coincide con la del entorno (hasta unos 26 m).
-- **Escapatoria**: 0 en 345–480 m y en 2600–2840 m por la izquierda, salvo 4 en 2700–2710 m. La defensa se coloca con `wallMargins`.
+- **Escapatoria**: 0 en 345–480 m y en 2600–2840 m por la izquierda, salvo 47 en 2707–2710 m. La defensa se coloca con `wallMargins`.
 - **Lo que falta de largo**: unos 40 m del extremo norte de la grada este y 14 m de la oeste. El motor descarta sin avisar una grada recta que comparta metros con otra del mismo lado, y la grada del norte (la de 2705 m, a 97 m) ocupa 2682–2729 m.
 - El juego las dibuja con cubierta y la del oeste es descubierta.
 
@@ -128,13 +128,14 @@ Defensa de fuera sin reconstrucción, en metros desde el borde del asfalto (la r
 
 | Metro | Real | Juego |
 |---|---|---|
-| 330 · 360 · 400 · 440 · 480 | 10,9 · 11,2 · 5,5 · 4,7 · 4,8 | 16,1 · 11,6 · 8,3 · 4,2 · 3,6 |
-| 2620 · 2650 · 2680 | 3,9 · 3,5 · 3,7 | 3,0 · 3,0 · 2,2 |
-| 2700 · 2710 (vértice) | 48,8 · 57,5 | 20,3 · 22,9 |
-| 2730 · 2770 · 2800 · 2840 | 3,7 · 1,2 · 5,8 · 9,2 | 4,6 · 1,6 · 3,0 · 7,8 |
+| 330 · 360 · 400 · 440 · 480 | 10,9 · 11,2 · 5,5 · 4,7 · 4,8 | 16,7 · 12,2 · 8,8 · 4,3 · 3,9 |
+| 2620 · 2650 · 2680 | 3,9 · 3,5 · 3,7 | 3,4 · 3,4 · 3,9 |
+| 2700 · 2710 (vértice) | 48,8 · 57,5 | 29,5 · 33,9 (máximo 36,2 en 2704) |
+| 2730 · 2770 · 2800 · 2840 | 3,7 · 1,2 · 5,8 · 9,2 | 9,3 · 2,2 · 5,3 · 8,1 |
 
-- **Límite del motor en el vértice**: la defensa real rodea una plaza asfaltada de unos 55 m. El juego llega a 20–23 m porque `suavizarMuro` solo deja que la defensa se separe 0,72 m por cada metro de pista, y las gradas vecinas necesitan que a 2681 y 2732 m esté cerca. Antes llegaba a 35 m, con las gradas retiradas. Pasar de ahí pide cambiar el motor.
-- El editor avisa de un solape de márgenes entre 2810 y 2860 m: la zona nueva se suma a la de 2800–3840 m, que ya estaba. No impide guardar.
+- **La plaza del vértice**: en la ortofoto es un rectángulo asfaltado entre los edificios, con la defensa a 48,8–57,5 m. El juego dibuja un lóbulo redondeado que llega a 36 m: le faltan unos 13–24 m de fondo y las esquinas, y a 2730 m queda 5,6 m más ancho que el real.
+- **Cómo se abre**: `suavizarMuro` deja que la escapatoria y el margen se separen, cada uno, 0,72 m por metro de pista; sumados abren el lóbulo sin mover las gradas, que solo miran la escapatoria. Más escapatoria es posible, pero la grada este queda al límite (a 1,7 m de la defensa). Con la reconstrucción la defensa es la calcada y no cambia.
+- En el editor no quedan solapes: la defensa de la izquierda va en dos tramos, 2810–2860 m (6,6) y 2878–3840 m (−1,4). Siguen los avisos de margen negativo junto al piano, que no impiden guardar.
 
 ## El río
 
