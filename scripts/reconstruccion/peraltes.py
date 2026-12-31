@@ -138,6 +138,8 @@ def medir(id):
     # En un paso superior el modelo da la cota de otra calzada o del hueco.
     cruce=leer(f"data/visuales/{id}.json").get("overpass")
     for q in ([cruce["sOver"],cruce["sUnder"]] if cruce else []):g[np.abs((np.array(s)-q+s[-1]/2)%s[-1]-s[-1]/2)<60]=np.nan
+    # Donde la pista va sobre un puente, el modelo mide el suelo de abajo.
+    for a,b in leer("scripts/reconstruccion/fuentes.json").get(id,{}).get("pasosInferiores",[]):g[(np.array(s)>=a)&(np.array(s)<=b)]=np.nan
     # Con celdas de 5 m, un corte que no sale plano coge un talud.
     if "teselas" in FUENTES[id]:g[nd.maximum_filter1d((resto>.07)|(np.abs(g)>6),9,mode="wrap")]=np.nan
     print("Cortes",len(s),"sin dato",int(np.isnan(g).sum()),"residuo p50/p90 (cm)",np.nanpercentile(resto,[50,90]).round(3)*100)
