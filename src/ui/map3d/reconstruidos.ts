@@ -6,6 +6,7 @@ export const ACTIVADOS: readonly string[] = [
   "spa", "bahrein", "interlagos", "silverstone", "suzuka", "spielberg", "monza", "hungaroring", "austin",
   "lusail", "estambul", "portimao", "shanghai", "montreal", "miami", "monaco", "jeddah", "mexico",
   "yasmarina", "melbourne", "baku", "madrid", "singapur", "lasvegas", "barcelona", "zandvoort",
+  "sepang", "imola", "mugello", "fuji", "nurburgring",
 ];
 
 // Lo enciende el juego según los ajustes. En el editor y en las herramientas queda apagado: ahí se pide por URL.
