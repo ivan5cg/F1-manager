@@ -516,7 +516,7 @@ interface Estado extends PoseBoxes {
   persigue: boolean;                 // aún no ha alcanzado su plan
   par: number;                       // lado al que se aparta en la vuelta de honor
   act?: { plan: Plan; t: number };   // plan que sigue ahora y por dónde va: para que los demás sepan dónde estará
-  tSale: number;                     // cuándo lo sueltan (s desde que entra); 0, sin decidir
+  tSale: number; tPara: number;                     // cuándo lo sueltan (s desde que entra); 0, sin decidir
   deCalle: boolean;                  // empezó el regreso dentro de la calle
   dSale: number;                     // de dónde salió, para seguir por su carril
   dFin: number;                      // dónde para delante del garaje (para dejar de apartarse)
@@ -611,13 +611,14 @@ export class PasoBoxes {
     const q = enPlan(e.act!.plan, e.act!.t);
     // y si lleva a otro justo delante en el carril de salida, detrás de él
     const sale = e.modo === "saleGaraje" || (e.modo === "pit" && e.act!.plan === e.salida?.plan);
+    const llega = e.modo === "pit" && !sale;
     const tope = sale && e.d > this.o.R.dB ? this.enFila(e) : e.modo === "vuelve" ? this.enFila(e, ENTRAN) : e.modo === "pit" ? this.trasOtro(e, q.d, sale) : 200;
     if (tope < q.v) e.persigue = true;
     if (!e.persigue) return q;
     const p = { d: e.d, v: e.v };
     const { R } = this.o;
     const limitado = e.d >= R.lineaEntrada && e.d <= R.lineaSalida;
-    seguir(p, q, e.dt, limitado ? Math.min(tope, Math.max(q.v, this.M.limiteSenal)) : tope, 3, 0, e.modo === "vuelve" ? clamp((q.d - e.d) * 0.8, 3, 15) : 3);
+    seguir(p, q, e.dt, limitado ? Math.min(tope, Math.max(q.v, this.M.limiteSenal)) : tope, 3, 0, e.modo === "vuelve" || llega ? clamp((q.d - e.d) * 0.8, 3, 15) : 3);
     if (Math.abs(p.d - q.d) < 0.06 && Math.abs(p.v - q.v) < 0.6) { e.persigue = false; return q; }
     return p;
   }
@@ -805,7 +806,8 @@ export class PasoBoxes {
         const d = sitio(x);
         if (d !== null) for (const o of otros) {
           const q = enPlan(o.act!.plan, o.act!.t + h + x - ahora);
-          if (q.v > 1 && Math.abs(q.d - d) < 7.5) return false;
+          // (si va detrás de su plan, por ir en fila, seguirá detrás)
+          if (q.v > 1 && Math.abs(q.d + o.d - enPlan(o.act!.plan, o.act!.t).d - d) < 7.5) return false;
         }
       }
       return true;
@@ -865,7 +867,7 @@ export class PasoBoxes {
   coche(c: any, s: number, w: number, falta: number): PoseBoxes | null {
     const { R, sess, track } = this.o, L = R.L;
     let e = this.e.get(c.id);
-    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, fila: 0, latFila: LAT_RAPIDO, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, wAv: 0, wEsp: 0, wCorta: 0, parc: false, saleW: 0, dLat: 0, dPF: -1e9, latPF: 0, dFin: 1e9, enPistaS: false }));
+    if (!e) this.e.set(c.id, (e = { pista: true, s, v: 0, d: 0, lat: 0, giro: 0, curva: 0, gar: 0, pf: -1, pA: 0, pB: 0, lado: 0, empuja: -1, arcen: 0, modo: "pista", w: -1e9, vSim: 0, sSim: s, k: 1, de: "", w0: 0, w1: 0, libre: 0, persigue: false, par: 1, cose: 0, id: c.id, equipo: c.team.id, dt: 0, ap: 0, vAp: 0, wLat: 0, fila: 0, latFila: LAT_RAPIDO, sR: 0, esq: 0, signo: 1, tSale: 0, dSale: 0, deCalle: false, fuera: 0, tPara: 0, wAv: 0, wEsp: 0, wCorta: 0, parc: false, saleW: 0, dLat: 0, dPF: -1e9, latPF: 0, dFin: 1e9, enPistaS: false }));
     // al reanudar tras una pausa, el reloj interpolado retrocede menos de un paso: no es un corte
     if (w < e.w && w > e.w - 0.1) w = e.w;
     const wAntes = e.w, dt = w - wAntes, corte = !(dt >= 0 && dt < 2.5), antes = corte ? "pista" : e.modo;
@@ -881,7 +883,7 @@ export class PasoBoxes {
       if (e.pit !== P || corte) {
         const l = this.llegadaDe(e, antes, corte, dC, inT);
         e.enPistaS = false;
-        e.pit = P; e.llegada = l; e.k = clamp(l.k, 0.75, 1.1); e.salida = undefined; e.de = "cajon"; e.tSale = 0;
+        e.tPara = 0; e.pit = P; e.llegada = l; e.k = clamp(l.k, 0.75, 1.1); e.salida = undefined; e.de = "cajon"; e.tSale = 0;
         // si el compañero acaba de salir (o no ha salido) del cajón, no puede llegar rodando hasta él: para antes y avanza
         const otro = sess.cars.find((o: any) => o !== c && o.team === c.team && o.loc === "pit" && o.pit?.svcEnd !== undefined);
         const libre = otro ? otro.pit.svcEnd - (P.svcEnd - B) : -9, cola = espera > 0 || libre + 1.9 > A;
@@ -891,13 +893,21 @@ export class PasoBoxes {
         e.avance = cola ? crearPlan(dC - HUECO_COLA, 0, dC, 0, () => 8, () => 9, 0.25) : undefined;
       }
       if (e.avance && espera > 0) e.libre = Math.max(e.libre, A + .3);
-      const t = P.t - falta, tIni = Math.max(e.libre, e.corta ? e.llegada!.t0 + duracion(e.corta) : 0), llega = e.llegada!.t0 + duracion(e.llegada!.plan), para = e.avance ? tIni + duracion(e.avance) : Math.max(A, llega);
+      const t = P.t - falta;
+      // en la doble parada, no avanza hasta que el compañero se ha ido del cajón
+      if (e.avance && e.d < dC - HUECO_COLA + 0.5) for (const o of this.e.values()) if (o !== e && o.equipo === e.equipo && o.modo === "pit" && Math.abs(o.w - e.w) < 0.3 && o.d > e.d + 1 && o.d < dC + 0.3) e.libre = Math.max(e.libre, t + 0.1);
+      const tIni = Math.max(e.libre, e.corta ? e.llegada!.t0 + duracion(e.corta) : 0), llega = e.llegada!.t0 + duracion(e.llegada!.plan), plan = e.avance ? tIni + duracion(e.avance) : Math.max(A, llega);
+      // Si llega tarde por ir detrás de otro, la parada empieza cuando de verdad está en su sitio.
+      if (corte) e.tPara = plan;
+      else if (!e.tPara && antes === "pit" && t >= plan && e.d > dC - 0.3 && e.v < 0.5) e.tPara = t;
+      const para = e.tPara || Math.max(plan, t >= plan ? t + 0.05 : 0);
       // Con cola o llegada tardía, reservar tiempo para los mecánicos antes de buscar hueco.
       const listo = Math.max(B, para + Math.min(servicio, 1.4));
-      // Solo las partidas anteriores deciden la espera en el visor.
-      if (P.releaseWait !== undefined) e.tSale = listo;
+      // La simulación ya espera a que haya hueco, pero los coches dibujados van algo desfasados de ella: justo antes de
+      // soltarlo, y hasta que arranca, se mira si pasa otro por delante. Como mucho espera 1,8 s más.
+      if (P.releaseWait !== undefined) { if (!e.salida && t >= listo - 0.5) e.tSale = Math.min(listo + 1.8, this.soltar(e, dC, Math.max(listo, e.tSale), t, P.mode === 2)); }
       else if (!e.tSale && t >= Math.min(para, listo - 0.5)) e.tSale = this.soltar(e, dC, listo, t, P.mode === 2);
-      const sale = e.tSale || listo;
+      const sale = P.releaseWait !== undefined ? Math.max(e.tSale, listo) : e.tSale || listo;
       e.modo = "pit"; e.pf = clamp(t / total, 0, 1); e.pA = para / total; e.pB = sale / total;
       if (t < sale) {
         e.act = e.avance && t >= tIni ? { plan: e.avance, t: t - tIni } : { plan: e.corta ?? e.llegada!.plan, t: t - e.llegada!.t0 };
@@ -1040,7 +1050,7 @@ export class PasoBoxes {
         if (!libre) this.sigue(e, dSim - atras, vSitio, dt, false, 0, dSim);
         e.modo = "roja";
         if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }
-        // si para llegar a su sitio tiene que pasar a otro ya parado, va por la fila siguiente a la de ese y se queda en ella
+        // si para llegar a su sitio tiene que pasar a otros ya parados, va por la primera fila en la que no haya ninguno
         const sitio = (o: any) => o.redQ.at - o.redQ.entry, va = (o: any) => o.s - o.redQ.entry;
         if (e.fila < 2 && va(c) > -30) for (const o of sess.cars as any[]) {
           if (o !== c && o.redQ && sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1) e.fila = Math.max(e.fila, Math.min(2, (this.e.get(o.id)?.fila ?? 0) + 1));
@@ -1125,11 +1135,14 @@ export class PasoBoxes {
    * plan. Si se queda muy atrás deja de esperar: no llegaría a su parada. Devuelve la velocidad máxima. */
   private trasOtro(e: Estado, d: number, sale = false): number {
     let v = 200;
-    if (e.d > -60 && d - e.d < (sale ? 20 : 10) && e.lat <= LAT_INTERIOR + 0.2) for (const o of this.e.values()) {
+    if (e.d > -300 && d - e.d < (sale ? 20 : 60) && e.lat <= LAT_INTERIOR + 0.2) for (const o of this.e.values()) {
       if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0 || o.enPistaS || !["pit", "aprox", "sale"].includes(o.modo) || o.lat > LAT_INTERIOR + 0.2) continue;
-      if (o.modo !== "sale" && o.act?.plan !== o.salida?.plan && this.cajon(o.equipo) - o.d < 14) continue;
+      if (o.modo !== "sale" && o.act?.plan !== o.salida?.plan && this.cajon(o.equipo) - o.d < 4) continue;
       const falta = o.d - e.d;
-      if ((falta > 0 || (falta === 0 && o.id < e.id)) && falta < 40) v = Math.min(v, Math.max(o.v * 0.6, o.v + (falta - 8) * 1.1));
+      if (!(falta > 0 || (falta === 0 && o.id < e.id)) || falta > 120) continue;
+      // a 8 m, a su misma velocidad; más cerca, deja que se abra hueco; más lejos, lo que le dé tiempo a frenar
+      const libre = falta - 8;
+      v = Math.min(v, Math.max(o.v * 0.6, libre < 0 ? o.v + libre * 1.1 : Math.min(Math.sqrt(o.v * o.v + 2 * 18 * libre), o.v + libre * 1.6)));
     }
     return v;
   }
