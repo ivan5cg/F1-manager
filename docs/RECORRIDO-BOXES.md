@@ -168,3 +168,18 @@ node scripts/reconstruccion/carrera-boxes.mjs ID --cola --roja     # saltos, cho
 node scripts/reconstruccion/carrera-boxes.mjs ID --sesion=Q --roja
 node scripts/reconstruccion/carrera-boxes.mjs ID --secuencia=garaje --cada=4   # fotogramas seguidos (--camara=boxes: con esa cámara)
 ```
+
+## Dónde para la fila de la bandera roja
+
+`boxes.fila` dice cuántos metros antes de la salida de boxes para el primero (25 si no se pone). Tiene que quedar junto al último garaje: el dibujo pone la fila delante de los garajes y, si la simulación la deja más allá, frena los coches en la entrada para retrasarlos y se amontonan.
+
+El 1-1-2027 se acercó en cuatro circuitos. **Cambia los resultados** de sus carreras con bandera roja. Choques dibujados en 8 carreras con parada doble y bandera roja (semillas 11–18):
+
+| Circuito | Paraba en | Para en | Choques antes | Ahora |
+|---|---|---|---|---|
+| Suzuka | 590 m | 390 m | 104 | 29 |
+| Montreal | 245 m | 140 m | 168 | 104 |
+| Baréin | 505 m | 355 m | 61 | 35 |
+| Barcelona | 335 m | 210 m | 122 | 41 |
+
+En Montreal quedan unos 75 en la entrada, que está en la chicane final: la simulación ya los lleva casi pegados.
