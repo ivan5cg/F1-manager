@@ -517,6 +517,7 @@ export function resumenCambios(base: TrackVisualProfile, actual: TrackVisualProf
     { clave: "barrier", nombre: "Colores de barrera" },
     { clave: "gradas", nombre: "Estilo de gradas" },
     { clave: "boxes", nombre: "Estilo de boxes" },
+    { clave: "porticoSalida", nombre: "Pórtico de salida" },
     { clave: "pitEntryLead", nombre: "Avance entrada pit-lane" },
     { clave: "pitExitExtend", nombre: "Prolongación salida pit-lane" },
     { clave: "pitRampIn", nombre: "Rampa entrada boxes" },

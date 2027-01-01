@@ -289,6 +289,11 @@
     3,
     9
   ],
+  "porticoSalida": {
+    "s": 282,
+    "right": 11.5,
+    "left": 9.3
+  },
   "bridges": [
     {
       "s": 1308,

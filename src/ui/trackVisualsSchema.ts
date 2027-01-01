@@ -307,6 +307,9 @@ export interface TrackVisualProfile {
   castleWall?: TrackCastleWall;
   /** Pórticos/pasarelas icónicas en puntos concretos del trazado (además de los automáticos en rectas). */
   bridges?: readonly TrackBridge[];
+  /** Pórtico de los semáforos donde está en la foto (por defecto, 6 m después de la salida, con los apoyos donde quepan).
+   * `right` y `left` son los metros del eje a cada apoyo y solo se usan en el circuito reconstruido. */
+  porticoSalida?: { s: number; right?: number; left?: number };
   /** El suelo real sube por encima de las superficies de los tramos: el terreno se hunde bajo ellas (Nürburgring). */
   terrenoBajoTramos?: boolean;
   /** Tramos [s0, s1] donde forzar barreras Tecpro bicolores en circuitos urbanos (p. ej. Piscina, Tabac y Rascasse en Mónaco). */
@@ -387,7 +390,7 @@ const BOXES_STYLES = new Set<string>(["moderna", "clasica"]);
 const CLAVES_PERFIL = new Set<string>([
   "biome", "kerbs", "runoff", "asphaltColor", "adBrands", "barrier",
   "urban", "gradas", "boxes", "floodlights", "yachts", "tunnel",
-  "pitTunnel", "overpass", "overArch", "castleWall", "bridges",
+  "pitTunnel", "overpass", "overArch", "castleWall", "bridges", "porticoSalida",
   "terrenoBajoTramos", "tecproZones", "forestCorridors", "noTreeZones", "bankings", "gravelZones",
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
@@ -553,6 +556,16 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     }
   }
 
+  if (raw.porticoSalida !== undefined) {
+    const p = raw.porticoSalida;
+    if (!esObj(p)) errores.push(`${pref}porticoSalida debe ser un objeto.`);
+    else {
+      compruebaClaves(p, new Set(["s", "right", "left"]), `${pref}porticoSalida`, errores);
+      if (!esNum(p.s)) errores.push(`${pref}porticoSalida.s debe ser numérico.`);
+      if ((p.right === undefined) !== (p.left === undefined)) errores.push(`${pref}porticoSalida lleva right y left, o ninguno.`);
+      for (const k of ["right", "left"]) if (p[k] !== undefined && (!esNum(p[k]) || (p[k] as number) <= 0)) errores.push(`${pref}porticoSalida.${k} debe ser > 0.`);
+    }
+  }
   if (raw.bridges !== undefined) {
     if (!Array.isArray(raw.bridges)) errores.push(`${pref}bridges debe ser un array.`);
     else {

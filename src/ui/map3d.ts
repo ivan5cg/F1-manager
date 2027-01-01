@@ -4154,9 +4154,12 @@ function* buildWorld() {
   // pórtico de salida con el semáforo: el de Blender (bloque 4a) estirado al ancho de la pista sin tocar los pilares
   // ni las luces, o el de cajas si no ha llegado
   porticoSalida: {
-    const minimo = SH * W_REAL + 1.2, sPor = track.salida + 6, q = sample(sPor, mkS());
+    // vis.porticoSalida: dónde está en la foto. Los apoyos medidos solo valen sobre los bordes y boxes de los tramos.
+    const foto = vis.porticoSalida, medido = tramos.length && foto?.right !== undefined;
+    const minimo = SH * W_REAL + 1.2, sPor = foto?.s ?? track.salida + 6, q = sample(sPor, mkS());
     // Reservar el carril completo (2,25 m por lado), más la base y el muestreo de la calle.
-    const apoyos = apoyosSalida(minimo, d => despejar(sPor, d, .75, 0) !== null &&
+    const medio = medido ? (foto.right + foto.left) / 2 : 0, centro = medido ? (foto.right - foto.left) / 2 : 0;
+    const apoyos = medido ? [medio, -medio] : apoyosSalida(minimo, d => despejar(sPor, d, .75, 0) !== null &&
       !huecoCalle?.cerca(q.x + d * q.rx, q.z + d * q.rz, 2.15));
     if (!apoyos.length) { startL = null; break porticoSalida; }
     const half = Math.abs(apoyos[0]);
@@ -4175,13 +4178,14 @@ function* buildWorld() {
       for (let k = -2; k <= 2; k++) gg.add(new THREE.BoxGeometry(0.25, 1.0, 0.5).translate(-0.3, 5.9, k * 0.8), [0.05, 0.05, 0.06]);
       pg = gg.done();
     }
+    pg.translate(0, 0, centro);
     const gm = add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.4, side: kPor ? THREE.DoubleSide : THREE.FrontSide })));
     gm.name="Pórtico";
     sample(sPor, tmp); gm.matrixAutoUpdate = false;
     gm.matrix.set(tmp.tx, 0, tmp.rx, tmp.x, 0, 1, 0, tmp.y, tmp.tz, 0, tmp.rz, tmp.z, 0, 0, 0, 1); gm.castShadow = true; gm.frustumCulled = false;
     // las cinco luces (dos por caja), mirando a la parrilla
     startL = add(new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 12, 8).scale(0.4, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 10));
-    for (let k = 0; k < 10; k++) { const b = Math.floor(k / 2) - 2; startL.setMatrixAt(k, m4.makeTranslation(-0.44, k % 2 ? 5.68 : 6.12, b * 0.8).premultiply(gm.matrix)); startL.setColorAt(k, col.setRGB(0.04, 0.01, 0.01)); }
+    for (let k = 0; k < 10; k++) { const b = Math.floor(k / 2) - 2; startL.setMatrixAt(k, m4.makeTranslation(-0.44, k % 2 ? 5.68 : 6.12, centro + b * 0.8).premultiply(gm.matrix)); startL.setColorAt(k, col.setRGB(0.04, 0.01, 0.01)); }
     startL.frustumCulled = false; }
   yield;
   // ---- decorado: edificio de boxes con sus garajes, gradas, torres de televisión, puentes de publicidad y, en
