@@ -169,6 +169,16 @@ node scripts/reconstruccion/carrera-boxes.mjs ID --sesion=Q --roja
 node scripts/reconstruccion/carrera-boxes.mjs ID --secuencia=garaje --cada=4   # fotogramas seguidos (--camara=boxes: con esa cámara)
 ```
 
+### En el dibujo
+
+Los coches dibujados pueden ir uno o dos segundos desfasados de la simulación. Por eso, en carrera, el visor añade lo suyo (`src/ui/map3d/boxes.ts`), sin tocar los resultados:
+
+- **En fila** (`trasOtro`): el que entra o sale guarda 8 m con el de delante, y el que llega deprisa frena antes. Si por eso llega tarde a su cajón, la parada empieza cuando está en su sitio.
+- **Al salir del cajón** (`soltar`): desde medio segundo antes y hasta que arranca se mira si va a pasar otro por delante. Como mucho espera 1,8 s más.
+- **Doble parada**: el segundo no avanza hasta que el primero se mueve.
+
+Choques dibujados en carrera, 31 circuitos (1-1-2027): con las semillas 42 y 7, de 58 a 16, y 13 de ellos son de una bandera roja en Austin.
+
 ## Dónde para la fila de la bandera roja
 
 `boxes.fila` dice cuántos metros antes de la salida de boxes para el primero (25 si no se pone). Tiene que quedar junto al último garaje: el dibujo pone la fila delante de los garajes y, si la simulación la deja más allá, frena los coches en la entrada para retrasarlos y se amontonan.

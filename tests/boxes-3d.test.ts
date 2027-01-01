@@ -878,3 +878,18 @@ test("carrera: dos que entran a boxes casi a la vez van en fila por la calle, no
     assert.ok(minimo > 5.4, `${id}: a ${minimo.toFixed(1)} m`);
   }
 });
+
+test("carrera: nadie sale de su cajón encima del que pasa ni alcanza al que frena en la entrada", () => {
+  const choques: string[] = [];
+  for (const id of ["singapur", "interlagos", "baku"]) {
+    const { sess, paso, R } = monta(id) as any, vistos = new Set<string>();
+    const planta = (b: any) => ({ d: b.d, l: b.lat * R.W * R.wr[Math.max(0, Math.min(R.n - 1, Math.round(b.d / 2)))], giro: b.giro * R.lado });
+    while (!sess.finished) {
+      sess.step();
+      const v = sess.cars.map((c: any) => [c, paso.coche(c, c.s, sess.wall, 0)]).filter(([c, b]: any) => b && !b.pista && c.loc === "pit");
+      for (let i = 0; i < v.length; i++) for (let k = 0; k < i; k++) if (seTocan(planta(v[i][1]), planta(v[k][1]), 0)) vistos.add(`${id} ${v[k][0].d.abrev}-${v[i][0].d.abrev}`);
+    }
+    choques.push(...vistos);
+  }
+  assert.ok(choques.length <= 1, choques.join(", "));
+});

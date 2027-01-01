@@ -7871,7 +7871,7 @@ function apartaMuro(i, o, g = 1) {
   return m;
 }
 function metroDibujado(p, s) {
-  return s + arrSuave(T.avance, s); // todos van referidos a la trazada, también los que se apartan de ella
+  return s + arrSuave(T.avance, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * p.pesoLinea;
 }
 /** Metros del eje (derecha +) a los que va el coche. Se cuenta desde la trazada, que es lisa; el eje tiene quiebros. */
 function latAt(p, s, W, far) {
