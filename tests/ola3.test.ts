@@ -175,3 +175,16 @@ test("bandera roja: en Montreal entran a boxes guardando distancia, sin pisarse 
 test("bandera roja: el que estaba en su parada no deja a otro sin llegar a su sitio de la fila", () => {
   for (const id of ["austin", "sepang"]) assert.ok(filaRoja(id, 11).tarda < 400, id);
 });
+
+test("al que adelantan no cae encima del tercero: los tres siguen en orden y sin pisarse", () => {
+  const s = benchRace("monza", 3, true, false) as any;
+  while (s.leaderLap < 4 || s.flag !== "green") s.step();
+  const [a, b, c] = s.order().filter((x: any) => x.loc === "track").slice(-3);
+  // `a` acaba de pasar a `b`, y `c` viene a 6 m de él
+  const base = Math.floor(b.s / s.L) * s.L + 300;
+  for (const [x, d] of [[a, 0.5], [b, 0], [c, -6]] as const) { x.s = base + d; x.v = 70; x.lat = 0; x.latWant = 0; x.delay = 0; x.maneuver = undefined; x.grant = -1; x.pitRequest = null; }
+  for (let i = 0; i < 4; i++) {
+    s.step();
+    assert.ok(a.s - b.s > 5.6 && b.s - c.s > 5.6, `paso ${i}: ${(a.s - b.s).toFixed(1)} y ${(b.s - c.s).toFixed(1)} m`);
+  }
+});

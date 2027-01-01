@@ -858,3 +858,23 @@ test("3D: el equipo mantiene su talla y ajusta la zancada al avance real al empu
   assert.equal(equipo(0, 0)[0].accion, 0.5);
   assert.equal(a[0].accion, 1);
 });
+
+test("carrera: dos que entran a boxes casi a la vez van en fila por la calle, no uno dentro del otro", () => {
+  for (const id of ["baku", "fuji"]) {
+    const { sess, paso } = monta(id) as any;
+    while (sess.leaderLap < 6 || sess.flag !== "green") { sess.step(); for (const c of sess.cars) paso.coche(c, c.s, sess.wall, 0); }
+    // el primero y el último de la calle, seguidos y pidiendo parar
+    const [x, y] = [sess.cars.find((c: any) => c.team.id === TEAMS[3].id && c.loc === "track"), sess.cars.find((c: any) => c.team.id === TEAMS[8].id && c.loc === "track")];
+    y.s = x.s - 12; y.v = x.v;
+    for (const c of [x, y]) c.pitRequest = c.e.sets.find((k: any) => k !== c.tyres && !k.returned && (k.c === "M" || k.c === "H")).id;
+    let juntos = 0, minimo = 99;
+    for (let i = 0; i < 4000 && juntos < 2000; i++) {
+      sess.step();
+      const q = sess.cars.map((c: any) => [c, paso.coche(c, c.s, sess.wall, 0)]), p = [x, y].map((c) => q.find((k: any) => k[0] === c)[1]);
+      if (p.some((e: any) => !e || e.pista) || p.some((e: any) => e.lat > 0.25)) continue; // los dos por el carril, ninguno metiéndose en su cajón
+      juntos++; minimo = Math.min(minimo, Math.abs(p[0].d - p[1].d));
+    }
+    assert.ok(juntos > 50, `${id}: ${juntos} pasos juntos`);
+    assert.ok(minimo > 5.4, `${id}: a ${minimo.toFixed(1)} m`);
+  }
+});
