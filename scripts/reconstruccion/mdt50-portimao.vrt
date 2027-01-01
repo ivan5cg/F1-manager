@@ -6,6 +6,12 @@
   <VRTRasterBand dataType="Float32" band="1">
     <NoDataValue>-999</NoDataValue>
     <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-155031-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+    <SimpleSource>
       <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-155029-04-2024_v01.tif</SourceFilename>
       <SourceBand>1</SourceBand>
       <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>

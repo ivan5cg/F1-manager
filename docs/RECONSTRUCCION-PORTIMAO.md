@@ -1,6 +1,6 @@
 # Reconstrucción de Portimão
 
-Vuelta completa en 11 tramos sobre la foto aérea oficial de 2025, sin peraltes. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=portimao`. Sin ese parámetro solo cambian los puentes, de `data/visuales/portimao.json`.
+Vuelta completa en 11 tramos sobre la foto aérea oficial de 2025, con el relieve y los peraltes medidos en el LIDAR de 0,5 m. El eje y la simulación no cambian. Los tramos se ven en la carrera al añadir `?tramos=portimao`. Sin ese parámetro solo cambian los puentes, de `data/visuales/portimao.json`.
 
 ![Curvas 1, 5, 11, 14 y 15, antes y ahora](visuales/portimao/antes-despues.webp)
 
@@ -29,7 +29,7 @@ Con `npm run dev`: `/vuelta.html?circuito=portimao&metro=1420` (con `&original`,
 
 ### Sin usar
 
-- **Modelo del terreno de 0,5 m** (`MDT-50cm`), con licencia CC BY 4.0. Los ficheros son de 2024 y cubren el circuito con seis teselas. Serviría para medir los peraltes y el relieve, pero el [centro de datos](https://cdd.dgterritorio.gov.pt/) pide iniciar sesión para descargarlo.
+- **Modelo del terreno de 0,5 m** (`MDT-50cm`, DGT, CC BY 4.0), ficheros 04-2024. Seis teselas cubren el circuito: 155029, 155030, 155031, 156029, 156030 y 156031. El [centro de datos](https://cdd.dgterritorio.gov.pt/) pide iniciar sesión, así que no están en el repositorio: las bajó Iván. Para repetir la medida hay que dejarlas en `comparativas-locales/lidar/portimao` (`scripts/reconstruccion/mdt50-portimao.vrt` las junta).
 
 ## Encaje
 
@@ -143,8 +143,8 @@ Se han mirado todas las curvas en vista aérea y las principales a bordo, ademá
 
 ## Sin comprobar
 
-- **Peraltes**: sin hacer. El modelo de alturas pide iniciar sesión. No se han estimado.
-- **Relieve**: el juego tiene unos 30 m de desnivel, de una fuente poco fina. No se ha contrastado con el LIDAR. Los tramos llevan `relieveSuave`, porque hay partes próximas a distinta altura.
+- **Peraltes** (1-1-2027): medidos en el LIDAR, seis tramos de 2,2 a 2,6° (`peraltes.py portimao --minimo 2`). Ninguna curva pasa de 2,9°. Las que no llegan a 2° se dibujan planas. Los ven todos los jugadores; no cambian la simulación.
+- **Relieve** (1-1-2027): leído en el LIDAR, con 28,7 m de desnivel y cuestas de −12,6 a 8,7 %. El anterior, de un modelo mundial de 30 m, se apartaba 0,6 m de mediana y 2,3 m como mucho (2247 m), y suavizaba las cuestas (−8,7 a 7,1 %). Solo es dibujo. Los tramos llevan `relieveSuave`, porque hay partes próximas a distinta altura.
 - El día exacto de la foto aérea, y los cambios posteriores a julio de 2025.
 - La exactitud absoluta: la DGT no se ha contrastado con puntos medidos en el terreno.
 - Las alturas y formas de los pianos, los bloques naranjas y las defensas.
