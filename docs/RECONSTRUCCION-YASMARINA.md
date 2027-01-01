@@ -92,7 +92,7 @@ No llega al 10 % acordado, así que el eje no se ha tocado y no ha hecho falta r
 - **Azul**: dos tonos planos, uno vivo (curvas 5, 9, 11, 12 y 15) y otro claro (1 a 4, 6, 7 y 16). No se dibujan las bandas de varios tonos, los rótulos ni el dibujo de la curva 9.
 - **Banda azul con doble línea** junto a la pista, donde no hay piano.
 - **Crema**: explanadas claras junto a las curvas 2, 10, 13 y 14. No se sabe si son pintura, hormigón o arena; van planas.
-- **Césped** solo dentro de las defensas. Fuera sigue el desierto del juego, aunque en la foto hay jardines, aparcamientos y puerto.
+- **Césped** de los tramos solo dentro de las defensas. Lo de fuera es el decorado de abajo.
 - **Defensas** calcadas a mano. Las zonas que lista `cierres.py` son recodos detrás de un muro, no huecos.
 
 ## Boxes y túnel
@@ -131,6 +131,32 @@ Lo ven todos los jugadores.
 - Se han mirado todas las curvas desde arriba, las principales a bordo, la calle de boxes con su túnel, y la vuelta de noche.
 - **De noche**, comparada con `?tramos=ninguno`: se ve bien.
 
+## Decorado de fuera: puerto, canales, verdes y aparcamientos
+
+Desde el 1-1-2027. Es solo dibujo: la simulación no cambia. Se ve con y sin «Circuitos detallados».
+
+| Qué | De dónde sale |
+|---|---|
+| Mar, canales, laguna y dársena del puerto deportivo | OpenStreetMap: línea de costa y `leisure=marina` |
+| Muelles | El contorno de esa agua: 12 m de ancho en la dársena y 4 m en las orillas, hasta 1,3 km |
+| Pantalanes | OpenStreetMap, `man_made=pier` |
+| Jardines, medianas anchas y campo de golf | OpenStreetMap, `landuse=grass`, parques y `golf_course` |
+| Manglar del oeste | **Estimado**: calcado a ojo sobre la foto; OpenStreetMap lo deja dentro de la laguna |
+| Aparcamientos | OpenStreetMap, `amenity=parking` |
+| 85 barcos y 80 coches | **Estimados**: puestos al costado de los pantalanes y en filas en los aparcamientos |
+
+- Los datos van en «decorado», en `public/assets/env-tracks/yasmarina.json`, en metros al este y al norte del centro. Se
+  regeneran con `python -X utf8 -B scripts/reconstruccion/decorado.py yasmarina` (necesita shapely). Licencia en
+  `data/circuitos/LICENCIA-OSM.txt`.
+- Los dibuja `src/ui/map3d/decorado.ts`. El verde y los aparcamientos van recortados por los triángulos del terreno, así que
+  no flotan ni se hunden. El agua está a −1,4 m, por debajo de toda la pista, y el terreno se hunde bajo ella.
+- Con decorado, el agua de la rejilla de alturas (33 m por celda) ya no se dibuja, ni sus barcos al azar. Solo afecta a los
+  circuitos con «decorado»: hoy, Yas Marina.
+- Sin «Circuitos detallados» no se dibujan los aparcamientos ni los coches, para gastar menos.
+- **Coste** en 20 cámaras a calidad 3: con los tramos, +1,7 a +4,7 % de triángulos (unos 25 000–33 000) y hasta
+  14 llamadas de dibujo más. Sin ellos la vista tiene la mitad de triángulos y el aumento es del 3,6 al 6,9 %. Sin texturas.
+- No hay edificios, calles ni puentes de fuera: la isla sigue siendo arena entre lo verde y lo gris.
+
 ## Estimado
 
 - Los bordes bajo el hotel (4419–4452 m) y bajo los pórticos, unidos entre lo que se ve a cada lado.
@@ -144,6 +170,7 @@ Lo ven todos los jugadores.
 
 - **Relieve y peraltes**: el relieve sale de un satélite que mide edificios y no se ha tocado. No hay peraltes.
 - Los cambios posteriores a octubre de 2025.
+- El decorado en un móvil de verdad: solo se ha visto en el ordenador, a tamaño de móvil.
 - Qué línea de la recta es la de meta: hay una en 5152 m y otra en 5262 m.
 - Alturas y formas de pianos y defensas.
 - Vídeo a bordo real y rendimiento en un móvil.
