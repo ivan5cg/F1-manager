@@ -164,8 +164,13 @@ Se han mirado los 16 tramos en planta, en aérea y a bordo.
 - Los apoyos de los pórticos.
 - La zona de las curvas 13 y 14 bajo la sombra de una nube.
 - El tipo de cada barrera, por su aspecto desde arriba.
-- **El color de los pianos**: el rojo y blanco es el que ya tenía el juego. En la foto se ven bloques blancos alternados con huecos oscuros y no se aprecia el rojo. No se ha cambiado.
 - En algún contorno de grava contra hierba quedan rizos de pocos decímetros.
+
+## Los pianos son turquesa y blancos (1-1-2027)
+
+El juego los pintaba en rojo y blanco. En las fotos del gran premio de 2026 son **turquesa y blancos**: [galería del sábado](https://www.motorsport.com/f1/galleries/bahrain-gp-in-malaysia-saturday-in-photos/14269/) y [galería del domingo](https://www.motorsport.com/f1/galleries/bahrain-gp-in-malaysia-sunday-in-photos/14291/) de Motorsport.com (3 y 4 de octubre). Se ve en varias zonas de la pista y no aparece ningún piano rojo en las fotos miradas. No se guardan en el repositorio.
+
+Se ha cambiado el rojo `#C61F24` por `#22AAB5` en `data/visuales/sepang.json`, así que lo ven todos los jugadores, con y sin los tramos. El tono es aproximado: sale entre el de la foto al sol y el de la foto nublada. No se dibuja el filete azul del borde. Los huecos oscuros del satélite serían el turquesa en la toma de 2025; no se ha comprobado.
 
 ## Sin comprobar
 
