@@ -147,10 +147,17 @@ Lo ven todos los jugadores.
 | 4380–4418 | Otro edificio, que tapa también la salida de boxes en 316–335 m | **Sin poner** |
 | 5849 y 5973 | Dos viaductos sobre la pista y la entrada a boxes | Puestos el 24-12-2026. Acaban en voladizo por boxes y antes de las casas del juego |
 | 3325, 3922, 4687 y 5738 | Pórticos finos | Puestos el 24-12-2026 |
-| 210 | Pórtico fino | **Sin poner**: cae en la zona de boxes |
+| 210 | Pórtico fino | Es el de los semáforos: desde el 1-1-2027 se dibuja ahí (abajo) |
 
 - Los tres se dibujan con y sin la reconstrucción, y sus pilares quedan fuera de la pista y de la calle de boxes. El sitio de los pilares es el de los extremos en la foto. El apoyo intermedio de las pasarelas no se dibuja.
 - **Gradas**: la de 400–530 m pisaba la escapatoria de la primera curva y pasa a 262–388 m, donde está la real. La de 5490–5640 m pisaba la de la última horquilla y pasa a 5585–5735 m. Este último sitio es estimado.
+
+### Los edificios y el pórtico, revisados el 1-1-2027
+
+Los metros de este apartado son los de ahora.
+
+- **Los dos edificios son de verdad** y la pista pasa por debajo: uno cruza las dos calzadas en 675–709 y 4202–4236 m, y el otro, una en 4452–4490 m y la salida de boxes en 388–407 m. **El juego no dibuja nada ahí**, ni con la reconstrucción ni sin ella. Siguen sin poner.
+- **El pórtico de 282 m es el único que hay en la parrilla** y, por su sitio, se toma como el de los semáforos (desde arriba no se puede asegurar). El juego ponía el suyo en 256 m y, con la reconstrucción, medía 37 m y pasaba por encima de toda la calle de boxes. Ahora va en 282 m, apoyado en el muro de boxes, a 9,3 m del eje, y a 11,5 m por el otro lado (`porticoSalida` en `data/visuales/jeddah.json`). Sin la reconstrucción cambia de metro y mantiene sus apoyos, a 7,5 m. Es solo decorado.
 
 ## Cambios en el motor
 
@@ -160,6 +167,7 @@ Solo actúan en circuitos reconstruidos.
 - **Puestos del muro de boxes**: se separan de la calzada medida mientras quepan antes del carril.
 - **Firme entre la pista y los boxes**: en el desierto ya no se dibuja encima de la pintura medida.
 - **`colores.py`** admite `hueco` y `estrecho`, para muros pegados a la línea.
+- **`porticoSalida`** (`s`, `right`, `left`) coloca el pórtico de los semáforos donde está en la foto. Los apoyos medidos solo se usan en el circuito reconstruido. Los circuitos que no lo declaran no cambian.
 
 ## Noche
 
