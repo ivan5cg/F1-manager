@@ -51,34 +51,29 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
 - [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos; el de Bakú está corregido a mano en parte.
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Coches encima unos de otros**: en carrera, la simulación solapa coches entre 0,5 y 1,6 s por gran premio (4,9 en Mónaco), porque al adelantado lo echa 7 m atrás de golpe. Dibujados quedan unos 0,07 s. Tres arreglos probados lo empeoraban y movían los adelantamientos. En boxes, durante la carrera, hay 90 solapes dibujados en los 31 circuitos (semilla 42), casi todos con los dos coches de un equipo parando a la vez.
+- [ ] **Coches encima en boxes durante la carrera**: quedan unos 30 por carrera en el conjunto de los 31 circuitos (semillas 42 y 7; antes, 70). Casi todos en la entrada, donde uno frena antes que el otro, o cuando uno sale de su cajón al pasar otro. Con bandera roja, el que se pone en la tercera fila puede tapar el paso a los demás (Austin, semilla 7). Se mide con `carrera-boxes.mjs todos SEMILLA`.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
 - [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m) y la tribuna E de 2026, con una foto posterior.
 - [ ] **Montreal**: las gradas de la horquilla son más cortas que las reales (unos 40 m la del este y 14 la del oeste), porque el motor descarta una grada recta que comparta metros con otra del mismo lado; y sin reconstrucción la plaza asfaltada del vértice es redondeada y llega a 36 m en vez de los 49–58 m de la ortofoto (`docs/RECONSTRUCCION-MONTREAL.md`).
-- [ ] **Miami**: la pasarela de 275 m (119 m con la meta de antes); el sitio de las gradas; y la línea de salida, que en la ortofoto de 2025 está unos 18 m antes que en el juego, aunque la visa de la FIA de 2026 da casi la del juego. Moverla cambia los resultados: hace falta una foto de 2026.
+- [ ] **Miami**: la línea de salida, que en la ortofoto de 2025 está unos 18 m antes que en el juego, aunque la visa de la FIA de 2026 da casi la del juego. Moverla cambia los resultados: hace falta una foto de 2026. Con el gran premio montado, contrastar también las gradas, puestas con el plano (± 20 m).
 - [ ] **Mónaco**:
       - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
-      - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
 - [ ] **Yeda**:
-      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
+      - Decorado: los dos edificios reales bajo los que pasa la pista (675–709 con 4202–4236 m, y 4452–4490 m, que tapa la salida de boxes en 388–407 m) no se dibujan. Ponerlos, si se quiere.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
-- [ ] **Yas Marina**:
-      - Decorado: jardines, puerto y aparcamientos fuera de las defensas.
 - [ ] **Melbourne**:
       - Sin «Circuitos detallados»: la grava se recorta en las curvas 1, 3, 6 y 12 (en la 1, 29 m por 58 medidos), y por dentro de las curvas cerradas la defensa hace picos.
 - [ ] **Bakú**:
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
-      - La grada de 4958–5068 m no cabe.
-- [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; y el color de los pianos, que en la foto no parece rojo.
+- [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior.
 - [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): los bolardos de las chicanes, que el motor no dibuja en los tramos.
 - [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): la carretera B258, que pasa por debajo y no se dibuja.
-- [ ] **Tirones de los coches dibujados**: arreglado lo gordo el 31-12-2026 (los que se metían en boxes sin parar, los que iban 100 m por detrás de su sitio y el temblor al pelear; −60 % en los 31). Quedan los empujones de lado al ponerse dos en paralelo (`paralelos.ts`: limitarlos a lo bruto hace que se pisen; habría que anticiparlos) y algún punto fijo donde el borde medido tiene un quiebro (Singapur, 1700 m). Se mide con `saltos.mjs ID`. Solo es dibujo.
+- [ ] **Tirones de los coches dibujados**: el 1-1-2027 bajaron otro tercio (seis circuitos, semilla 42: de 34.480 a 23.264; los fuertes, de 6.054 a 3.627). Más de la mitad salían siempre en los mismos puntos, por los quiebros del eje. Siguen los del que va fuera de la trazada en esos puntos (Singapur, 1500 y 1710 m; Mónaco, 2730 m; Bakú, 2750 m) y los empujones al ponerse dos en paralelo (`paralelos.ts`). Se mide con `saltos.mjs ID`. Solo es dibujo.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
-- [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 

@@ -239,9 +239,9 @@ const GRID_SIDE = 0.45;
  * Fase 5. Banderas azules: el doblado se aparta de la trazada (BLUE_OFF) y el que dobla sigue casi por ella (BLUE_ON).
  * Boxes: PIT_APPROACH m antes de la entrada, el que va a parar se pone del lado de boxes (PIT_SIDE). Coche de
  * seguridad: en fila, haciendo eses para calentar las gomas (SC_WEAVE de amplitud, cada SC_WEAVE_T s); los doblados
- * que se desdoblan pasan por un lado (UNLAP_SIDE).
+ * que se desdoblan pasan por un lado (UNLAP_SIDE). El que dobla espera detrás hasta BLUE_ESPERA s a que se aparten.
  */
-const BLUE_OFF = 0.7, BLUE_ON = 0.1, PIT_APPROACH = 300, PIT_SIDE = 0.7, SC_WEAVE = 0.35, SC_WEAVE_T = 3.5, UNLAP_SIDE = 0.6;
+const BLUE_OFF = 0.7, BLUE_ON = 0.1, BLUE_ESPERA = 4, PIT_APPROACH = 300, PIT_SIDE = 0.7, SC_WEAVE = 0.35, SC_WEAVE_T = 3.5, UNLAP_SIDE = 0.6;
 /** Probabilidad de pisar fuera de los límites en cada curva rápida de carrera (al ritmo normal). */
 const TL_P = 0.0011;
 /** Probabilidad de dañar el fondo en un bordillo por cada paso de altura por debajo de lo que pide el circuito. */
@@ -5166,7 +5166,7 @@ export class Session {
     return (this._cvReact = out);
   }
 
-  /** Libres y clasificación: b se queda a `hueco` m de a, acercándose poco a poco (`k`, 1/s) y sin pararse. */
+  /** Libres, clasificación y banderas azules: b se queda a `hueco` m de a, acercándose poco a poco (`k`, 1/s) y sin pararse. */
   private retiene(b: Car, a: Car, gapM: number, hueco: number, k: number, dt: number) {
     // (al que va perdiendo tiempo le cunde menos lo que avanza)
     const va = a.v * (a.delay > 0.03 ? 0.4 : 1), sobra = b.v - Math.max(va * 0.7, va + (gapM - hueco) * k);
@@ -5231,13 +5231,17 @@ export class Session {
     const vrefLast = vref.length - 1;
     const ds = this.track.ds;
     for (let i = 0; i < n; i++) on[i].chased = 99;
+    let echado = 0; // metros que se acaba de echar atrás al de delante en este paso (carrera)
     for (let i = 0; i < n; i++) {
       const b = on[i];
       const a = n > 1 ? on[(i - 1 + n) % n] : null;
       if (!a || a === b) { b.followGap = 99; b.aheadId = -1; continue; }
       const ai = (i - 1 + n) % n;
       let gapM = onPos[ai] - onPos[i];
-      if (gapM < 0) gapM += L;
+      // Si al de delante lo acaban de echar atrás (le han adelantado) y ha caído sobre este, sigue yendo por delante: este
+      // también retrocede. Si no, quedaban uno encima del otro y se cambiaban el puesto sin haberse pasado.
+      if (gapM < 0 && (i === 0 || -gapM > echado)) gapM += L;
+      echado = 0;
       b.followGap = gapM / (b.v > 20 ? b.v : 20);
       b.aheadId = a.id;
       a.chased = b.followGap;
@@ -5304,10 +5308,17 @@ export class Session {
         this.grantPass(b, a, 0);
         continue;
       }
+      // bandera azul: espera detrás a que el doblado se aparte; si no hay sitio, al final pasa igual
+      const mv = b.maneuver;
+      if (mv?.blue && mv.a === a.id && this.t - mv.t0 < BLUE_ESPERA && gapM >= 0 && gapM < CAR_LEN + 2 && Math.abs((b.lat ?? 0) - (a.lat ?? 0)) < CAR_W) {
+        this.retiene(b, a, gapM, CAR_LEN + 0.6, 4, dt);
+        onPos[i] = ((b.s % L) + L) % L;
+      }
       // (un toque en marcha: le deja llegar hasta tocarle)
       if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
         const back = minGap - gapM;
         b.s -= back;
+        echado = back;
         onPos[i] = ((b.s % L) + L) % L;
         // esa distancia se volverá a recorrer: no debe gastar combustible dos veces
         b.fuel += (this._carFuelLap[b.id] * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / L;

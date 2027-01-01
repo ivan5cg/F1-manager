@@ -83,6 +83,13 @@ function avanceVisual(t: Calzada, nx: Muestras, nz: Muestras, lateral: Muestras)
   });
 }
 
+/** Hasta dónde se dibuja un coche. El límite medido salta más de un metro entre muestras (acaba un piano, se estrecha la
+ * calzada), y al que va pegado a él le daba volantazos. Este va por dentro y es liso, pero nunca recorta la trazada. */
+function topeLiso(line: Float32Array, limite: Float32Array, lado: number, n: number): Float32Array {
+  const V = 2, dentro = limite.map((_, i) => { let v = Infinity; for (let k = -V; k <= V; k++) v = Math.min(v, lado * limite[(i + k + n) % n]); return v; });
+  return blur(blur(dentro, V, n), 1, n).map((v: number, i: number) => lado * Math.max(Math.min(v, lado * limite[i]), lado * line[i]));
+}
+
 /** Calculada una vez tras medir la calzada. Los bordes sin suavizar también acotan los estrechamientos. */
 export function trazadaVisual(t: Calzada, tramos: ReturnType<typeof intervalos>["lista"]) {
   const { n, X, Z } = t, nx = new Float64Array(n), nz = new Float64Array(n);
@@ -108,5 +115,5 @@ export function trazadaVisual(t: Calzada, tramos: ReturnType<typeof intervalos>[
     line[i] = (metros[i] - c) / m;
     izq[i] = (izq[i] - c) / m; der[i] = (der[i] - c) / m;
   }
-  return { line, limiteIzq: izq, limiteDer: der, avance: avanceVisual(t, nx, nz, metros) };
+  return { line, limiteIzq: izq, limiteDer: der, topeIzq: topeLiso(line, izq, -1, n), topeDer: topeLiso(line, der, 1, n), avance: avanceVisual(t, nx, nz, metros) };
 }

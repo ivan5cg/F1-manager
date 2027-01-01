@@ -4,7 +4,7 @@ import { buildTrack } from "../src/sim/track";
 import { CIRCUITS } from "../src/ui/data";
 import { intervalos, type medirCalzada } from "../src/ui/map3d/conjunto";
 import { tramosMonza } from "../src/ui/map3d/monza";
-import { buildTrackData, sitioCoche, suavizaLado } from "../src/ui/map3d/trazado";
+import { arrSuave, buildTrackData, lateralCoche, sitioCoche, suavizaLado } from "../src/ui/map3d/trazado";
 import { MEDIO_COCHE } from "../src/ui/map3d/trazada";
 import { Paralelos } from "../src/ui/map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "../src/ui/map3d/danos";
@@ -56,7 +56,7 @@ for (const id of ["monza", "fuji"]) test(`trazada visual de ${id}: independiente
 // Recta de doce metros de ancho. La coordenada x permite enfrentar también a dos doblados.
 const pista = {
   L: 1000, W_REAL: 6, n: 10, ds: 100, wr: new Float32Array(10).fill(1),
-  limiteIzq: new Float32Array(10).fill(-0.84), limiteDer: new Float32Array(10).fill(0.84),
+  topeIzq: new Float32Array(10).fill(-0.84), topeDer: new Float32Array(10).fill(0.84),
 };
 function coche(id: number, x: number, z: number) {
   return { c: { id, loc: "track" }, s: x, metro: x, w: 1, lat: 0, l0: z, px: x, py: 0, pz: z,
@@ -107,7 +107,7 @@ test("separación de tres en paralelo, de una fila que no cabe y de dos salidas 
 test("en una curva, separar a uno del que va detrás sin empujarlo contra el de delante", () => {
   // Solo quedan tres metros para los centros. La normal en la curva desplaza el coche central
   // también a lo largo, así que abrir dos metros a cada lado a la vez sería imposible.
-  const estrecha = { ...pista, limiteIzq: new Float32Array(10).fill(-0.25), limiteDer: new Float32Array(10).fill(0.25) };
+  const estrecha = { ...pista, topeIzq: new Float32Array(10).fill(-0.25), topeDer: new Float32Array(10).fill(0.25) };
   const a = coche(0, 5.52, -1.5), b = coche(1, 0, 0), c = coche(2, -5.52, 1.5);
   b.rx = -0.55; b.rz = Math.sqrt(1 - b.rx ** 2);
   new Paralelos().colocar(estrecha, [a, b, c], 6);
@@ -215,4 +215,19 @@ test("el dibujo reparte los cambios de velocidad de golpe, también con una rued
     }
     assert.ok(Math.abs(p.s - sim) < 0.5, "y acaba en su sitio");
   }
+});
+
+test("el coche no da volantazos entre muestra y muestra en los quiebros del eje", () => {
+  const T: any = buildTrackData(buildTrack(CIRCUITS.singapur as any), "singapur", null), o = { x: 0, z: 0 };
+  let peor = 0, donde = 0, antes: number[] | null = null, rumbo: number | null = null;
+  for (let s = 0; s < T.L; s += 1) {
+    sitioCoche(T, s, lateralCoche(T, s, arrSuave(T, T.line, s), T.W_REAL), o);
+    if (antes) {
+      const r = Math.atan2(o.z - antes[1], o.x - antes[0]);
+      if (rumbo !== null) { const g = Math.abs(Math.atan2(Math.sin(r - rumbo), Math.cos(r - rumbo))) * 57.3; if (g > peor) { peor = g; donde = s; } }
+      rumbo = r;
+    }
+    antes = [o.x, o.z];
+  }
+  assert.ok(peor < 7, `gira ${peor.toFixed(1)}° en un metro, en ${donde} m`);
 });

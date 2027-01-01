@@ -65,7 +65,7 @@ import { contenerEnMuro, duraPerdida, esquiva, marchaPercance, trompo, limiteMur
 import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
-import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
+import { arrSuave as arrSuaveDe, lateralCoche, buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import * as decorado from "./map3d/decorado";
@@ -1326,7 +1326,7 @@ const MARK_MAT = new THREE.ShaderMaterial({
 
 // ------------------------------------------------------------------ pista
 const sample = (s, o) => sampleTrack(T, s, o);
-const arrAt = (a, s) => arrAtTrack(T, a, s);
+const arrAt = (a, s) => arrAtTrack(T, a, s), arrSuave = (a, s) => arrSuaveDe(T, a, s);
 const mkS = () => ({ x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, rx: 0, rz: 1 });
 const pitRamp = (s) => pitRampOf(T, track, s);
 const pitBoxRamp = (s) => pitBoxRampOf(T, track, s);
@@ -7864,13 +7864,13 @@ function apartaMuro(i, o, g = 1) {
   return m;
 }
 function metroDibujado(p, s) {
-  return s + arrAt(T.avance, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * p.pesoLinea;
+  return s + arrSuave(T.avance, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * p.pesoLinea;
 }
 function latAt(p, s, W, far) {
   // (la trazada de ahora: en mojado, la simulación la aparta del vértice)
-  const line = arrAt(T.line, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far);
+  const line = arrSuave(T.line, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far);
   const u = line * p.pesoLinea + p.lat;
-  return u < 0 ? Math.max(u, arrAt(T.limiteIzq, s)) : Math.min(u, arrAt(T.limiteDer, s));
+  return u < 0 ? Math.max(u, arrSuave(T.topeIzq, s)) : Math.min(u, arrSuave(T.topeDer, s));
 }
 function updatePoses(dtReal) {
   if (replay) { const l = replayPoses(dtReal); if (l) return l; }
@@ -8200,7 +8200,7 @@ function placeCars(list, W, kScale = carK(W)) {
     const golpe = reaccionDe(p, W);
     if (golpe && !p.rp && p.fxK !== "crash") p.s += golpe.dS;
     sample(p.s, p);
-    let l0 = lateralDe(T, p.s, latAt(p, p.s, W, far), W);
+    let l0 = lateralCoche(T, p.s, latAt(p, p.s, W, far), W);
     if (!p.rp && !p.fxK) l0 += (p.jL ?? 0) * W / W_REAL;
     // rodear al que está parado o cruzado
     let apartado = 0;

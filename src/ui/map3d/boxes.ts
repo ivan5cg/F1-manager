@@ -611,7 +611,7 @@ export class PasoBoxes {
     const q = enPlan(e.act!.plan, e.act!.t);
     // y si lleva a otro justo delante en el carril de salida, detrás de él
     const sale = e.modo === "saleGaraje" || (e.modo === "pit" && e.act!.plan === e.salida?.plan);
-    const tope = sale && e.d > this.o.R.dB ? this.enFila(e) : e.modo === "vuelve" ? this.enFila(e, ENTRAN) : 200;
+    const tope = sale && e.d > this.o.R.dB ? this.enFila(e) : e.modo === "vuelve" ? this.enFila(e, ENTRAN) : e.modo === "pit" ? this.trasOtro(e, q.d, sale) : 200;
     if (tope < q.v) e.persigue = true;
     if (!e.persigue) return q;
     const p = { d: e.d, v: e.v };
@@ -1074,7 +1074,7 @@ export class PasoBoxes {
       const q = enPlan(e.act.plan, e.act.t);
       // la simulación reparte a tirones el tiempo que pierde en el tráfico: aquí se suaviza
       if (vuelveAEntrar && e.esq > 0.01) { e.esq = 0; e.cose++; }
-      if (nuevo && !vuelveAEntrar) { e.d = q.d; e.v = q.v; } else seguir(e, q, dt, race ? 200 : this.enFila(e, ENTRAN));
+      if (nuevo && !vuelveAEntrar) { e.d = q.d; e.v = q.v; } else seguir(e, q, dt, race ? this.trasOtro(e, q.d) : this.enFila(e, ENTRAN));
       if (e.d <= 0) { e.pista = true; return conS(); }
       this.enCarril(e, e.d, e.v, (d) => this.latLlegada(d, dFin, !race));
       return conS();
@@ -1119,6 +1119,19 @@ export class PasoBoxes {
     if (Math.abs(e.d - sR) < 0.05) { e.modo = "pista"; e.enPistaS = false; return null; }
     e.pista = true; e.gar = 0; e.s = s + e.d - sR;
     return e;
+  }
+  /** Carrera: los que entran a parar o salen de su cajón casi a la vez van en fila, y no cada uno con su plan encima del
+   * otro. Mientras uno está en su cajón, o metiéndose en él, el carril queda libre. `d`: dónde tendría que ir según su
+   * plan. Si se queda muy atrás deja de esperar: no llegaría a su parada. Devuelve la velocidad máxima. */
+  private trasOtro(e: Estado, d: number, sale = false): number {
+    let v = 200;
+    if (e.d > -60 && d - e.d < (sale ? 20 : 10) && e.lat <= LAT_INTERIOR + 0.2) for (const o of this.e.values()) {
+      if (o === e || Math.abs(o.w - e.w) > 0.3 || o.gar > 0 || o.enPistaS || !["pit", "aprox", "sale"].includes(o.modo) || o.lat > LAT_INTERIOR + 0.2) continue;
+      if (o.modo !== "sale" && o.act?.plan !== o.salida?.plan && this.cajon(o.equipo) - o.d < 14) continue;
+      const falta = o.d - e.d;
+      if ((falta > 0 || (falta === 0 && o.id < e.id)) && falta < 40) v = Math.min(v, Math.max(o.v * 0.6, o.v + (falta - 8) * 1.1));
+    }
+    return v;
   }
   /** En el carril de salida no caben dos: va detrás del que lleva delante hasta que en la pista se abre para pasarlo. */
   private enFila(e: Estado, modos: Modo[] = ["sale", "saleGaraje", "pit"]): number {

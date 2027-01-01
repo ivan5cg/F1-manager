@@ -1,11 +1,11 @@
 // Busca tirones de los coches dibujados durante toda una carrera, no solo en boxes (eso lo hace carrera-boxes.mjs).
 // Un tirón es un cambio de aceleración de más de 5 m/s en un paso de 0,05 s. Unos 15 s por circuito, cinco a la vez.
-// Uso: node --import tsx scripts/reconstruccion/saltos.mjs ID[,ID…] [semilla[,semilla…]]
+// Uso: [PUERTO=5320] node --import tsx scripts/reconstruccion/saltos.mjs ID[,ID…] [semilla[,semilla…]]
 // El detalle queda en comparativas-locales/saltos.json; H son los últimos pasos: [t, s dibujada, s con alfa, s de la
 // simulación, x, z, lateral, lat, lat de la simulación, v, cosido, peso de la trazada, rumbo x, rumbo z].
 import {createServer} from "vite";import {abrir} from "./navegador.mjs";import {mkdirSync,writeFileSync} from "node:fs";
 const [ids,semillas="42"]=process.argv.slice(2);
-const s=await createServer({server:{host:"127.0.0.1",port:5320,open:false,hmr:false,watch:null},logLevel:"error"});await s.listen();const b=await abrir();
+const s=await createServer({server:{host:"127.0.0.1",port:Number(process.env.PUERTO??5320),open:false,hmr:false,watch:null},logLevel:"error"});await s.listen();const b=await abrir();
 const trabajos=ids.split(",").flatMap(id=>semillas.split(",").map(k=>[id,k])),todo=[];
 async function uno([id,k]){const p=await b.newPage({viewport:{width:600,height:400}});p.on("pageerror",e=>console.log("ERROR",id,e.message));
  await p.goto(s.resolvedUrls.local[0]+`scripts/reconstruccion/carrera-boxes.html?circuito=${id}&tramos=${id}&semilla=${k}&pista=1`);await p.waitForFunction(()=>window.lista,null,{timeout:180000});

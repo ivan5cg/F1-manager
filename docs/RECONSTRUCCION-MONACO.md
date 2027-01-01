@@ -248,3 +248,7 @@ El sitio sale de las plantas de OpenStreetMap, y el aspecto, de fotos recientes 
 - No hay ninguna foto con el circuito montado posterior a 2014. El vídeo de 2026 confirma los muros y pianos a ojo, no al centímetro.
 - Peraltes: el modelo de 1 m del IGN no sirve para medirlos (24-12-2026). Los muros, los edificios y el túnel se meten en los cortes: salen 19° en 2000 m y 11° en 415 m, y el residuo p90 es de 18 cm, frente a 1 cm en Montreal. Además, el motor no admite peraltes con `escalones`.
 - No se ha medido en un móvil. Pesa 1,14 M de triángulos como mucho.
+
+## Adelantamientos, recalibrados el 1-1-2027
+
+**Cambia los resultados.** Desde ese día, el que va a doblar a otro espera detrás a que se aparte. En Mónaco eso junta más a los coches y subía los adelantamientos de 16,7 a 22,5 por carrera. `adelantamientos.umbral` pasa de 0,65 a 1,6 y salen 11,9 (± 1,1) en 72 carreras en seco. La calibración busca 11 (el objetivo, 8,8, por 1,25).
