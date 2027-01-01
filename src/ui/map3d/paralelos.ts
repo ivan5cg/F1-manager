@@ -1,11 +1,11 @@
 // Las posiciones de la simulación y las dibujadas pueden diferir, sobre todo al volver de boxes.
 // Se reservan filas solo si no caben de frente. El ajuste lateral usa el rumbo final de cada coche.
-import { arrAt, arrSuave, lateralCoche } from "./trazado";
+import { arrAt, topeCoche } from "./trazado";
 import { MEDIO_COCHE } from "./trazada";
 
 interface Pista {
   L: number; W_REAL: number; wr: Float32Array; medio?: Float32Array;
-  topeIzq: Float32Array; topeDer: Float32Array;
+  line: Float32Array; margenIzq: Float32Array; margenDer: Float32Array;
 }
 interface Pose {
   c: { id: number; loc: string; maneuver?: { a: number; touch?: object } }; s: number; w: number; vDib: number; lat: number;
@@ -119,8 +119,8 @@ export class Paralelos {
       // Si dos se van juntos a la escapatoria, uno puede quedarse más corto, nunca ir más allá.
       // El que se incorpora desde boxes solo cede terreno a medida que se abre la calle.
       const mezcla = p.enBoxes ? p.mezcla! : 1;
-      const izq = lateralCoche(T, p.s, arrSuave(T, T.topeIzq, p.s), W) - p.l0;
-      const der = lateralCoche(T, p.s, arrSuave(T, T.topeDer, p.s), W) - p.l0;
+      const izq = topeCoche(T, p.s, -1, W) - p.l0;
+      const der = topeCoche(T, p.s, 1, W) - p.l0;
       if (p.enBoxes || p.fxK) {
         a.min = Math.min(0, izq) * mezcla; a.max = Math.max(0, der) * mezcla;
       } else {

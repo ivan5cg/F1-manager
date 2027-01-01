@@ -65,7 +65,7 @@ import { contenerEnMuro, duraPerdida, esquiva, marchaPercance, trompo, limiteMur
 import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from "./map3d/accidente";
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
-import { arrSuave as arrSuaveDe, lateralCoche, buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
+import { arrSuave as arrSuaveDe, lateralTrazada, buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import * as decorado from "./map3d/decorado";
@@ -7873,11 +7873,13 @@ function apartaMuro(i, o, g = 1) {
 function metroDibujado(p, s) {
   return s + arrSuave(T.avance, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * p.pesoLinea;
 }
+/** Metros del eje (derecha +) a los que va el coche. Se cuenta desde la trazada, que es lisa; el eje tiene quiebros. */
 function latAt(p, s, W, far) {
   // (la trazada de ahora: en mojado, la simulación la aparta del vértice)
-  const line = arrSuave(T.line, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far);
-  const u = line * p.pesoLinea + p.lat;
-  return u < 0 ? Math.max(u, arrSuave(T.topeIzq, s)) : Math.min(u, arrSuave(T.topeDer, s));
+  const peso = (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far) * p.pesoLinea;
+  const medio = T.medio ? arrSuave(T.medio, s) : W_REAL * arrSuave(T.wr, s);
+  const aparte = clamp((peso - 1) * arrSuave(T.desvioLiso, s) + p.lat * medio, arrSuave(T.margenIzq, s), arrSuave(T.margenDer, s));
+  return lateralTrazada(T, s, W) + (aparte * W) / W_REAL;
 }
 function updatePoses(dtReal) {
   if (replay) { const l = replayPoses(dtReal); if (l) return l; }
@@ -8084,7 +8086,7 @@ function baseBoxes(p, d, W, far, o) {
     o.s += (enPista - o.s) * o.mezcla;
     o.s = metroDibujado(p, o.s);
     sample(o.s, _bT);
-    const l = lateralDe(T, o.s, latAt(p, o.s, W, far), W), m = o.mezcla;
+    const l = latAt(p, o.s, W, far), m = o.mezcla;
     const y = _bT.y + cotaPeralte(l * W_REAL / W, W_REAL * o.wr, arrAt(T.bank, o.s));
     sitioCoche(T, o.s, l, _sit);
     o.x += (_sit.x - o.x) * m; o.z += (_sit.z - o.z) * m; o.y += (y - o.y) * m;
@@ -8207,7 +8209,7 @@ function placeCars(list, W, kScale = carK(W)) {
     const golpe = reaccionDe(p, W);
     if (golpe && !p.rp && p.fxK !== "crash") p.s += golpe.dS;
     sample(p.s, p);
-    let l0 = lateralCoche(T, p.s, latAt(p, p.s, W, far), W);
+    let l0 = latAt(p, p.s, W, far);
     if (!p.rp && !p.fxK) l0 += (p.jL ?? 0) * W / W_REAL;
     // rodear al que está parado o cruzado
     let apartado = 0;
@@ -8296,7 +8298,7 @@ function placeCars(list, W, kScale = carK(W)) {
     sitioCoche(T, p.s, l0, _sit);
     p.px = _sit.x; p.py = p.y + bankY; p.pz = _sit.z;
     sample(p.s + 2.5, _a); sample(p.s - 2.5, _b);
-    let la = lateralDe(T, p.s + 2.5, latAt(p, p.s + 2.5, W, far), W), lb = lateralDe(T, p.s - 2.5, latAt(p, p.s - 2.5, W, far), W);
+    let la = latAt(p, p.s + 2.5, W, far), lb = latAt(p, p.s - 2.5, W, far);
     if (apartado) { // el morro mira hacia donde se aparta
       const u = W / W_REAL, d = desvio(p, p.s + 2.5, la / u, obs, W) - desvio(p, p.s - 2.5, lb / u, obs, W);
       la += clamp(d, -1, 1) * u / 2; lb -= clamp(d, -1, 1) * u / 2;
@@ -8626,7 +8628,7 @@ function updateCamera(dt, now) {
       p.pz + p.fz * cf * k + hz * ch * k + p.sz * obLatShift * k
     );
     sample(p.s + 24, _tp);
-    const la = lateralDe(T, p.s + 24, latAt(p, p.s + 24, curW, 0), curW);
+    const la = latAt(p, p.s + 24, curW, 0);
     let gx = _tp.x + _tp.rx * la, gy = _tp.y, gz = _tp.z + _tp.rz * la;
     // dentro de boxes se mira a la calle, no a la pista; al entrar, la vista pasa de una a otra poco a poco
     obCalle = sm(obCalle, enCalle ? 1 : 0, 0.3);

@@ -446,6 +446,9 @@ export const arrSuave = (T, a, s) => {
 /** Como `lateralDe`, para colocar coches: sigue la calzada medida sin quiebros. */
 export const lateralCoche = (T, s, u, W) =>
   T.centro ? ((arrSuave(T, T.centro, s) + u * arrSuave(T, T.medio, s)) * W) / T.W_REAL : u * W * arrSuave(T, T.wr, s);
+/** Metros del eje a los que va la trazada, y hasta los que puede irse un coche por cada lado (-1 izquierda, 1 derecha). */
+export const lateralTrazada = (T, s, W) => lateralCoche(T, s, arrSuave(T, T.line, s), W);
+export const topeCoche = (T, s, lado, W) => lateralTrazada(T, s, W) + (arrSuave(T, lado < 0 ? T.margenIzq : T.margenDer, s) * W) / T.W_REAL;
 
 export function pitRampOf(T, track, s) {
   const p = mod(s, T.L);
@@ -544,7 +547,7 @@ export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: numb
   if (!T.caminoX) caminoDe(T);
   const x = arrSuave(T, T.perpX, s), z = arrSuave(T, T.perpZ, s), h = Math.hypot(x, z) || 1;
   // lo que se aparta de la trazada
-  const d = l - lateralCoche(T, s, arrSuave(T, T.line, s), T.W_REAL);
+  const d = l - lateralTrazada(T, s, T.W_REAL);
   o.x = arrSuave(T, T.caminoX, s) + (x / h) * d; o.z = arrSuave(T, T.caminoZ, s) + (z / h) * d;
 }
 const SUAVE_PERP = 9; // m a cada lado

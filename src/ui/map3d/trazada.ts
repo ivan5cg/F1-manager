@@ -83,11 +83,13 @@ function avanceVisual(t: Calzada, nx: Muestras, nz: Muestras, lateral: Muestras)
   });
 }
 
-/** Hasta dónde se dibuja un coche. El límite medido salta más de un metro entre muestras (acaba un piano, se estrecha la
- * calzada), y al que va pegado a él le daba volantazos. Este va por dentro y es liso, pero nunca recorta la trazada. */
-function topeLiso(line: Float32Array, limite: Float32Array, lado: number, n: number): Float32Array {
-  const V = 2, dentro = limite.map((_, i) => { let v = Infinity; for (let k = -V; k <= V; k++) v = Math.min(v, lado * limite[(i + k + n) % n]); return v; });
-  return blur(blur(dentro, V, n), 1, n).map((v: number, i: number) => lado * Math.max(Math.min(v, lado * limite[i]), lado * line[i]));
+/** Cuánto se puede apartar un coche de la trazada por cada lado, en metros. El límite medido salta más de un metro entre
+ * muestras (acaba un piano, se estrecha la calzada), y al que va pegado a él le daba volantazos: este va por dentro y es
+ * liso. Se mide desde la trazada porque el eje tiene quiebros, y desde ella no se notan. */
+function margenLiso(line: Float32Array, limite: Float32Array, medio: (i: number) => number, lado: number, n: number): Float32Array {
+  const V = 2, libre = limite.map((v, i) => Math.max(0, lado * (v - line[i]) * medio(i)));
+  const dentro = libre.map((_, i) => { let v = Infinity; for (let k = -V; k <= V; k++) v = Math.min(v, libre[(i + k + n) % n]); return v; });
+  return blur(blur(dentro, V, n), 2, n).map((v: number, i: number) => lado * Math.min(v, libre[i]));
 }
 
 /** Calculada una vez tras medir la calzada. Los bordes sin suavizar también acotan los estrechamientos. */
@@ -115,5 +117,10 @@ export function trazadaVisual(t: Calzada, tramos: ReturnType<typeof intervalos>[
     line[i] = (metros[i] - c) / m;
     izq[i] = (izq[i] - c) / m; der[i] = (der[i] - c) / m;
   }
-  return { line, limiteIzq: izq, limiteDer: der, topeIzq: topeLiso(line, izq, -1, n), topeDer: topeLiso(line, der, 1, n), avance: avanceVisual(t, nx, nz, metros) };
+  return {
+    line, limiteIzq: izq, limiteDer: der, avance: avanceVisual(t, nx, nz, metros),
+    margenIzq: margenLiso(line, izq, medio, -1, n), margenDer: margenLiso(line, der, medio, 1, n),
+    // del centro de la calzada a la trazada, en metros y sin los picos del eje
+    desvioLiso: blur(blur(line.map((v, i) => v * medio(i)), 3, n), 3, n),
+  };
 }
