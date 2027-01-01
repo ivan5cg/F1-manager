@@ -93,8 +93,8 @@ Medido en la foto, en metros de vuelta del juego. Desde el 31-12-2026, el carril
 - **Muro**: por la derecha, de 4990 a 100 m, a 12–13,5 m del eje. El carril va de 14 a 24 m y los garajes empiezan a 27 m.
 - **Salida**: se une a la pista entre 520 y 570 m.
 - **En el juego, la entrada**: la simulación entra en 4840 m, en la línea transversal pintada (antes, 4869). El carril va por el asfalto real y ya no cruza las flechas de 4860–4900 m.
-- **En el juego, la salida** (1-1-2027): la simulación sale en 541 m, en la línea transversal donde acaba la real (antes, 260). Desde 330 m el carril va pegado a la pista, a unos 6,3 m del eje, por la franja que se ve en la foto.
-- **Garajes** (1-1-2027): van de 5046 a 38 m, lo que mide el edificio en la foto (antes, de 5125 a 210). El tramo de 5240 a 38 está bajo una carpa: se ha contado como garajes, sin confirmar. Había que moverlos para la salida nueva: con los de antes, el coche dibujado volvía a la pista 2,5 s tarde (el test admite 2,2; ahora, 1,2).
+- **En el juego, la salida** (1-1-2027): la simulación sale en 541 m, en la línea transversal donde acaba la real (antes, 260). Desde 330 m el carril va pegado a la pista, a unos 6,3 m del eje, por la franja que se ve en la foto, y se incorpora en los últimos 40.
+- **Garajes** (1-1-2027): van de 5046 a 38 m, lo que mide el edificio en la foto (antes, de 5125 a 210). El tramo de 5240 a 38 está bajo una carpa: se ha contado como garajes, sin confirmar. Había que moverlos para la salida nueva: con los de antes, el coche dibujado volvía a la pista 2,5 s tarde (el test admite 2,2; ahora, 0,9).
 - **Límite de velocidad** (solo dibujo, `pitLimites`): empieza en la línea real, 4961 m, y acaba en 62 m, no en 98. Hasta la línea real no da tiempo con los 22 s de pérdida del circuito.
 - **Bandera roja**: la fila para en 60 m, al final de los garajes (`boxes.fila`).
 - **Muro de 105 a 235 m, repuesto** (1-1-2027). Se había quitado (`sinDefensas`) porque los garajes del juego llegaban hasta ahí.
