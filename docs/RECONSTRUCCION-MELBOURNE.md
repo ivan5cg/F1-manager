@@ -120,6 +120,7 @@ Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch
 - **Pintura detrás de los pianos** de las curvas 1, 3, 11, 13 y 14.
 - **Muros lisos forrados de publicidad** (`adWalls`).
 - **Seis pórticos** más: 1622, 2133, 2715, 2878, 3778 y 4235 m (±30 m).
+- **Grada sin dibujar**: la de la derecha entre la 13 y la 14 (`straightStands`, 4703 m) cae sobre el carril de boxes desde que este va por su sitio real. Su posición era estimada.
 - **Gradas**: la de la orilla del lago (2431–2715 m) estaba en el lado del agua y va a la izquierda. Entre las curvas 13 y 14 hay una a cada lado; su distancia y su largo son estimados.
 - **La meta real está unos 75 m antes** que la del juego, según el cronómetro del vídeo. Era una estimación: está unos 47. Corregido el 31-12-2026, ver «La meta».
 
@@ -229,16 +230,16 @@ Con «Circuitos detallados» apagado (o `?tramos=ninguno`) había asfalto pintad
 - **Metros**: los del fichero ya van con la meta de ahora. Todo va en claves `s`, y el traslado de meta (`moverVisuales`) los movió junto con las capas del editor.
 - **Distancias**: en metros desde el borde de la calzada del juego (`muro.d`, `grava.desde` y `hasta`).
 
-| Distancia a la defensa frente a los tramos (954 puntos, sin la zona de boxes) | antes | ahora |
+| Distancia a la defensa medida, en los 153 puntos de `muro` sin la zona de boxes (1-1-2027; «antes», con 954 puntos) | antes | ahora |
 |---|---|---|
 | Error mediano | 2,78 m | 0,12 m |
-| Percentil 95 | 18,68 m | 1,76 m |
-| A 2 m o menos | 27 % | 95 % |
+| Percentil 95 | 18,68 m | 4,37 m |
+| A 2 m o menos | 27 % | 93 % |
 
 **Límites**
 
-- En las trampas grandes, la grava se queda corta: el motor limita el ancho según la curva y las calles vecinas. Borde de fuera pintado frente a medido: curva 1, 29 m por 58 (metro 360); curva 3, 22 por 44 (1070); curva 6, 38 por 48 (1870); curva 12, 37 por 53 (4390).
-- Por dentro de las curvas cerradas, el mismo límite hace un pico en la defensa.
+- **Grava de las trampas grandes, más cerca de lo medido desde el 1-1-2027.** No la recortaban las calles vecinas: la defensa no podía abrirse más de 0,72 m por metro de pista, y la real se abre hasta 2,5. Borde de fuera pintado, antes y ahora, frente a medido: curva 1, 31 → 43 m por 58 (metro 408); curva 3, 24 → 40 por 44 (1118); curva 6, 38 → 46 por 48 (1918); curva 12, 39 → 45 por 53 (4438).
+- **Por dentro de las curvas cerradas, sin picos desde el 1-1-2027.** Ahí la defensa real corta por detrás del centro del giro, adonde no llega una perpendicular al eje. El motor la acercaba de golpe al vértice; ahora la lleva cerca de la pista y la abre poco a poco (el peor pico baja de 8,6 a 2,4 m en 12 m, en la curva 1). Queda más cerca de la pista que la real.
 - No entran el asfalto (bocas de calles, ensanche de la curva 10, aparcamiento) ni la pintura de detrás de los pianos.
 - Las defensas siguen siendo las del circuito normal: cambia dónde están, no su modelo.
 - En el editor, donde `runoffZones`, `wallMargins`, `gravelZones` o la escapatoria base difieren de `sinTramos.base`, mandan sus datos: ese trecho pierde la forma medida y vuelve al dibujo genérico. Al deshacer el cambio, la recupera. Diferencias de 1 m en los extremos no cuentan. `base` solo se actualiza al volver a medir.

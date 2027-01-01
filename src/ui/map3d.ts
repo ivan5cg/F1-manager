@@ -18,7 +18,7 @@ import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
-import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico } from "./geometriaVisual";
+import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico, seTocanPlantas } from "./geometriaVisual";
 import * as THREE from "three";
 import { hundirTerreno } from "./map3d/hundirTerreno";
 import { abrirHuecos, intervalos, relieveComun, apoyosSalida, repartirPuente, sitioProtegido, distanciaDefensa, lateralLibre } from "./map3d/conjunto";
@@ -4735,7 +4735,8 @@ function* buildWorld() {
       }
     }
   }
-  const isBusy = (sg, s0, s1) => busy[sg === PS ? 0 : 1].some(([a, b]) => mod(s0 - a, T.L) < b - a || mod(a - s0, T.L) < s1 - s0);
+  // `cuenta` recibe la planta del que ocupa el tramo, si se sabe, y dice si estorba
+  const isBusy = (sg, s0, s1, cuenta = (_planta) => true) => busy[sg === PS ? 0 : 1].some(([a, b, planta]) => (mod(s0 - a, T.L) < b - a || mod(a - s0, T.L) < s1 - s0) && cuenta(planta));
   let rs = 4321 + n; const rnd2 = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
   yield;
   // el detalle fino tira de otro azar: así lo de siempre sale igual que antes
@@ -5025,7 +5026,9 @@ function* buildWorld() {
     let ok = 0;
     for (let k = 0; k < nS; k++) {
       const sc = s0 + (k + 0.5) * (s1 - s0) / nS;
-      const lm = hasOffset ? offsetM : run(sg, iOf(sc)) + 4.5;
+      // Una defensa medida puede abrirse muy deprisa: cuenta la parte más abierta de las que tiene delante la sección.
+      const delante = !tramos.length && vis.sinTramos ? [-.7, -.35, 0, .35, .7] : [0];
+      const lm = hasOffset ? offsetM : Math.max(...delante.map((d) => run(sg, iOf(sc + d * paso)))) + 4.5;
       const lw = hasOffset ? 1.0 : T.SH - 0.08;
       // Con separación medida el módulo se ensancha por fuera de la curva para no dejar huecos entre gradas.
       const frente = d => { const q = sample(sc + d, mkS()), l = sg * (W_REAL * T.wr[iOf(sc)] + lm + D * 0.5); return [q.x + l * q.rx, q.z + l * q.rz]; };
@@ -5179,7 +5182,11 @@ function* buildWorld() {
       }
       const sNear = nearI * T.ds;
       const nearSideS = ((wx - T.X[nearI]) * (-ntz / ntl) + (wz - T.Z[nearI]) * (ntx / ntl)) >= 0 ? 1 : -1;
-      if (nearSideS === PS && Math.sqrt(bd2) < (T.pitOff + 3.5) * W_REAL + D * 0.6 && isBusy(PS, sNear - glen * 0.45, sNear + glen * 0.45)) continue;
+      // Una grada medida en la foto no choca con otra por compartir metros de pista (en una horquilla los comparten aunque
+      // estén a 90 m): solo si se pisan.
+      const planta = { x: fx0 + bx * D / 2, z: fz0 + bz * D / 2, ux, uz, largo: glen, fondo: D };
+      const ocupado = (s0, s1) => sube ? isBusy(PS, s0, s1, (h) => !h || seTocanPlantas(h, planta)) : isBusy(PS, s0, s1);
+      if (nearSideS === PS && Math.sqrt(bd2) < (T.pitOff + 3.5) * W_REAL + D * 0.6 && ocupado(sNear - glen * 0.45, sNear + glen * 0.45)) continue;
       const nS = Math.max(2, Math.round(glen / 12)), segL = glen / nS, L2 = segL * 0.5 + 0.15, sl = Math.hypot(D - 0.5, H - 2.4);
       const lw = 1.15, lm = -W_REAL * lw;
       const covered = true;
@@ -5234,7 +5241,7 @@ function* buildWorld() {
         for (const [kk, x] of [[0, -L2], [nS - 1, L2]]) if (k === kk) B.quad(Q(x, -4.5, 0.5, 0, 0), Q(x, 2.4, 0.5, 0, 0), Q(x, H + 1.2, D, 0, 0), Q(x, -4.5, D, 0, 0), 0xc4c9cf, 9, 0);
       }
       if (segOk > 0) {
-        busy[nearSideS === PS ? 0 : 1].push([sNear - glen * 0.45, sNear + glen * 0.45]);
+        busy[nearSideS === PS ? 0 : 1].push([sNear - glen * 0.45, sNear + glen * 0.45, planta]);
         standS.push([sNear, nearSideS, glen]);
       }
     }

@@ -13,10 +13,11 @@ export function cotaPeralte(lateral: number, semiancho: number, angulo: number):
 }
 
 /** Envuelve las restricciones de espacio por ambos sentidos sin rebasarlas.
- * Dos vueltas por sentido propagan el límite incluso a través de la meta. */
-export function suavizarMuro(metros: Float32Array, ds: number): void {
+ * Dos vueltas por sentido propagan el límite incluso a través de la meta.
+ * `pendiente`: metros que se puede abrir la defensa por cada metro de pista. */
+export function suavizarMuro(metros: Float32Array, ds: number, pendiente = .72): void {
   const n = metros.length;
-  const paso = ds * .72;
+  const paso = ds * pendiente;
   for (let i = 0; i < 2 * n; i++) {
     const j = i % n;
     metros[j] = Math.min(metros[j], metros[(j + n - 1) % n] + paso);
@@ -118,4 +119,15 @@ export function alturaMuroPitSintetico(r: number, pitOff: number, wReal: number,
   const o = 1.0 + (pitOff - 0.55 - 1.0) * 0.5;
   const bordeInteriorAsfalto = r * pitOff - 0.55;
   return bordeInteriorAsfalto >= o + 0.22 / Math.max(4, wReal) ? 0.96 : 0;
+}
+
+/** Planta rectangular: centro, dirección del largo (unitaria) y medidas en metros. */
+export interface Planta { x: number; z: number; ux: number; uz: number; largo: number; fondo: number }
+/** ¿Se pisan dos plantas? Ejes separadores: basta con que en uno de los cuatro no se solapen. */
+export function seTocanPlantas(a: Planta, b: Planta): boolean {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  return [[a.ux, a.uz], [-a.uz, a.ux], [b.ux, b.uz], [-b.uz, b.ux]].every(([x, z]) => {
+    const medio = (p: Planta) => (Math.abs(p.ux * x + p.uz * z) * p.largo + Math.abs(-p.uz * x + p.ux * z) * p.fondo) / 2;
+    return Math.abs(dx * x + dz * z) < medio(a) + medio(b);
+  });
 }

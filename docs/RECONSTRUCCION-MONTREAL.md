@@ -114,14 +114,14 @@ Medidas en la foto de 2022 (0,1 m por píxel en origen, leída a zoom 19) y cont
 
 | Grada | En la foto | En el juego | Antes |
 |---|---|---|---|
-| Oeste, junto a la entrada | 2637–2691 m, 62 × 9–13 m, de 10 a 23 m | 48 × 12 m, 2636–2681 m, de 11 a 24 m | No estaba |
-| Este, junto a la salida | hasta 2825 m, 136 × 29 m, delante de 11 a 17 m | 92 × 29 m, 2732–2819 m, delante de 13 a 19 m | 113 × 24 m, delante a 47–60 m y con la trasera en el agua |
+| Oeste, junto a la entrada | 2632–2689 m, 62 × 9–13 m, de 10 a 23 m | 62 × 12 m, 2632–2689 m, de 11 a 23 m (1-1-2027; antes, 48 m de largo) | No estaba |
+| Este, junto a la salida | hasta 2825 m, 136 × 29 m, delante de 11 a 17 m | 136 × 29 m, hasta 2819 m, delante de 11 a 19 m (1-1-2027; antes, 92 m de largo) | 113 × 24 m, delante a 47–60 m y con la trasera en el agua |
 | Primeras curvas, junto al río (396 m) | unos 82–92 × 28 m | 82 × 19 m, delante a 5,5 m de la pista y 0 % sobre el agua | Retirada 15 m, con el 25 % sobre el agua dibujada |
 
 - **La causa era la escapatoria, no el río.** El motor retira la grada que queda dentro de la escapatoria: 34 m de `runoffZones` en la horquilla y unos 20 m automáticos en las primeras curvas. El agua del juego sí está más cerca que la de OpenStreetMap (su rejilla es de 53 m), pero en su sitio ninguna grada la toca. No se ha tocado el agua ni el terreno.
 - **Las dos gradas del metro 354 y 396** se sustituyen por `straightStands`: la de 354 es una copia exacta de la de OpenStreetMap, para que se procese después de la de 396. El fondo de esta se recorta a 19 m porque los últimos 3 m pisaban el agua dibujada, que no coincide con la del entorno (hasta unos 26 m).
 - **Escapatoria**: 0 en 345–480 m y en 2600–2840 m por la izquierda, salvo 47 en 2707–2710 m. La defensa se coloca con `wallMargins`.
-- **Lo que falta de largo**: unos 40 m del extremo norte de la grada este y 14 m de la oeste. El motor descarta sin avisar una grada recta que comparta metros con otra del mismo lado, y la grada del norte (la de 2705 m, a 97 m) ocupa 2682–2729 m.
+- **El largo, completo desde el 1-1-2027.** El motor descartaba sin avisar una grada recta que compartiera metros de pista con otra del mismo lado, y en la horquilla los comparten aunque estén a 90 m (la del norte ocupa 2682–2729 m). Ahora una grada medida (`straightStands`) solo se descarta si pisa de verdad a otra (`seTocanPlantas`). En los otros nueve circuitos que las usan salen las mismas.
 - El juego las dibuja con cubierta y la del oeste es descubierta.
 
 Defensa de fuera sin reconstrucción, en metros desde el borde del asfalto (la real, la calcada en los tramos):
