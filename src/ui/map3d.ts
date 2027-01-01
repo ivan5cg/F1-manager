@@ -6242,7 +6242,10 @@ function* buildWorld() {
   envResDispose.push(pitExitLitMat, pitEntryLineGeo, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, garScrRes, ...parcFermeBoards);
   steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
-  loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
+  // Si el paddock ya lo había bajado, el coche fino llega entre dos tandas, con el mundo sin terminar: se pide ya y se
+  // pone al final. Antes se descartaba y la sesión se quedaba con el coche simple.
+  const cocheFino = new Promise((listo) => loadCarAssets(listo));
+  montarHitos.push(() => cocheFino.then(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
     if (!alive3d || !world) { carGeo?.dispose(); wheelGeo?.dispose(); carLoGeo?.dispose(); return; }
     if (steer) steerPos = steer;
     if (cam) camPos = cam;
@@ -6270,7 +6273,7 @@ function* buildWorld() {
       if (extWheelGeo) extWheelGeo.dispose();
       extWheelGeo = wheelGeo;
     }
-  });
+  }));
   // tras un accidente: restos, comisarios y la grúa
   const astilla = new THREE.Shape([[-0.26, -0.07], [-0.05, -0.15], [0.25, -0.05], [0.12, 0.03], [0.17, 0.13], [-0.12, 0.09]].map(([x, y]) => new THREE.Vector2(x, y)));
   const debris = inst(new THREE.ExtrudeGeometry(astilla, { depth: 0.022, bevelEnabled: false }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.6 }), NC * 12, 9);
