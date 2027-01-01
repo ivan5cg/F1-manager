@@ -38,10 +38,10 @@ test("cada carta se corre entera, y la lluvia, el coche de seguridad y la roja l
   for (const id of Object.keys(CARTAS)) {
     const s = juega(id, 7, id === "nube" || id === "diluvio" ? { duracion: 100 } : {});
     assert.ok(!/\{/.test(textoCarta(s, id)), id);
-    const ses = ronda(s), hay = (f: string) => ses.flagLog.some((x) => x.flag === f) && ses.events.some((e) => e.kind === "control" && /restos en la pista/.test(e.text));
-    if (id === "safety" || id === "sprintfinal") assert.ok(hay("sc"), id);
+    const ses = ronda(s), hay = (f: RegExp) => ses.events.some((e) => e.kind === "control" && f.test(e.text)); // (`flagLog` no apunta la bandera con la que acaba la carrera)
+    if (id === "safety" || id === "sprintfinal") assert.ok(hay(/COCHE DE SEGURIDAD — restos en la pista/), id);
     if (id === "roja") assert.ok(ses.stats.red > 0 && ses.events.some((e) => /BANDERA ROJA — restos/.test(e.text)), id);
-    if (id === "virtual") assert.ok(hay("vsc"), id);
+    if (id === "virtual") assert.ok(hay(/COCHE DE SEGURIDAD VIRTUAL — restos en la pista/), id);
     if (id === "nube" || id === "diluvio") assert.ok(ses.cars.some((c) => c.usedCompounds.has("I") || c.usedCompounds.has("W")), id);
     if (id === "expres") assert.ok(ses.laps < 20);
     if (id === "apuesta" || id === "duelo") assert.ok(s.rounds[0].bonus, id);

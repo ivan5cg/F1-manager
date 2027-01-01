@@ -10,7 +10,7 @@ interface Medida { s: Session; A: Car; B: Car; tA: number; tB: number; waitB: nu
 
 /** Dos compañeros llegan a la entrada del pit-lane separados por `gap` s y paran los dos. `atasco`: s de más para A. */
 function doble(gap: number, atasco = 0): Medida {
-  const s = benchRace("silverstone", 42);
+  const s = benchRace("silverstone", 41); // con esta semilla la parada de A es normal (con la 42 tarda 7 s)
   while (s.leaderLap < 5 || s.flag !== "green") s.step();
   const tr = s.track, L = s.L;
   const A = s.cars.find((c) => c.d.abrev === "ALB")!, B = s.cars.find((c) => c.d.abrev === "SAI")!;
