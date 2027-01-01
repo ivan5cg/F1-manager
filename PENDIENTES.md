@@ -82,8 +82,7 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
       - La grada de 4958–5068 m no cabe.
 - [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; y el color de los pianos, que en la foto no parece rojo.
 - [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): los bolardos de las chicanes, que el motor no dibuja en los tramos.
-- [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): la salida de boxes de la simulación, en 260 m frente a los 541 reales (cambia los resultados).
-- [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): los garajes del juego, que llegan hasta 175 m cuando la línea de final de limitación está hacia 78 (cambia los resultados); y la carretera B258, que pasa por debajo y no se dibuja.
+- [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): la carretera B258, que pasa por debajo y no se dibuja.
 - [ ] **Tirones de los coches dibujados**: arreglado lo gordo el 31-12-2026 (los que se metían en boxes sin parar, los que iban 100 m por detrás de su sitio y el temblor al pelear; −60 % en los 31). Quedan los empujones de lado al ponerse dos en paralelo (`paralelos.ts`: limitarlos a lo bruto hace que se pisen; habría que anticiparlos) y algún punto fijo donde el borde medido tiene un quiebro (Singapur, 1700 m). Se mide con `saltos.mjs ID`. Solo es dibujo.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.

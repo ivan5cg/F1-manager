@@ -375,12 +375,12 @@
     ]
   ],
   "pitLimites": [
-    54,
-    21
+    123,
+    16
   ],
   "pitBoxRange": [
-    4841,
-    175
+    4966,
+    62
   ],
   "pitRampIn": 55,
   "pitRampOut": 60,
