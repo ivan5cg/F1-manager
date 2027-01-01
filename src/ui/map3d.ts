@@ -866,10 +866,11 @@ function drawDash(c, nowMs, velocidad, aviso) {
     const ersM = c.ers ?? 1;
     const ersCol = ersM === 0 ? "#ffd426" : ersM >= 2 ? "#35d4ff" : soc < 20 ? "#ffd84a" : "#2ce862";
     const ersLbl = ersM === 0 ? "CARGA" : ersM >= 3 ? "ATAQ" : ersM === 2 ? "DESP" : "ERS";
-    g.textAlign = "right"; g.font = `700 16px ${FONT}`; g.fillStyle = ersCol;
-    g.fillText(ersLbl, W - 110, 154);
-    g.font = `900 32px ${FONT}`; g.fillStyle = ersCol;
-    g.fillText(`${soc}%`, W - 28, 156);
+    // el rótulo a la izquierda y la carga a la derecha de la barra: caben «CARGA» y «100%» a la vez
+    g.textAlign = "left"; g.font = `700 15px ${FONT}`; g.fillStyle = ersCol;
+    g.fillText(ersLbl, W - 154, 157, 54);
+    g.textAlign = "right"; g.font = `900 26px ${FONT}`;
+    g.fillText(`${soc}%`, W - 30, 156, 68);
     // barra segmentada de 10 celdas de batería ERS
     const bx0 = W - 154, bw = 126, segs = 10, filled = Math.round((soc / 100) * segs);
     for (let s = 0; s < segs; s++) {

@@ -1381,10 +1381,15 @@ export function steerGeometry() {
     c.part = 0;
     // costura / ribete exterior a lo largo del antebrazo
     loft([[-0.35, -0.088, 0.276 * sg], [-0.24, -0.076, 0.252 * sg], [-0.11, -0.034, 0.186 * sg]], [[0.007, 0.8], [0.0065, 0.8], [0.0055, 0.8]], SEAM, 8, 6);
-    // puño elástico acanalado del mono + correa de velcro del guante
-    loft([[-0.088, -0.026, 0.153 * sg], [-0.052, -0.009, 0.141 * sg]], [[0.031, 0.90], [0.032, 0.90]], CUFF, 4, 12);
-    loft([[-0.060, -0.013, 0.143 * sg], [-0.022, 0.0, hz]], [[0.032, 0.90], [0.035, 0.92]], GLOVE, 4, 12);
-    loft([[-0.050, -0.008, 0.141 * sg], [-0.040, -0.004, 0.138 * sg]], [[0.035, 0.92], [0.035, 0.92]], GLOVE2, 2, 12);
+    // Puño elástico del mono, guante y su correa: cada capa nace dentro de la anterior y sube a un radio claramente
+    // mayor. Con radios casi iguales las caras se cruzaban y el borde salía dentado.
+    const capa = (x0, x1, r, col) => {
+      const p = (x) => { const t = (x + 0.088) / 0.066; return [x, -0.026 + 0.026 * t, (0.153 - 0.017 * t) * sg]; };
+      loft([p(x0), p(x0 + 0.002), p(x1 - 0.002), p(x1)], [[0.024, 0.92], [r, 0.92], [r, 0.92], [0.024, 0.92]], col, 12, 20);
+    };
+    capa(-0.094, -0.050, 0.0345, CUFF);
+    capa(-0.062, -0.020, 0.0370, GLOVE);
+    capa(-0.050, -0.039, 0.0390, GLOVE2);
     // dorso de la mano con refuerzo de nudillos y empuñadura del volante
     blob([0.041, 0.044, 0.034], -0.02, 0.004, hz, GLOVE);
     blob([0.012, 0.036, 0.022], -0.028, 0.005, hz + 0.016 * sg, GLOVE2);
@@ -1396,7 +1401,7 @@ export function steerGeometry() {
       loft([[-0.032, y, 0.12 * sg], [-0.03, y, 0.152 * sg], [-0.002, y, 0.162 * sg], [0.026, y, 0.152 * sg], [0.032, y, 0.126 * sg]], [[rr, 1], [rr, 1], [rr * 0.9, 1], [rr * 0.82, 1]], GLOVE, 8, 8);
     }
     // Ribete claro del guante y banda de agarre sobre la correa.
-    loft([[-0.054, -0.010, 0.142 * sg], [-0.050, -0.008, 0.141 * sg]], [[0.036, 0.94], [0.036, 0.94]], SEAM, 1, 12);
+    capa(-0.0615, -0.0555, 0.0385, SEAM);
     loft([[-0.061, 0.006, hz], [-0.059, 0.018, hz], [-0.053, 0.027, hz]], [[0.003, 0.8], [0.003, 0.8]], GRIP, 3, 6);
     // pulgar en dos falanges apoyado en la cara trasera del volante
     loft([[-0.04, 0.055, 0.13 * sg], [-0.03, 0.062, 0.108 * sg], [-0.016, 0.07, 0.092 * sg]], [[0.013, 1], [0.0115, 1], [0.0095, 1]], GLOVE, 5, 8);
