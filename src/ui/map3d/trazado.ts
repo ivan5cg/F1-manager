@@ -466,18 +466,18 @@ export function pitRampOf(T, track, s) {
 
 /**
  * El coche de seguridad, que va en `ss` (s absoluta) por delante del líder, al retirarse por el pit-lane: lo metido que
- * está en él (0 a 1) y si ya no se ve. Una vez dentro no vuelve a la pista, aunque el líder siga más allá de la meta
- * hasta una parrilla que quede pasada.
+ * está en él (0 a 1), si ya se coloca con el recorrido de boxes (`entra`) y si ya no se ve. Una vez dentro no vuelve a la
+ * pista, aunque el líder siga más allá de la meta hasta una parrilla que quede pasada.
  */
 export function scEnBoxes(T, track, sess, lider, ss) {
-  if (sess.flag !== "sc_in" && !sess.gridForm) return { r: 0, oculto: false };
+  if (sess.flag !== "sc_in" && !sess.gridForm) return { r: 0, oculto: false, entra: false };
   const L = track.length;
   // la vuelta en la que entra: la que acaba en la parrilla o, si no hay salida parada, la que está dando el líder
   const meta = sess.gridForm ? Math.round(((lider.gridAt ?? lider.s) - track.salida) / L) * L : (sess.leaderLap + 1) * L;
   const dentro = ss - (meta - L + track.pit.entry);
-  if (dentro < 0) return { r: 0, oculto: false };
+  if (dentro < 0) return { r: 0, oculto: false, entra: dentro > -L / 4 };
   const r = pitRampOf(T, track, ss);
-  return { r, oculto: r > 0.97 || dentro > (L - track.pit.entry + track.pit.exit) / 2 };
+  return { r, entra: true, oculto: r > 0.97 || dentro > (L - track.pit.entry + track.pit.exit) / 2 };
 }
 
 export function pitBoxRampOf(T, track, s) {

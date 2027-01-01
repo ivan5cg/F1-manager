@@ -32,6 +32,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { rainAt, cellCloud } from "../sim/weather";
+import { SC_HUECO } from "../sim/cocheSeguridad";
 import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, piezaCoche, wheelGeometry, steerGeometry, driverTorsoGeometry, driverBodyGeometry, dibujaSerigrafia, SERIGRAFIA, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
@@ -56,7 +57,7 @@ import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
 import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, deLenteTv, salidaHDR } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, recorridoDe, top3ParcFerme } from "./map3d/boxes";
 import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
 import { equipacionDe } from "../paddock/equipaciones";
 import { Paralelos } from "./map3d/paralelos";
@@ -171,6 +172,7 @@ function startQuality() {
   return q0;
 }
 let T, camMode = "circuito", q = startQuality(), prScale = 1;
+let prevSc = null, scRepetido = null; // coche de seguridad: dónde estaba en el paso anterior y el de la repetición
 const prevS = new Map(), prevV = new Map(), prevL = new Map(), labels = new Map();
 
 // ------------------------------------------------------------------ escena
@@ -7587,7 +7589,7 @@ function congelarClips() {
   }
 }
 function pushRecFrame(t, cars) {
-  rec.push({ t, cars });
+  rec.push({ t, cars, sc: scVivo() });
   lastRecT = t;
   congelarClips();
   while (rec.length && t - rec[0].t > REC_T) rec.shift();
@@ -7815,6 +7817,8 @@ function replayPoses(dtReal) {
   const hit = interpolarFrame(replay.frames, replay.t);
   if (!hit) { stopReplay(); return null; }
   const { a, b, w, extraDt } = hit, list = [];
+  const sc = a.sc, scB = b.sc ?? sc;
+  scRepetido = sc && { ...sc, s: Math.abs(scB.s - sc.s) < 200 ? sc.s + (scB.s - sc.s) * w : sc.s };
   for (const [id, A] of a.cars) {
     const Bv = b.cars.get(id) || A, p = pose.get(id);
     if (!p) continue;
@@ -9503,6 +9507,38 @@ function updateTailRefl(list, k, wetMax) {
 }
 /** Coche de seguridad, banderas de los comisarios y la zona en amarillo sobre la pista. */
 const _sa = mkS(), _sb = mkS();
+/** El coche de seguridad en este fotograma: dónde está (s absoluta), de dónde salió, si se está metiendo en boxes y si ya no se ve. */
+function scVivo() {
+  const fl = sess.flag;
+  if (fl !== "sc" && fl !== "sc_in") return null;
+  const lp = pose.get(sess.leaderId);
+  // (sin dar ningún paso desde que se puso la bandera, como en el visor en pausa: delante del líder)
+  const c = sess.scCoche ?? (lp && lp.c.loc === "track" ? { s: lp.s + SC_HUECO, fase: "pista" } : null);
+  if (!c || !lp) return null;
+  const s = prevSc !== null && Math.abs(c.s - prevSc) < 40 ? prevSc + (c.s - prevSc) * opt.alpha() : c.s;
+  if (c.fase === "boxes") return { s, s0: s, fin: s + mod(track.pit.exit - s, T.L), entra: false, oculto: false };
+  return { s, s0: c.s0, fin: c.fin, ...scEnBoxes(T, track, sess, lp.c, s) };
+}
+const scPose = { lat: 0, pesoLinea: 0.5 };
+/** Punto de la calzada por el que pasa el coche de seguridad en `s`: del hueco tras el último garaje al carril de boxes y a la pista. */
+function puntoSc(sc, s, W, o) {
+  const R = boxes().o.R, far = clamp((W - 10) / Math.max(1, T.Wov * 0.8 - 10), 0, 1);
+  const base = sc.s0 === undefined ? 0 : R.sIni + mod(sc.s0 - R.sIni, T.L) - sc.s0; // a los metros del recorrido
+  if (sc.s0 !== undefined && s + base < R.sFin) {
+    // (el último garaje dibujado no siempre está en el metro que usa la simulación: se reparte la diferencia hasta la salida)
+    const x = (s - sc.s0) / (sc.fin - sc.s0);
+    baseBoxes(scPose, x < 1 ? R.dB + x * (R.dSalida - R.dB) : recorridoDe(R, s + base), W, far, o);
+    const l = R.cajon * (1 - sstep(0, 18, s - sc.s0)) * R.lado * W * o.wr;
+    o.x += o.rx * l; o.z += o.rz * l;
+    return;
+  }
+  if (sc.entra) { baseBoxes(scPose, recorridoDe(R, R.sIni + mod(s - R.sIni + T.L / 2, T.L) - T.L / 2), W, far, o); return; }
+  const sd = metroDibujado(scPose, s), l = latAt(scPose, sd, W, far);
+  sample(sd, o);
+  sitioCoche(T, sd, l, _sit);
+  o.x = _sit.x; o.z = _sit.z;
+  o.y += cotaPeralte(l * W_REAL / W, W_REAL * arrAt(T.wr, sd), arrAt(T.bank, sd));
+}
 function drawFlags(now, W, k) {
   const fl = sess.flag, L = T.L, us = Math.max(1, W / W_REAL);
   // tramo con bandera amarilla: con coche de seguridad o VSC, toda la pista; si no, antes del último percance
@@ -9530,28 +9566,24 @@ function drawFlags(now, W, k) {
     flags.setMatrixAt(nf, m4); flags.setColorAt(nf++, _col.set(red ? 0xe0201a : 0xffd200));
   }
   flags.count = nf; flags.instanceMatrix.needsUpdate = true; if (flags.instanceColor) flags.instanceColor.needsUpdate = true;
-  // coche de seguridad, delante del líder; con «entra en esta vuelta» (o llevando a la parrilla tras la roja) se mete
-  // por el pit-lane (ver `scEnBoxes`)
+  // coche de seguridad: dónde está lo lleva la sesión (sim/cocheSeguridad.ts); con «entra en esta vuelta» (o llevando a
+  // la parrilla tras la roja) se mete por el pit-lane (ver `scEnBoxes`)
   const { scCar, scBar } = world;
-  let show = false;
-  const lp = (fl === "sc" || fl === "sc_in") && pose.get(sess.leaderId);
-  if (lp && lp.c.loc === "track") {
-    const ss = lp.s + 40 + 7 * k, { r, oculto } = scEnBoxes(T, track, sess, lp.c, ss);
-    show = !oculto;
-    if (show) {
-      const latOf = (s2) => lateralDe(T, s2, arrAt(T.line, s2) * 0.5, W) * (1 - r) + T.PS * r * T.pitOff * W * arrAt(T.wr, s2);
-      sample(ss, _sa); sample(ss + 3, _sb);
-      const la = latOf(ss), lb = latOf(ss + 3);
-      const x0 = _sa.x + _sa.rx * la, z0 = _sa.z + _sa.rz * la, x1 = _sb.x + _sb.rx * lb, z1 = _sb.z + _sb.rz * lb;
-      let fx = x1 - x0, fy = _sb.y - _sa.y, fz = z1 - z0; const fl2 = Math.hypot(fx, fy, fz) || 1; fx /= fl2; fy /= fl2; fz /= fl2;
-      const hl = Math.hypot(fx, fz) || 1, rx = -fz / hl, rz = fx / hl;
-      // el del .glb, fino de cerca y ligero de lejos (si no ha cargado, el de siempre)
-      const g = world.scGlb && (camera.position.distanceToSquared(_ws.set(x0, _sa.y, z0)) < (90 * k) ** 2 ? world.scGlb.hi : world.scGlb.lo);
-      if (g && scCar.geometry !== g.car) { scCar.geometry = g.car; scCar.userData.sharedGeo = true; scBar.geometry = g.bar ?? SC_BAR; scBar.userData.sharedGeo = !!g.bar; }
-      scCar.matrix.set(fx * k, 0, rx * k, x0, fy * k, k, 0, _sa.y + 0.03 * k, fz * k, 0, rz * k, z0, 0, 0, 0, 1);
-      scBar.matrix.copy(scCar.matrix);
-      scBar.material.color.setRGB(...(Math.floor(now / 250) % 2 ? [8, 3.5, 0] : [0.3, 0.12, 0]));
-    }
+  const sc = replay ? scRepetido : scVivo();
+  const show = !!sc && !sc.oculto;
+  if (show) {
+    // (con la pista ensanchada los coches se dibujan más grandes: se aleja otro tanto del líder)
+    const ss = sc.s + 7 * (k - 1) * (sc.s0 === undefined ? 1 : sstep(0, 400, sc.s - sc.s0));
+    puntoSc(sc, ss, W, _sa); puntoSc(sc, ss + 3, W, _sb);
+    const x0 = _sa.x, z0 = _sa.z;
+    let fx = _sb.x - x0, fy = _sb.y - _sa.y, fz = _sb.z - z0; const fl2 = Math.hypot(fx, fy, fz) || 1; fx /= fl2; fy /= fl2; fz /= fl2;
+    const hl = Math.hypot(fx, fz) || 1, rx = -fz / hl, rz = fx / hl;
+    // el del .glb, fino de cerca y ligero de lejos (si no ha cargado, el de siempre)
+    const g = world.scGlb && (camera.position.distanceToSquared(_ws.set(x0, _sa.y, z0)) < (90 * k) ** 2 ? world.scGlb.hi : world.scGlb.lo);
+    if (g && scCar.geometry !== g.car) { scCar.geometry = g.car; scCar.userData.sharedGeo = true; scBar.geometry = g.bar ?? SC_BAR; scBar.userData.sharedGeo = !!g.bar; }
+    scCar.matrix.set(fx * k, 0, rx * k, x0, fy * k, k, 0, _sa.y + 0.03 * k, fz * k, 0, rz * k, z0, 0, 0, 0, 1);
+    scBar.matrix.copy(scCar.matrix);
+    scBar.material.color.setRGB(...(Math.floor(now / 250) % 2 ? [8, 3.5, 0] : [0.3, 0.12, 0]));
   }
   scCar.visible = scBar.visible = show;
   // bandera a cuadros: el comisario, subido al muro del pit-lane en la línea de meta, la agita hasta que acaban todos
@@ -10401,7 +10433,7 @@ opt.fase?.("Trazando el circuito");
 yield;
 T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF, tramos);
 W_REAL = T.W_REAL;
-const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } };
+const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } prevSc = sess.scCoche?.s ?? null; };
 yield;
 yield* buildWorld();
 remember();

@@ -3,6 +3,7 @@
 // pasan a la de ahora: el coche sigue en el mismo punto de la pista, y las vueltas y los tiempos, a la meta nueva.
 // La referencia es el punto de la meta sobre el plano, que no cambia al renumerar los metros. Se guarda con la partida:
 // por eso no hace falta saber de qué versión es ni se aplica dos veces.
+import type { CocheSeguridad } from "./cocheSeguridad";
 import type { Car } from "./session";
 import type { SessionSnapshot } from "./snapshot";
 import { iniciosSector, limitesMs, type Track } from "./track";
@@ -222,6 +223,8 @@ export function trasladaInstantanea(snap: SessionSnapshot, t: Track): { snap: Se
     yellows: zona(g.yellows), debris: zona(g.debris), flagLog: zona(g.flagLog),
     secBest: sectores(g.secBest as number[]),
   };
+  const sc = g.scCoche as CocheSeguridad | null | undefined;
+  if (sc) sess.scCoche = { ...sc, s: m(sc.s) + D, ...(sc.fin === undefined ? {} : { s0: m(sc.s0) + D, fin: m(sc.fin) + D }) };
   for (const k of ["yellows", "debris", "flagLog", "secBest"]) if (g[k] === undefined) delete sess[k];
   cruces.sort((a, b) => a.t - b.t);
   return { snap: { ...snap, origen: origenDe(t), sess }, cruces };
