@@ -1,0 +1,9 @@
+Decorado de fuera de Yas Marina (agua, dársena, pantalanes, zonas verdes y aparcamientos): «decorado» en
+public/assets/env-tracks/yasmarina.json, generado con scripts/reconstruccion/decorado.py.
+
+© colaboradores de OpenStreetMap, Open Database License (ODbL) 1.0.
+https://www.openstreetmap.org/copyright
+Datos descargados de Overpass el 1 de enero de 2027.
+
+El manglar del oeste está calcado a ojo sobre Esri World Imagery (la foto no se redistribuye), y los sitios y
+esloras de los barcos y los coches aparcados son inventados.

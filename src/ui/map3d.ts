@@ -68,6 +68,7 @@ import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPun
 import { buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
+import * as decorado from "./map3d/decorado";
 import { cargaTramos, tramosCargados } from "./map3d/tramosCircuito";
 import { pideTramos } from "./map3d/reconstruidos";
 import { Sectores, lejosDe } from "./map3d/sectores";
@@ -3487,7 +3488,11 @@ function* buildWorld() {
     // Recorte vertical más holgado en zonas cóncavas (p. ej. subida a T1 en Austin) para que la malla no atraviese el asfalto
     // (y el túnel de la calle de boxes tampoco)
     if (tunel.length) for (const [tx, tz, th] of tunel) if ((x - tx) ** 2 + (z - tz) ** 2 < (rc + 12) ** 2) cap = Math.min(cap, th);
-    return { h: cap < 1e8 ? Math.min(rawH, cap - 2.15) : rawH, rawH, d, wet };
+    let h = cap < 1e8 ? Math.min(rawH, cap - 2.15) : rawH, crudo = rawH;
+    // Con decorado, el terreno se hunde bajo el agua y un poco alrededor: sus triángulos son grandes y asomarían.
+    const deco = T.env?.deco;
+    if (deco?.cercaAgua(x, z, 8)) h = crudo = Math.min(crudo, deco.datos.nivel - 14);
+    return { h, rawH: crudo, d, wet };
   };
   const park = (x, z) => sstep(0.24, 0.16, vnoise(x / 240 + 5, z / 240 + 9)); // zonas verdes de las ciudades
   const cPark = new THREE.Color(bio.cB), cRock = new THREE.Color(bio.slope), cGarr = new THREE.Color(0x556c44);
@@ -3650,11 +3655,16 @@ function* buildWorld() {
   // La malla de relieve de los tramos es rectangular: con `orilla`, donde hay agua baja con el terreno general, para no tapar el río (Montreal).
   // Se mira también alrededor, para que la orilla baje en pendiente y no a escalones.
   const cerca = [[0, 0], ...[20, 40, 60].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))];
-  if (plan && T.env && tramos.some(({ tramo }) => tramo.orilla)) for (const { geometry: g } of celdasLocales) {
+  const deco = T.env?.deco;
+  if (plan && T.env && (deco || tramos.some(({ tramo }) => tramo.orilla))) for (const { geometry: g } of celdasLocales) {
     const p = g.attributes.position; let cambia = false;
     const pto = T.env.puerto;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), y = terrH(x, z) + 0.85;
+      if (deco) { // ídem con el agua del decorado
+        if (deco.cercaAgua(x, z, 6) && p.getY(i) > deco.datos.nivel - 3) { p.setY(i, deco.datos.nivel - 3); cambia = true; }
+        continue;
+      }
       if (pto) { // solo donde hay agua de verdad: el muelle tapa el corte
         if (pto.cercaAgua(x, z, 3) && p.getY(i) > T.env.sea - 1.5) { p.setY(i, T.env.sea - 1.5); cambia = true; }
         continue;
@@ -3745,6 +3755,121 @@ function* buildWorld() {
     matas.computeBoundingSphere(); matas.castShadow = true; matas.receiveShadow = true; matas.name = "jardines";
     yield;
   }
+  const matAgua = (mt, focos = null) => { const wm = new THREE.MeshStandardMaterial({ color: bio.sea, roughness: 0.18, metalness: 0, envMapIntensity: 0.72 });
+  wm.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uMask: { value: mt }, uTime: U.uTime, uFlood: U.uFlood, uG: { value: new THREE.Vector4(T.cx - T.env.en.x0, T.cy - T.env.en.y0, T.env.en.paso * (T.env.en.n - 1), 0) } });
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWXZ;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWXZ = position.xz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vWXZ; uniform sampler2D uMask; uniform float uTime, uFlood; uniform vec4 uG;" + GLSL_NOISE)
+      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `vec2 mu = vec2(vWXZ.x + uG.x, -vWXZ.y + uG.y) / uG.z;
+        float mk = texture2D(uMask, mu).r;
+        if (mk < 0.5) discard;
+        // olas: dos trenes de ruido que se cruzan, y agua algo más turquesa junto a la orilla y los muelles
+        vec2 dn = (vec2(vn(vWXZ * 0.11 + uTime * 0.35), vn(vWXZ * 0.11 + 9.0 - uTime * 0.3)) - 0.5) * 0.32
+                + (vec2(vn(vWXZ * 0.53 - uTime * 0.9), vn(vWXZ * 0.47 + 3.0 + uTime * 0.8)) - 0.5) * 0.14;
+        vec3 wcol = mix(diffuse, SR(vec3(0.06, 0.35, 0.44)), (1.0 - smoothstep(0.5, 0.95, mk)) * 0.55);
+        vec4 diffuseColor = vec4(wcol * (0.85 + 0.3 * vn(vWXZ * 0.02)), opacity);`)
+      .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));")
+      .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + diffuseColor.rgb * uFlood * 0.1;");
+  };
+  wm.customProgramCacheKey = () => "agua";
+  if (focos) { aguaDeNoche(wm, focos); wm.customProgramCacheKey = () => "agua-noche"; }
+  return wm; };
+  // El agua del decorado, de noche: las olas troceaban el cielo de noche y el resplandor de la ciudad del entorno en
+  // manchas naranjas y blancas de borde duro. Se apagan casi del todo, se alisa el oleaje y en su lugar van los reflejos
+  // de las torres de focos, suaves y alargados. De día y al atardecer (uFlood por debajo de 0,45) no cambia nada.
+  const aguaDeNoche = (wm, focos) => {
+    const antes = wm.onBeforeCompile;
+    wm.onBeforeCompile = (sh, r) => {
+      antes(sh, r);
+      Object.assign(sh.uniforms, focos);
+      sh.fragmentShader = sh.fragmentShader.replace("uniform vec4 uG;", "uniform vec4 uG, uFocos[16]; uniform float uNF;")
+        .replace("if (mk < 0.5) discard;", "if (mk < 0.5) discard;\n float noche = smoothstep(0.45, 0.75, uFlood);")
+        .replace("vec3(dn.x, 0.0, dn.y)", "vec3(dn.x, 0.0, dn.y) * (1.0 - 0.8 * noche)")
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= 1.0 - 0.94 * noche; reflectedLight.directSpecular *= 1.0 - 0.94 * noche;")
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          if (noche > 0.0 && uNF > 0.5) {
+            vec3 F = vec3(vWXZ.x, uFocos[0].w, vWXZ.y), d1 = normalize(F - cameraPosition);
+            // el oleaje solo deshilacha el borde del reflejo
+            float riza = (vn(vWXZ * 0.22 + uTime * 0.6) - 0.5) * 0.012, acc = 0.0;
+            for (int i = 0; i < 16; i++) {
+              if (float(i) >= uNF) break;
+              vec3 d2 = normalize(vec3(uFocos[i].x, 2.0 * F.y - uFocos[i].y, uFocos[i].z) - cameraPosition), dd = d1 - d2, hx = normalize(cross(d2, vec3(0.0, 1.0, 0.0)));
+              float h = dot(dd, hx), v = length(dd - hx * h);
+              h += riza;
+              acc += exp(-(h * h) / 0.00006 - (v * v) / 0.0022);
+            }
+            totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * min(acc, 1.5) * noche * 0.4;
+          }`);
+    };
+  };
+  const focosAgua = { uFocos: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uNF: { value: 0 } };
+  // ---- decorado de fuera (Yas Marina): agua, muelles, barcos, zonas verdes y aparcamientos
+  if (T.env?.deco) {
+    const { datos } = T.env.deco, rejilla = { pos: tp, G, R, PW };
+    const malla = (pos, mat, nombre, color) => {
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      if (color) g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+      g.computeVertexNormals();
+      const m = add(new THREE.Mesh(g, mat)); m.receiveShadow = true; m.name = nombre;
+    };
+    const pares = (a) => Array.from({ length: a.length / 2 }, (_, i) => [a[2 * i], -a[2 * i + 1]]);
+    const triangula = (anillos) => {
+      const [fuera, ...huecos] = anillos.map((a) => a.map(([x, z]) => new THREE.Vector2(x, z)));
+      const caras = THREE.ShapeUtils.triangulateShape(fuera, huecos); // antes de leer los puntos: quita el repetido
+      return { puntos: [fuera, ...huecos].flat().map((p) => [p.x, p.y]), caras };
+    };
+    const tinte = new THREE.Color();
+    // sin «Circuitos detallados» la vista tiene la mitad de triángulos: fuera los aparcamientos, que es lo que menos se echa de menos
+    const zonas = decorado.suelos(tramos.length ? datos : { ...datos, aparcamientos: [], coches: [] }, rejilla, triangula, (hex) => tinte.setHex(hex).toArray([]));
+    // el mismo material del terreno (grano, sombra de nubes y focos), por delante de él para que no parpadee
+    const pegado = terrMat.clone();
+    pegado.polygonOffset = true; pegado.polygonOffsetFactor = -1; pegado.polygonOffsetUnits = -4;
+    pegado.onBeforeCompile = terrMat.onBeforeCompile; pegado.customProgramCacheKey = terrMat.customProgramCacheKey;
+    for (const z of zonas) malla(z.pos, pegado, "decorado-suelo", z.color);
+    yield;
+    const lleno = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1); lleno.needsUpdate = true;
+    const formas = datos.agua.map((pol) => {
+      const [fuera, ...huecos] = pol.map((a) => pares(a).map(([x, z]) => new THREE.Vector2(x, -z)));
+      const f = new THREE.Shape(fuera); f.holes = huecos.map((h) => new THREE.Path(h)); return f;
+    });
+    const lamina = add(new THREE.Mesh(new THREE.ShapeGeometry(formas).rotateX(-Math.PI / 2).translate(0, datos.nivel, 0), matAgua(lleno, focosAgua)));
+    lamina.receiveShadow = true; lamina.name = "decorado-agua";
+    // las torres se colocan después: al dibujar, las 16 más cercanas a la dársena (en calidad baja, ninguna)
+    const d0 = datos.darsena[0][0], medio = [0, 1].map((k) => d0.reduce((s, v, i) => s + (i % 2 === k ? v : 0), 0) / (d0.length / 2));
+    let puestos = 0;
+    lamina.onBeforeRender = () => {
+      if (!puestos && world?.towers.length && world.towers.every((t) => t.base)) {
+        const sitios = world.towers.map((t) => {
+          const L = t.sg * (t.lw * W_REAL + t.lm + t.z), b = t.base;
+          return [b.x + b.rx * L, b.y + t.y, b.z + b.rz * L];
+        }).sort((p, q) => Math.hypot(p[0] - medio[0], p[2] + medio[1]) - Math.hypot(q[0] - medio[0], q[2] + medio[1])).slice(0, 16);
+        sitios.forEach((p, i) => focosAgua.uFocos.value[i].set(p[0], p[1], p[2], datos.nivel)); // w: la cota del agua
+        puestos = sitios.length;
+      }
+      focosAgua.uNF.value = q >= 2 ? puestos : 0;
+    };
+    malla(decorado.muelles(datos), new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.95, side: THREE.DoubleSide }), "decorado-muelles");
+    const tablas = [], yT = datos.nivel + 0.6, bT = datos.nivel - 0.5;
+    for (const pol of datos.pantalanes) {
+      const { puntos, caras } = triangula(pol.map(pares));
+      for (const cara of caras) for (const k of cara) tablas.push(puntos[k][0], yT, puntos[k][1]);
+      for (const a of pol.map(pares)) a.forEach((p, i) => {
+        const q = a[(i + 1) % a.length];
+        tablas.push(p[0], yT, p[1], q[0], yT, q[1], q[0], bT, q[1], p[0], yT, p[1], q[0], bT, q[1], p[0], bT, p[1]);
+      });
+    }
+    malla(tablas, new THREE.MeshStandardMaterial({ color: 0xcfc9bb, roughness: 0.9, side: THREE.DoubleSide }), "decorado-pantalanes");
+    // barcos: los grandes con la malla de yate y el resto con la ligera
+    if (vis.yachts) for (const [geo, barcos] of [[YATE_GEO, datos.barcos.filter((b) => b[2] >= YATE_GRANDE)], [BOAT_GEO, datos.barcos.filter((b) => b[2] < YATE_GRANDE)]]) {
+      if (!barcos.length) continue;
+      const m = add(new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34 }), barcos.length));
+      const o = new THREE.Object3D();
+      barcos.forEach(([x, y, largo, rumbo], k) => { o.position.set(x, datos.nivel + 0.15, -y); o.rotation.y = rumbo; o.scale.setScalar(largo); o.updateMatrix(); m.setMatrixAt(k, o.matrix); });
+      m.computeBoundingSphere(); m.receiveShadow = true; m.userData.sharedGeo = true; m.name = "decorado-barcos";
+    }
+    yield;
+  }
   // ---- mar, puertos, lagos y ríos: lámina de agua a su cota real (solo en circuitos que tienen agua en el entorno)
   if (T.env && T.env.hasWater) {
     const en = T.env.en, NE = en.n, md = new Uint8Array(NE * NE * 4), wm0 = T.env.wMask;
@@ -3764,24 +3889,6 @@ function* buildWorld() {
     }
     yield;
     const mt = new THREE.DataTexture(md, NE, NE, THREE.RGBAFormat); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true;
-    const span = en.paso * (NE - 1);
-    const matAgua = (mt) => { const wm = new THREE.MeshStandardMaterial({ color: bio.sea, roughness: 0.18, metalness: 0, envMapIntensity: 0.72 });
-    wm.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uMask: { value: mt }, uTime: U.uTime, uFlood: U.uFlood, uG: { value: new THREE.Vector4(T.cx - en.x0, T.cy - en.y0, span, 0) } });
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWXZ;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWXZ = position.xz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vWXZ; uniform sampler2D uMask; uniform float uTime, uFlood; uniform vec4 uG;" + GLSL_NOISE)
-        .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `vec2 mu = vec2(vWXZ.x + uG.x, -vWXZ.y + uG.y) / uG.z;
-          float mk = texture2D(uMask, mu).r;
-          if (mk < 0.5) discard;
-          // olas: dos trenes de ruido que se cruzan, y agua algo más turquesa junto a la orilla y los muelles
-          vec2 dn = (vec2(vn(vWXZ * 0.11 + uTime * 0.35), vn(vWXZ * 0.11 + 9.0 - uTime * 0.3)) - 0.5) * 0.32
-                  + (vec2(vn(vWXZ * 0.53 - uTime * 0.9), vn(vWXZ * 0.47 + 3.0 + uTime * 0.8)) - 0.5) * 0.14;
-          vec3 wcol = mix(diffuse, SR(vec3(0.06, 0.35, 0.44)), (1.0 - smoothstep(0.5, 0.95, mk)) * 0.55);
-          vec4 diffuseColor = vec4(wcol * (0.85 + 0.3 * vn(vWXZ * 0.02)), opacity);`)
-        .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));")
-        .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + diffuseColor.rgb * uFlood * 0.1;");
-    };
-    wm.customProgramCacheKey = () => "agua"; return wm; };
     const wm = matAgua(mt);
     // Acotar el plano de agua al bounding box real con agua en T.env para evitar discard masivos por fragmento
     let minI = NE, maxI = -1, minJ = NE, maxJ = -1;
