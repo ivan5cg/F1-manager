@@ -172,6 +172,7 @@
     8
   ],
   "bridges": [
+    { "s": 275, "brand": 9, "right": 33, "left": 24, "angle": 3, "cantilever": 1 },
     {
       "s": 607,
       "brand": 5,
@@ -364,51 +365,15 @@
   "pitRampIn": 65,
   "pitRampOut": 75,
   "grandstands": [
-    {
-      "s0": -34,
-      "s1": 306,
-      "side": -1,
-      "depth": 20,
-      "height": 14,
-      "colorIdx": 0,
-      "main": true
-    },
-    {
-      "s0": 491,
-      "s1": 581,
-      "side": -1,
-      "offset": 9,
-      "depth": 14,
-      "height": 11,
-      "colorIdx": 3
-    },
-    {
-      "s0": 1501,
-      "s1": 1611,
-      "side": -1,
-      "offset": 4,
-      "depth": 13,
-      "height": 10,
-      "colorIdx": 2
-    },
-    {
-      "s0": 3251,
-      "s1": 3381,
-      "side": -1,
-      "offset": 11,
-      "depth": 13,
-      "height": 10,
-      "colorIdx": 4
-    },
-    {
-      "s0": 4971,
-      "s1": 5056,
-      "side": 1,
-      "offset": 4,
-      "depth": 14,
-      "height": 11,
-      "colorIdx": 1
-    }
+    { "s0": 15, "s1": 232, "side": -1, "depth": 20, "height": 14, "colorIdx": 0, "main": true },
+    { "s0": 355, "s1": 398, "side": -1, "offset": 27, "depth": 14, "height": 11, "colorIdx": 3 },
+    { "s0": 1563, "s1": 1593, "side": 1, "offset": 60, "depth": 13, "height": 10, "colorIdx": 2 },
+    { "s0": 1598, "s1": 1628, "side": 1, "offset": 54, "depth": 13, "height": 10, "colorIdx": 2 },
+    { "s0": 1633, "s1": 1660, "side": 1, "offset": 38, "depth": 13, "height": 10, "colorIdx": 2 },
+    { "s0": 3087, "s1": 3142, "side": 1, "offset": 31, "depth": 14, "height": 11, "colorIdx": 5 },
+    { "s0": 3251, "s1": 3381, "side": -1, "offset": 11, "depth": 13, "height": 10, "colorIdx": 4 },
+    { "s0": 5040, "s1": 5105, "side": 1, "offset": 22, "depth": 14, "height": 11, "colorIdx": 1 },
+    { "s0": 5110, "s1": 5230, "side": 1, "offset": 30, "depth": 14, "height": 11, "colorIdx": 1 }
   ],
   "adWalls": true
 }
