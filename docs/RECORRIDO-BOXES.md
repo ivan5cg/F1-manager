@@ -182,4 +182,9 @@ El 1-1-2027 se acercó en cuatro circuitos. **Cambia los resultados** de sus car
 | Baréin | 505 m | 355 m | 61 | 35 |
 | Barcelona | 335 m | 210 m | 122 | 41 |
 
-En Montreal quedan unos 75 en la entrada, que está en la chicane final: la simulación ya los lleva casi pegados.
+En Montreal quedaban unos 75 en la entrada, que está en la chicane final, porque la simulación los llevaba casi pegados. Desde ese mismo día, con bandera roja cada coche guarda distancia con el de delante camino de boxes (`redDrive`, en `src/sim/session.ts`). **Cambia los resultados** de las carreras con bandera roja de todos los circuitos:
+
+| Choques dibujados | Antes | Ahora |
+|---|---|---|
+| Montreal, 8 carreras (semillas 11–18) | 104 | 47 |
+| Los 31 circuitos, 3 carreras de cada uno (semillas 11–13) | 543 | 332 |
