@@ -422,6 +422,16 @@ export const arrAt = (T, a, s) => {
   const f = mod(s, T.L) / T.ds, i = Math.min(T.n - 1, Math.floor(f)), t = f - i;
   return a[i] + (a[(i + 1) % T.n] - a[i]) * t;
 };
+/** Como `arrAt`, pero con la misma curva que el eje en vez de rectas entre muestra y muestra. Para lo que mueve a un coche:
+ * con rectas, su velocidad de lado cambiaba de golpe cada 3 m. */
+export const arrSuave = (T, a, s) => {
+  const f = mod(s, T.L) / T.ds, i = Math.min(T.n - 1, Math.floor(f));
+  cr(a, i, f - i, T.n);
+  return _cr.v;
+};
+/** Como `lateralDe`, para colocar coches: sigue la calzada medida sin quiebros. */
+export const lateralCoche = (T, s, u, W) =>
+  T.centro ? ((arrSuave(T, T.centro, s) + u * arrSuave(T, T.medio, s)) * W) / T.W_REAL : u * W * arrSuave(T, T.wr, s);
 
 export function pitRampOf(T, track, s) {
   const p = mod(s, T.L);
@@ -505,11 +515,23 @@ function perpendiculares(T) {
   const media = (v: Float32Array) => v.map((_, i) => { let t = 0; for (let k = -V; k <= V; k++) t += v[(i + k + n) % n] * (V + 1 - Math.abs(k)); return t; });
   T.perpX = media(a); T.perpZ = media(b);
 }
+/** Camino de la trazada, en el plano. El eje tiene quiebros (en Singapur gira 40° en una muestra) y la trazada los compensa:
+ * interpolando cada uno por su lado, entre muestra y muestra no se cancelan y el coche daba un volantazo. */
+function caminoDe(T) {
+  const { n } = T, x = new Float64Array(n), z = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const h = Math.hypot(T.perpX[i], T.perpZ[i]) || 1, l = lateralDe(T, i * T.ds, T.line[i], T.W_REAL);
+    x[i] = T.X[i] + (T.perpX[i] / h) * l; z[i] = T.Z[i] + (T.perpZ[i] / h) * l;
+  }
+  T.caminoX = x; T.caminoZ = z;
+}
 export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: number }): void {
   if (!T.perpX) perpendiculares(T);
-  sampleTrack(T, s, _ct);
-  const x = arrAt(T, T.perpX, s), z = arrAt(T, T.perpZ, s), h = Math.hypot(x, z) || 1;
-  o.x = _ct.x + (x / h) * l; o.z = _ct.z + (z / h) * l;
+  if (!T.caminoX) caminoDe(T);
+  const x = arrSuave(T, T.perpX, s), z = arrSuave(T, T.perpZ, s), h = Math.hypot(x, z) || 1;
+  // lo que se aparta de la trazada
+  const d = l - lateralCoche(T, s, arrSuave(T, T.line, s), T.W_REAL);
+  o.x = arrSuave(T, T.caminoX, s) + (x / h) * d; o.z = arrSuave(T, T.caminoZ, s) + (z / h) * d;
 }
 const SUAVE_PERP = 9; // m a cada lado
 
