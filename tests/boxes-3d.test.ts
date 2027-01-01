@@ -420,7 +420,7 @@ test("bandera roja: la fila se para tras los garajes (`boxes.fila`), no al final
     // la fila queda después de los garajes y antes de que el carril dibujado vuelva a la pista
     if (def) assert.ok(R.dFila > R.dB - 6 && R.dFila < R.largo - R.posterior, id);
     // si queda mucho más allá, el dibujo la retrasa hasta los garajes y los coches se amontonan en la entrada
-    if (def) assert.ok(R.dFila - R.dB < 110, `${id}: la fila acaba ${(R.dFila - R.dB).toFixed(0)} m después de los garajes`);
+    assert.ok(R.dFila - R.dB < 110, `${id}: la fila acaba ${(R.dFila - R.dB).toFixed(0)} m después de los garajes`);
   }
 });
 
