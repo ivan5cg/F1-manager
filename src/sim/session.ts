@@ -3,6 +3,7 @@
 // tiempo que tardaría ÉL en ese minisector con su adherencia, potencia, resistencia y masa de ese
 // instante. Aire sucio, rebufo, modo adelantamiento, tapones y adelantamientos salen de las
 // distancias reales entre coches.
+import { despliegaCoche, mueveCoche, type CocheSeguridad } from "./cocheSeguridad";
 import { repartoBoxes, SALE_GARAJE, SALIDA_CADA } from "./cajones";
 import type { TestProgram } from "./development";
 import { Rng, clamp } from "./rng";
@@ -876,6 +877,8 @@ export class Session {
   flagLog: { flag: "yellow" | "vsc" | "sc" | "red"; t0: number; t1?: number; cause: string; ms?: number; runoff?: number; blocks?: boolean; tasks: { what: string; secs: number }[] }[] = [];
   clearAt = 0;
   private flagSeen: FlagState = "green";
+  /** Dónde está el coche de seguridad (solo para dibujarlo: ver cocheSeguridad.ts). */
+  scCoche: CocheSeguridad | null = null;
   scWet = false; // coche de seguridad por agua: no se retira hasta que se pueda correr
   /** Ya se ha dado la orden de desdoblarse en este coche de seguridad (y cuántas vueltas de más se les ha esperado). */
   unlapCalled = false;
@@ -1818,6 +1821,7 @@ export class Session {
     if (!this._isRace) this.sessionTick();
     if (this.trainHold && this.flag === "sc") this.trainCheck();
     if (this.gridForm && this.flag === "sc") this.gridCheck();
+    if (this._isRace) this.scCoche = mueveCoche(this, this.scCoche, dt);
 
     if (this._isRace) {
       let allDone = true;
@@ -1961,6 +1965,7 @@ export class Session {
       this.log({ kind: "control", text: `🟡 COCHE DE SEGURIDAD VIRTUAL — ${why}`, pause: true, important: true, code: "vsc" });
     } else {
       this.scLapsLeft = scLaps();
+      this.scCoche = despliegaCoche(this);
       this.log({ kind: "control", text: `🟨 COCHE DE SEGURIDAD — ${why}`, pause: true, important: true, code: "sc" });
     }
     this.planBFlag(kind);
