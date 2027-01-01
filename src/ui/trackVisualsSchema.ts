@@ -359,6 +359,8 @@ export interface TrackVisualProfile {
   straightStands?: readonly TrackStraightStand[];
   /** Tramos [s0, s1, lado] donde sobran las gradas de OSM: se quitan las que tienen ahí su centro. */
   noStandZones?: readonly (readonly [number, number, -1 | 0 | 1])[];
+  /** Calles sin casas [s0, s1, lado]: plazas y jardines pegados a la pista. No se pone la casa cuyo centro cae ahí. */
+  sinCasas?: readonly (readonly [number, number, -1 | 0 | 1])[];
   /** Edificios (estilo y plantas) o muros (altura) pegados a la calle donde el terreno sube de golpe. side 1 es la derecha. */
   frentes?: readonly Frente[];
   /** Ignora las gradas de OSM cuando el fichero contenga ruido externo. */
@@ -395,7 +397,7 @@ const CLAVES_PERFIL = new Set<string>([
   "gravelStrips", "paintZones", "runoffZones", "kerbWidth",
   "kerbAstroturf", "kerbZones", "sausageKerbs", "shoulderBase",
   "wallMargins", "barrierZones", "pitEntryLead", "pitExitExtend",
-  "sinTramos", "useOsmPit", "grandstands", "straightStands", "noStandZones", "frentes", "adWalls", "ignoreOsmGradas", "pitBoxRange", "pitBoxVisual",
+  "sinTramos", "useOsmPit", "grandstands", "straightStands", "noStandZones", "sinCasas", "frentes", "adWalls", "ignoreOsmGradas", "pitBoxRange", "pitBoxVisual",
   "pitRampIn", "pitRampOut", "pitInterior", "pitLimites", "georef",
 ]);
 
@@ -793,6 +795,13 @@ export function validarTrackVisualProfile(raw: unknown, id?: string): ResultadoV
     if (!Array.isArray(raw.noStandZones)) errores.push(`${pref}noStandZones debe ser un array.`);
     else raw.noStandZones.forEach((z, i) => {
       if (!Array.isArray(z) || z.length !== 3 || !esNum(z[0]) || !esNum(z[1]) || !esSide3(z[2])) errores.push(`${pref}noStandZones[${i}] debe ser [s0, s1, side].`);
+    });
+  }
+
+  if (raw.sinCasas !== undefined) {
+    if (!Array.isArray(raw.sinCasas)) errores.push(`${pref}sinCasas debe ser un array.`);
+    else raw.sinCasas.forEach((z, i) => {
+      if (!Array.isArray(z) || z.length !== 3 || !esNum(z[0]) || !esNum(z[1]) || !esSide3(z[2])) errores.push(`${pref}sinCasas[${i}] debe ser [s0, s1, side].`);
     });
   }
 

@@ -5798,6 +5798,7 @@ function* buildWorld() {
           );
           // Singapur: en las curvas (el casco antiguo), shophouses de soportales entre las torres
           const ck = cityK.length ? pickCity(isT && !(isBay && curvy && hashS(sc, sg) < 0.6), h, sc * 0.37 + sg) : null;
+          const antes = B.mark();
           if (!wet && ck) for (const dd of [D, D * 0.5]) { if (tryAdd(() => {
             B.at(sc, sg);
             // retranqueada lo que vuelan balcones, aleros y marquesinas (hasta 3 m), para no pisar la línea de fachada de siempre
@@ -5814,6 +5815,8 @@ function* buildWorld() {
             if (!isT && !isStone && rnd2() < 0.25) B.near(() => B.panel(-len / 2 + 1, Math.min(len / 2 - 1, -len / 2 + 9), 4.2, 5.8, -0.05, lw, lm, Math.floor(rnd2() * 16), 0, 1));
             B.fine(() => roofTop(len, h, dd, lw, lm, c, roof, isT));
           }, 1)) break;
+          // plazas y jardines (vis.sinCasas): la casa se monta y se quita, para que el azar no mueva las demás
+          if (vis.sinCasas?.some(([a, b, l]) => (l === 0 || l === sg) && sc >= a && sc <= b)) B.undo(antes);
         }
         s += len;
       }
