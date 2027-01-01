@@ -8615,11 +8615,12 @@ function updateCamera(dt, now) {
     const hx = ux - p.fx * th + p.sx * ph, hy = uy - p.fy * th, hz = uz - p.fz * th + p.sz * ph;
     const pk = portraitK();
     // en vertical la imagen es más alta y estrecha: se ajusta levemente avance e inclinación sin deformar el horizonte
-    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.045 + 0.015 * pk : camPos[0] + 0.42 * pk - 0.10 * tvK;
-    const chBase = isHalo ? 1.01 - 0.02 * pk : camPos[1] - 0.06 * pk + 0.07 * tvK;
+    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.10 : camPos[0] + 0.42 * pk - 0.10 * tvK;
+    // los ojos: en la visera, por debajo del aro del halo
+    const chBase = isHalo ? U.uHelmPivot.value.y + 0.09 : camPos[1] - 0.06 * pk + 0.07 * tvK;
     const cf = cfBase - obPitch * 0.42;
     const ch = chBase + obLift;
-    const lookY = (isHalo ? 0.60 - 0.85 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
+    const lookY = (isHalo ? 0.45 - 0.25 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
     want.pos.set(
       p.px + p.fx * cf * k + hx * ch * k + p.sx * obLatShift * k,
       p.py + hy * ch * k + p.fy * cf * k,
@@ -8643,7 +8644,7 @@ function updateCamera(dt, now) {
       ly + (gy + (isHalo ? 0.65 : 0.55) - ly) * 0.34 * guia,
       lz + (gz - lz) * 0.26 * guia
     );
-    want.fov = (isHalo ? 62 : 60) + 5 * tvK; // la lente de TV amplía el centro: se abre el campo para no perder el volante
+    want.fov = (isHalo ? 64 : 60) + 5 * tvK; // la lente de TV amplía el centro: se abre el campo para no perder el volante
     onboard = true;
   } else if (mode === "heli") {
     // helicóptero: alto, detrás y a un lado, que deriva despacio alrededor del coche y se acerca con suavidad
@@ -10071,7 +10072,9 @@ function draw3d(dt, now) {
       STEER_GEO.attributes.aDireccion.setXY(nSt, angulo, bigDash ? pulsacionLeva(saltoMarcha, edadMarcha) : 0);
       mL.copy(mTilt).multiply(mS.makeRotationX(angulo));
       if (bigDash && camMode !== "piloto") mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
-      mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
+      // desde los ojos del piloto, el volante del modelo taparía la pista: ahí va 7 cm más bajo y 4 cm más lejos
+      const ojos = bigDash && camMode === "piloto" ? 1 : 0;
+      mL.setPosition(steerPos[0] + 0.04 * ojos, steerPos[1] + rVibY - 0.07 * ojos, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
       if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
