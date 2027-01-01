@@ -1,0 +1,45 @@
+<VRTDataset rasterXSize="4000" rasterYSize="6000">
+  <!-- MDT-50cm (LIDAR, 0,5 m) de Portugal, © Direção-Geral do Território, CC BY 4.0, https://cdd.dgterritorio.gov.pt. Ficheros 04-2024 v01.
+       La descarga pide iniciar sesión: los .tif no están en el repositorio. Hay que dejarlos en comparativas-locales/lidar/portimao. -->
+  <SRS>EPSG:3763</SRS>
+  <GeoTransform>-45000, 0.5, 0, -269000, 0, -0.5</GeoTransform>
+  <VRTRasterBand dataType="Float32" band="1">
+    <NoDataValue>-999</NoDataValue>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-155031-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-155029-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="0" yOff="4000" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-155030-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="0" yOff="2000" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-156029-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="2000" yOff="4000" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-156030-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="2000" yOff="2000" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">../../comparativas-locales/lidar/portimao/MDT-50cm-156031-04-2024_v01.tif</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect xOff="0" yOff="0" xSize="2000" ySize="2000"/>
+      <DstRect xOff="2000" yOff="0" xSize="2000" ySize="2000"/>
+    </SimpleSource>
+  </VRTRasterBand>
+</VRTDataset>

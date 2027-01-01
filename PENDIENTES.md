@@ -39,13 +39,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 |---|---|---|
 | Madrid | Nada para jugarlo. Se puede afinar | La ortofoto de 2026, cuando salga. Se busca sola |
 
-**Para mejorar los hechos, por orden de utilidad**
-
-| Circuito | Qué se necesita de Iván | Para qué |
-|---|---|---|
-| Portimão | Crear una cuenta en `cdd.dgterritorio.gov.pt`, bajar el modelo de alturas de 0,5 m de la zona del autódromo y adjuntarlo | Relieve y peraltes |
-
-**De los demás no hace falta nada**: Spa, Baréin, Interlagos, Suzuka, Red Bull Ring, Monza, Hungaroring, Austin, Lusail, Shanghái, Montreal y Yas Marina. Lo que les falta es trabajo nuestro o depende de datos que aún no se han publicado.
+**De los demás no hace falta nada**: Portimão, Spa, Baréin, Interlagos, Suzuka, Red Bull Ring, Monza, Hungaroring, Austin, Lusail, Shanghái, Montreal y Yas Marina. Lo que les falta es trabajo nuestro o depende de datos que aún no se han publicado.
 
 ### Lo que cambia resultados, por orden
 
@@ -62,7 +56,6 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
 - [ ] **Interlagos**: las obras de 2026, con una foto posterior; y el puente peatonal de 296 m, que pisaría los garajes del juego.
-- [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`.
 - [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m) y la tribuna E de 2026, con una foto posterior.
 - [ ] **Montreal**: las gradas de la horquilla son más cortas que las reales (unos 40 m la del este y 14 la del oeste), porque el motor descarta una grada recta que comparta metros con otra del mismo lado; y sin reconstrucción la plaza asfaltada del vértice es redondeada y llega a 36 m en vez de los 49–58 m de la ortofoto (`docs/RECONSTRUCCION-MONTREAL.md`).
 - [ ] **Miami**: la pasarela de 275 m (119 m con la meta de antes); el sitio de las gradas; y la línea de salida, que en la ortofoto de 2025 está unos 18 m antes que en el juego, aunque la visa de la FIA de 2026 da casi la del juego. Moverla cambia los resultados: hace falta una foto de 2026.
