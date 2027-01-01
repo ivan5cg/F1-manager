@@ -49,8 +49,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 
 ### Lo que cambia resultados, por orden
 
-De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
-- [ ] **Montreal, bandera roja**: los coches aún se amontonan al entrar en boxes (unos 75 choques dibujados en 8 carreras). La entrada cae en la chicane final, a 60 km/h, y en la simulación cada uno va a su ritmo sin guardar distancia con el de delante (`redDrive`, en `src/sim/session.ts`). Arreglarlo cambia las carreras con bandera roja de los 31 circuitos.
+Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
 
 ### Por circuito y por tema
 

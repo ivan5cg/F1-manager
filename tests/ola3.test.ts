@@ -147,3 +147,31 @@ test("undercutFase: en la vuelta 1 nadie «ha parado», aunque lleve gomas nueva
   while (p.loc === "track" && s.lapsDone(p) - p.lastPitLap <= 2) s.step();
   if (p.loc === "track") assert.equal(undercutFase(s, p), "abierto");
 });
+
+/** Carrera con bandera roja al 60 %: avanza hasta que la fila está formada y devuelve cuánto tarda y el hueco mínimo al cruzar la entrada. */
+function filaRoja(id: string, seed: number) {
+  const s = benchRace(id, seed, true, false) as any;
+  while (s.flag !== "green" || s.leaderLap < Math.round(s.laps * 0.6)) s.step();
+  s.redFlag("prueba");
+  const t0 = s.wall, antes = new Map<number, number>();
+  let hueco = Infinity;
+  const van = () => s.cars.filter((c: any) => c.loc === "track" && c.redQ), va = (c: any) => c.s - c.redQ.entry;
+  while (van().some((c: any) => !c.redQ.held) && s.wall - t0 < 600) {
+    s.step();
+    for (const c of van()) {
+      if ((antes.get(c.id) ?? 0) < 0 && va(c) >= 0) for (const o of van()) if (o !== c) hueco = Math.min(hueco, Math.abs(va(o) - va(c)));
+      antes.set(c.id, va(c));
+    }
+  }
+  return { tarda: s.wall - t0, hueco };
+}
+
+test("bandera roja: en Montreal entran a boxes guardando distancia, sin pisarse en la chicane", () => {
+  const { tarda, hueco } = filaRoja("montreal", 11);
+  assert.ok(tarda < 400, `la fila tarda ${tarda.toFixed(0)} s`);
+  assert.ok(hueco > 5.8, `hueco mínimo en la entrada: ${hueco.toFixed(1)} m`);
+});
+
+test("bandera roja: el que estaba en su parada no deja a otro sin llegar a su sitio de la fila", () => {
+  for (const id of ["austin", "sepang"]) assert.ok(filaRoja(id, 11).tarda < 400, id);
+});

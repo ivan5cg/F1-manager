@@ -138,6 +138,8 @@ const SPRINT_WINDOW = 5400;
 const RED_PACE = 0.55;
 const RED_VMAX = 40;
 const RED_Q_GAP = 9; // entre coches de la fila
+const RED_HUECO = 7.2; // parados, entre centros (m): menos que la separación de la fila, para que cada uno llegue a su sitio
+const RED_HUECO_T = 0.3; // y en marcha, además, este tiempo (s)
 const RED_BRAKE = 25; // frenada (m/s²) con la que un coche aún puede entrar al pit-lane al salir la bandera roja
 /** Fracción del agua de la trazada que aparta cada coche al pasar (a ritmo de carrera). */
 const CAR_DRY = 0.0035;
@@ -2282,12 +2284,15 @@ export class Session {
   /**
    * Bandera roja: cada coche va despacio hasta la entrada del pit-lane y por él, al límite de velocidad, hasta su sitio
    * en la fila del fast lane (no se para en su garaje). Allí se queda parado hasta que se reanude.
+   * Guarda distancia con el de delante: si no, al frenar para la entrada se juntaban hasta pisarse.
    */
   private redDrive(dt: number) {
     const tr = this.track;
-    for (const c of this.cars) {
-      const q = c.redQ;
-      if (c.loc !== "track" || !q || q.held) continue;
+    // del que va más adelantado al último, para que cada uno vea dónde acaba de quedar el de delante
+    const van = this.cars.filter((c) => c.loc === "track" && c.redQ).sort((a, b) => b.s - b.redQ!.entry - (a.s - a.redQ!.entry) || a.id - b.id);
+    for (const [i, c] of van.entries()) {
+      const q = c.redQ!;
+      if (q.held) continue;
       // el que ya había pasado la entrada da una vuelta lenta para llegar: no cuenta (si no, llegaba a la fila con una
       // vuelta más que los que entraron a la vez, y podía doblar al que estaba parado en su box)
       if (q.extra && c.s >= q.entry) {
@@ -2300,6 +2305,13 @@ export class Session {
       const pi = Math.min(tr.vref.length - 1, Math.floor(pos / tr.ds));
       let v = c.s >= q.entry ? tr.pit.limit : Math.min(tr.vref[pi] * RED_PACE, RED_VMAX, Math.sqrt(tr.pit.limit ** 2 + 2 * 6 * (q.entry - c.s)));
       v = Math.min(v, Math.sqrt(2 * 5 * Math.max(0, q.at - c.s)) + 0.3);
+      // en el carril, al que para más atrás que él lo pasa por el otro lado
+      const va = c.s - q.entry, sitio = q.at - q.entry, o = van.slice(0, i).reverse().find((o) => va < 0 || o.redQ!.at - o.redQ!.entry > sitio);
+      if (o) {
+        // el que estaba en su parada puede quedar más cerca del sitio del siguiente: el hueco no le impide llegar
+        const entre = o.redQ!.at - o.redQ!.entry - sitio, hueco = entre > 0 ? Math.min(RED_HUECO, entre - 0.5) : RED_HUECO;
+        v = Math.min(v, Math.max(o.v * 0.5, o.v + 0.8 * (o.s - o.redQ!.entry - va - hueco - RED_HUECO_T * v)));
+      }
       let sNew = c.s + v * dt;
       if (sNew >= q.at - 0.3) {
         sNew = q.at;
