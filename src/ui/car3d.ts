@@ -1385,7 +1385,7 @@ export function steerGeometry() {
     // mayor. Con radios casi iguales las caras se cruzaban y el borde salía dentado.
     const capa = (x0, x1, r, col) => {
       const p = (x) => { const t = (x + 0.088) / 0.066; return [x, -0.026 + 0.026 * t, (0.153 - 0.017 * t) * sg]; };
-      loft([p(x0), p(x0 + 0.002), p(x1 - 0.002), p(x1)], [[0.024, 0.92], [r, 0.92], [r, 0.92], [0.024, 0.92]], col, 12, 20);
+      loft([p(x0), p(x0 + 0.002), p(x1 - 0.002), p(x1)], [[0.024, 0.92], [r, 0.92], [r, 0.92], [0.024, 0.92]], col, 3, 18);
     };
     capa(-0.094, -0.050, 0.0345, CUFF);
     capa(-0.062, -0.020, 0.0370, GLOVE);
