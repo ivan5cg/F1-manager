@@ -683,7 +683,7 @@ cada ventana ocupa menos de medio píxel, cambian sus ventanas encendidas por un
 En Ajustes se puede fijar la calidad a mano (0 a 3, o automática; fijada no baja sola), activar **«Ahorro de batería
 (30 fps)»** para limitar la tasa de fotogramas sin degradar el nivel de detalle, y encender un medidor de
 rendimiento: fotogramas por segundo (media del último segundo), calidad, escala de resolución y triángulos y llamadas
-de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. **«Imagen de TV a bordo»** (apagada de serie, solo
+de dibujo por fotograma. Tocando el medidor se pasa a la calidad siguiente. **«Imagen de TV a bordo»** (encendida de serie, solo
 en las cámaras a bordo y de piloto y con calidad 2 o 3) imita la cámara de una retransmisión en `GRADE_SHADER`: lente, color,
 negros levantados y ruido, con menos efecto de noche y con nubes; también abre un poco el encuadre. Los árboles y los
 yates se reparten por celdas de 220 m (`src/ui/map3d/sectores.ts`): solo se dibuja lo que cae en la vista o en la sombra, y con
