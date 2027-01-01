@@ -51,7 +51,8 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
 - [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos; el de Bakú está corregido a mano en parte.
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Coches encima en boxes durante la carrera**: quedan unos 30 por carrera en el conjunto de los 31 circuitos (semillas 42 y 7; antes, 70). Casi todos en la entrada, donde uno frena antes que el otro, o cuando uno sale de su cajón al pasar otro. Con bandera roja, el que se pone en la tercera fila puede tapar el paso a los demás (Austin, semilla 7). Se mide con `carrera-boxes.mjs todos SEMILLA`.
+- [ ] **Tirones de los coches dibujados**: los fuertes (más de 12 m/s en un paso) ya son raros: 989 en seis circuitos (semilla 42), cuando el 31-12-2026 eran 6.054. Quedan sobre todo suaves, en curvas muy cerradas donde la trazada toca el borde (Singapur, 1710 m; Madrid, 210 y 1330 m; Bakú, 2750 m). Se mide con `saltos.mjs ID`. Solo es dibujo.
+- [ ] **Coches encima en boxes con bandera roja**: cuando un doblado tiene que llegar a su sitio y las tres filas están ocupadas, pasa por encima de alguno (Austin, semilla 7; Madrid, semilla 12). Se mide con `carrera-boxes.mjs ID SEMILLA --cola --roja`. Solo es dibujo.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
@@ -68,7 +69,6 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
 - [ ] **Bakú**:
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
 - [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior.
-- [ ] **Tirones de los coches dibujados**: el 1-1-2027 bajaron otro tercio (seis circuitos, semilla 42: de 34.480 a 23.264; los fuertes, de 6.054 a 3.627). Más de la mitad salían siempre en los mismos puntos, por los quiebros del eje. Siguen los del que va fuera de la trazada en esos puntos (Singapur, 1500 y 1710 m; Mónaco, 2730 m; Bakú, 2750 m) y los empujones al ponerse dos en paralelo (`paralelos.ts`). Se mide con `saltos.mjs ID`. Solo es dibujo.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)

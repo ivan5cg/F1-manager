@@ -112,7 +112,7 @@ test("resolverPuntoDesdeRec ancla el toque en coordenadas reales aunque haya cru
 test("Paralelos.colocar elimina la holgura lateral durante maneuver.touch sin invadir carrocerías", () => {
   const pista = {
     L: 1000, W_REAL: 6, n: 10, ds: 100, wr: new Float32Array(10).fill(1),
-    topeIzq: new Float32Array(10).fill(-0.84), topeDer: new Float32Array(10).fill(0.84),
+    line: new Float32Array(10), margenIzq: new Float32Array(10).fill(-5.04), margenDer: new Float32Array(10).fill(5.04),
   };
   const mk = (id: number, z: number, touch: boolean) => ({
     c: { id, loc: "track", maneuver: touch ? { a: id === 0 ? 1 : 0, touch: {} } : undefined },
