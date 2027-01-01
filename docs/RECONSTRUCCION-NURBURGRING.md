@@ -101,8 +101,8 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 
 - El carril (`pit` en `public/assets/env-tracks/nurburgring.json`) está calcado entero sobre la foto enderezada, ±1 m. Antes iba hasta 5 m fuera del asfalto en la Hyundai N.
 - Ya no hace falta `boxes.boca`: el carril no se separa antes de la línea de entrada.
-- Con bandera roja, el primero de la fila sigue parando en 225 m (`boxes.fila`), después de los garajes del juego.
-- **Queda sin tocar**: los garajes del juego (`FILA_GARAJES`) llegan hasta 175 m, y la línea de final de limitación de la foto está hacia 78 m. La valla exterior de la salida no se dibuja entre 88 y 176 m para no pisarlos.
+- Con bandera roja, el primero de la fila para en 78 m, en la línea de final de limitación (`boxes.fila`).
+- **Garajes** (1-1-2027, **cambia los resultados**): van de 4966 a 62 m, el hormigón claro que hay delante del edificio en la foto (antes, de 4841 a 175). El límite de velocidad dibujado va de la línea de 4843 a la de 78 m. La valla exterior de la salida vuelve a estar entera: faltaba de 88 a 176 m para no pisar los garajes.
 
 | Medida | Antes | Ahora |
 |---|---|---|
@@ -111,6 +111,15 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 | Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 16,9 s | 17,4 s |
 | Coches dibujados, 4 carreras: choques / saltos / derrapes / contactos con muros | 22 / 37 / 56 / 0 | 5 / 26 / 38 / 0 |
 
+
+**Cambio del 1-1-2027. Cambia los resultados.** No se ha tocado ningún ajuste:
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Pole, mediana de las semillas 1 a 6, cinco válidas (objetivo, 87,57 s) | 87,57 s | 87,52 s |
+| Adelantamientos por carrera (se buscan 42,5) | 38,7 ± 2,9 | 39,8 ± 2,7 |
+| Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 17,0 s | 17,0 s |
+| Choques dibujados, 8 carreras con parada doble y bandera roja (contactos con muros) | 54 (0) | 21 (0) |
 
 ## Comprobado
 
@@ -127,7 +136,6 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 |---|---|
 | Toda la vuelta | Altura y tipo de cada defensa y piano: en una foto vertical no se ven |
 | Toda la vuelta | La foto es de 2023 y el LIDAR de 2025; no se ha contrastado con obras o cambios posteriores |
-| 88–176 | Valla exterior de la salida de boxes, sin dibujar |
 | 300–500 | Grava y pintura de la curva 1, en sombra: bordes tomados del satélite de Esri |
 | 1185–1300 y 3030–3140 | La carretera B258 pasa por debajo y no se dibuja: el suelo es continuo |
 | 2372 | El pórtico en voladizo solo se dibuja con los tramos puestos. En la vista normal no cabe, y `examinar` lo avisa mientras el circuito no esté en `ACTIVADOS` |

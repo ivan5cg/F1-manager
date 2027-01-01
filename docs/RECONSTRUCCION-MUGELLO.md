@@ -93,8 +93,11 @@ Medido en la foto, en metros de vuelta del juego. Desde el 31-12-2026, el carril
 - **Muro**: por la derecha, de 4990 a 100 m, a 12–13,5 m del eje. El carril va de 14 a 24 m y los garajes empiezan a 27 m.
 - **Salida**: se une a la pista entre 520 y 570 m.
 - **En el juego, la entrada**: la simulación entra en 4840 m, en la línea transversal pintada (antes, 4869). El carril va por el asfalto real y ya no cruza las flechas de 4860–4900 m.
-- **En el juego, la salida**: la simulación sale en 260 m, como antes. El carril se une hacia 345 m. La línea transversal donde acaba la salida real está en 541 m: no se ha llevado ahí.
-- **Muro quitado**: de 100 a 235 m por la derecha no hay defensa (`sinDefensas`). El carril ya no la cruza, pero los garajes del juego llegan hasta 210 m y los reales acaban antes.
+- **En el juego, la salida** (1-1-2027): la simulación sale en 541 m, en la línea transversal donde acaba la real (antes, 260). Desde 330 m el carril va pegado a la pista, a unos 6,3 m del eje, por la franja que se ve en la foto, y se incorpora en los últimos 40.
+- **Garajes** (1-1-2027): van de 5046 a 38 m, lo que mide el edificio en la foto (antes, de 5125 a 210). El tramo de 5240 a 38 está bajo una carpa: se ha contado como garajes, sin confirmar. Había que moverlos para la salida nueva: con los de antes, el coche dibujado volvía a la pista 2,5 s tarde (el test admite 2,2; ahora, 0,9).
+- **Límite de velocidad** (solo dibujo, `pitLimites`): empieza en la línea real, 4961 m, y acaba en 62 m, no en 98. Hasta la línea real no da tiempo con los 22 s de pérdida del circuito.
+- **Bandera roja**: la fila para en 60 m, al final de los garajes (`boxes.fila`).
+- **Muro de 105 a 235 m, repuesto** (1-1-2027). Se había quitado (`sinDefensas`) porque los garajes del juego llegaban hasta ahí.
 
 **Cambia los resultados.** No se ha tocado ningún ajuste:
 
@@ -104,6 +107,15 @@ Medido en la foto, en metros de vuelta del juego. Desde el 31-12-2026, el carril
 | Adelantamientos por carrera, 20 carreras (objetivo, 26; sin calibrar) | 49,1 | 45,6 |
 | Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 18,9 s | 18,9 s |
 | Choques entre coches dibujados, 8 carreras (contactos con muros) | 21 (0) | 25 (0) |
+
+**Cambio del 1-1-2027. Cambia los resultados.** No se ha tocado ningún ajuste:
+
+| Medida | Antes | Ahora |
+|---|---|---|
+| Pole, mediana de 6 semillas (objetivo, 77,17 s) | 76,74 s | 76,60 s |
+| Adelantamientos por carrera (se buscan 32,5) | 34,4 ± 3,0 | 31,1 ± 2,4 |
+| Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 19,0 s | 19,0 s |
+| Choques dibujados, 8 carreras con parada doble y bandera roja (contactos con muros) | 13 (0) | 16 (0) |
 
 ## Comprobaciones
 

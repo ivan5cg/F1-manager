@@ -321,10 +321,10 @@
       3800
     ]
   ],
-  "pitLimites": [40, 24],
+  "pitLimites": [85, 24],
   "pitBoxRange": [
-    5125,
-    210
+    5046,
+    38
   ],
   "pitRampIn": 60,
   "pitRampOut": 50
