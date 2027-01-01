@@ -41,6 +41,7 @@ export function abrirAjustes(onChange?: () => void) {
       ${toggle("modoRapido", "Modo rápido de fin de semana", "Salta la reunión previa automática al ir a carrera", !!p.modoRapido)}
       ${toggle("mapa3d", "Mapa de sesión en 3D", "Al abrir libres, clasificación o carrera", p.mapa3d !== false)}
       ${toggle("ahorro3d", "Ahorro de batería (30 fps)", "Limita la tasa de refresco del mapa 3D", !!p.ahorro3d)}
+      ${toggle("imagenTv", "Imagen de TV a bordo", "Las cámaras a bordo y de piloto, con el color y la lente de una retransmisión. Necesita calidad 2 o 3", p.imagenTv !== false)}
       ${toggle("hd3d", "Gráficos HD (experimental)", "Bosque, público y ciudad con más detalle en Spa, Mónaco, Monza y Spielberg. Gasta más batería", !!p.hd3d)}
       ${toggle("rendimiento3d", "Medidor de rendimiento 3D", "Muestra FPS, calidad y triángulos", !!p.rendimiento3d)}
       <button type="button" data-banco style="width:100%;margin:8px 0">Prueba de rendimiento 3D</button>
@@ -83,6 +84,7 @@ export function abrirAjustes(onChange?: () => void) {
           else if (k === "modoRapido") draft.modoRapido = v;
           else if (k === "mapa3d") draft.mapa3d = v;
           else if (k === "ahorro3d") draft.ahorro3d = v;
+          else if (k === "imagenTv") draft.imagenTv = v;
           else if (k === "hd3d") draft.hd3d = v;
           else if (k === "rendimiento3d") draft.rendimiento3d = v;
           else if (k === "lobato") draft.lobato = v;

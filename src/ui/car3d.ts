@@ -892,6 +892,7 @@ CAR_MAT.onBeforeCompile = (sh) => {
     uRejilla: { get value() { return uLiv.value.userData.rejilla; } },
     uHalos: { get value() { return uLiv.value.userData.halos; } },
     uOnboard: U.uOnboard || { value: 0 },
+    uOjos: U.uOjos || { value: 0 },
     uHeadYaw: U.uHeadYaw || { value: 0 },
     uFlexion: U.uFlexion || { value: new THREE.Vector4(0, 0, 0, 0) },
     uHelmPivot: U.uHelmPivot || { value: new THREE.Vector3(0.5, 0.79, 0) },
@@ -967,8 +968,10 @@ CAR_MAT.onBeforeCompile = (sh) => {
       vFranja = aHelm2;
       vPaint = step(0.25, color.r + color.b) * (1.0 - isHelmV); vGlow = red * max(uLight, aCarData.w); vShade = max(kr, kb); vLiv = floor(aCarData.x) + 0.25 * isCar2; vLP = position;
       vLN = isHelmV > 0.5 ? (color - vec3(0.5, 2.0, 0.5)) * vec3(2.0, 2.5, 2.0) : normal; vNearCar = nearCarV; vRotura = aPart > 0.5 && aPart < 1.5 ? (aCarData.y > 1.0 ? 1.0 - aCarData.y : max(0.0, aCarData.y)) : aCarData.z < -0.5 ? 9.0 : 0.0; // negativo, el izquierdo; 9, sin alerón trasero`);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood; uniform vec4 uAcabado; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uFlood, uOjos; uniform vec4 uAcabado; varying float vPaint, vGlow, vShade, vLiv, vHelm, vMatte, vNearCar, vHumedad, vRotura; varying vec3 vLP, vLN, vFranja;" + LIV_GLSL + DROPS_GLSL + CARBON_GLSL)
     .replace("#include <color_fragment>", `#include <color_fragment>
+// Desde los ojos del piloto: sin su casco y sin la tapa plana que cierra el habitáculo (debajo va driverBodyGeometry).
+if (uOjos > 0.5 && vNearCar > 0.5 && (vHelm > 0.5 || (vLP.y > 0.5 && vLP.y < 0.60 && vLP.x > -0.05 && vLP.x < 0.84 && abs(vLP.z) < 0.205))) discard;
 vec3 nL = normalize(vLN);
 float visor = 0.0;
 if (vHelm > 0.5) {
@@ -1258,13 +1261,70 @@ WHEEL_MAT.onBeforeCompile = (sh) => {
 return WHEEL_MAT;
 }
 
+/** Tubo de sección elíptica a lo largo de una curva suave; rad = [radio, achatamiento] en cada punto dado. */
+function tubo(c, pts, rad, col, n, sides) {
+  const cur = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, "catmullrom", 0.5);
+  const P = cur.getPoints(n), rings = [], m = rad.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const t = cur.getTangentAt(i / n), ref = Math.abs(t.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(t, u);
+    const f = (i / n) * m, k = Math.min(m - 1, Math.floor(f)), w = f - k;
+    const r = rad[k][0] + (rad[k + 1][0] - rad[k][0]) * w, fl = rad[k][1] + (rad[k + 1][1] - rad[k][1]) * w;
+    const ring = [];
+    for (let j = 0; j < sides; j++) {
+      const a = (j / sides) * Math.PI * 2;
+      ring.push([P[i].x + u.x * Math.cos(a) * r + v.x * Math.sin(a) * r * fl, P[i].y + u.y * Math.cos(a) * r + v.y * Math.sin(a) * r * fl, P[i].z + u.z * Math.cos(a) * r + v.z * Math.sin(a) * r * fl]);
+    }
+    rings.push(ring);
+  }
+  skin(c, rings, () => col, 0.8);
+}
+
+/** Mandos del volante: [alto, lado, color, rótulo]. El lado positivo es la derecha del piloto. */
+const BOTONES = [
+  [0.050, -0.076, [0.90, 0.15, 0.10], "PIT"], [0.027, -0.076, [0.15, 0.55, 0.95], "BEBER"], [0.004, -0.076, [0.95, 0.78, 0.10], "−10"], [-0.019, -0.076, [0.88, 0.89, 0.92], "OK"],
+  [0.038, -0.097, [0.15, 0.78, 0.35], "N"], [0.012, -0.097, [0.92, 0.42, 0.08], "SC"],
+  [0.050, 0.076, [0.15, 0.78, 0.35], "RADIO"], [0.027, 0.076, [0.72, 0.25, 0.85], "ADEL"], [0.004, 0.076, [0.95, 0.78, 0.10], "+10"], [-0.019, 0.076, [0.88, 0.89, 0.92], "PANT"],
+  [0.038, 0.097, [0.15, 0.55, 0.95], "ERS"], [0.012, 0.097, [0.90, 0.15, 0.10], "LLU"],
+];
+/** Ruletas de abajo: [lado, color del capuchón, rótulo, posición de la aguja (rad)]. */
+const RULETAS = [[-0.047, [0.90, 0.15, 0.10], "MOTOR", -0.7], [0, [0.95, 0.78, 0.10], "DIF", 0.35], [0.047, [0.15, 0.55, 0.95], "FRENO", 0.9]];
+const RULETA_Y = -0.041;
+
+/** Serigrafía del volante: rótulos, escalas de las ruletas y tornillos. Va sobre el frontal, detrás de los botones. */
+export const SERIGRAFIA = { ancho: 0.264, alto: 0.15 };
+export function dibujaSerigrafia(g, W, H) {
+  const m = W / SERIGRAFIA.ancho, px = (z) => W / 2 + z * m, py = (y) => H / 2 - y * m;
+  g.clearRect(0, 0, W, H);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  const rotulo = (t, z, y, alto, color) => { g.font = `700 ${Math.round(alto * m)}px 'Titillium Web', sans-serif`; g.fillStyle = color; g.fillText(t, px(z), py(y)); };
+  for (const [y, z, col, t] of BOTONES) {
+    g.strokeStyle = `rgb(${col.map((v) => Math.round(v * 255)).join(",")})`; g.lineWidth = 0.0009 * m;
+    g.beginPath(); g.arc(px(z), py(y), 0.0091 * m, 0, 2 * Math.PI); g.stroke();
+    rotulo(t, z, y - 0.0117, 0.0043, "#e8ebf0");
+  }
+  for (const [z, , t] of RULETAS) {
+    for (let i = 0; i < 11; i++) {
+      const a = (-130 + 26 * i) * Math.PI / 180, r0 = 0.0132, r1 = i % 5 ? 0.0150 : 0.0160;
+      g.strokeStyle = i > 8 ? "#ff5a48" : "#e8ebf0"; g.lineWidth = 0.0008 * m;
+      g.beginPath(); g.moveTo(px(z + Math.sin(a) * r0), py(RULETA_Y + Math.cos(a) * r0)); g.lineTo(px(z + Math.sin(a) * r1), py(RULETA_Y + Math.cos(a) * r1)); g.stroke();
+    }
+    rotulo(t, z, RULETA_Y - 0.0168, 0.0046, "#e8ebf0");
+  }
+  // tornillos del marco de la pantalla
+  for (const z of [-0.0648, 0.0648]) for (const y of [-0.0225, 0.0615]) {
+    g.fillStyle = "#8d939d"; g.beginPath(); g.arc(px(z), py(y), 0.0014 * m, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = "#23262c"; g.beginPath(); g.arc(px(z), py(y), 0.0006 * m, 0, 2 * Math.PI); g.fill();
+  }
+}
+
 /** Volante de F1 detallado en carbono con levas, ruletas metálicas, guantes cosidos y mangas ignífugas. */
 export function steerGeometry() {
   const c = collect();
   const s = new THREE.Shape();
   s.moveTo(-0.142, -0.056); s.lineTo(-0.132, 0.056); s.lineTo(-0.075, 0.080);
   s.lineTo(0.075, 0.080); s.lineTo(0.132, 0.056); s.lineTo(0.142, -0.056);
-  s.lineTo(0.082, -0.078); s.lineTo(0.045, -0.044); s.lineTo(-0.045, -0.044); s.lineTo(-0.082, -0.078);
+  s.lineTo(0.082, -0.078); s.lineTo(0.060, -0.064); s.lineTo(-0.060, -0.064); s.lineTo(-0.082, -0.078);
   s.closePath();
   // cuerpo principal en fibra de carbono (aPart = 3)
   c.part = 3;
@@ -1281,14 +1341,27 @@ export function steerGeometry() {
   // marco de pantalla, visera superior de LEDs y botones de colores
   c.add(new THREE.BoxGeometry(0.014, 0.076, 0.126).translate(-0.014, 0.014, 0), [0.02, 0.022, 0.028]);
   c.add(new THREE.BoxGeometry(0.016, 0.009, 0.116).translate(-0.016, 0.056, 0), [0.025, 0.028, 0.034]);
-  for (const [y, z, col] of [[0.036, 0.082, [0.9, 0.15, 0.1]], [0.008, 0.085, [0.95, 0.78, 0.1]], [-0.022, 0.08, [0.15, 0.78, 0.35]], [0.036, -0.082, [0.15, 0.55, 0.95]], [0.008, -0.085, [0.95, 0.78, 0.1]], [-0.022, -0.08, [0.9, 0.15, 0.1]]]) {
-    c.keep(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 10).rotateZ(Math.PI / 2).translate(-0.018, y, z), col);
+  // cada pieza mira al piloto (−x)
+  const disco = (r0, r1, alto, x, y, z, col, lados = 12) => c.keep(new THREE.CylinderGeometry(r1, r0, alto, lados).rotateZ(Math.PI / 2).translate(x, y, z), col);
+  for (const [y, z, col] of BOTONES) {
+    disco(0.0084, 0.0080, 0.005, -0.0178, y, z, [0.03, 0.032, 0.038]); // aro protector
+    disco(0.0066, 0.0066, 0.006, -0.0200, y, z, col);
+    disco(0.0066, 0.0048, 0.0016, -0.0238, y, z, col.map((v) => Math.min(1, v * 1.12))); // canto biselado
   }
-  // ruletas centrales metálicas (aPart = 2)
+  // ruletas: base y corona de aluminio moleteado (aPart = 2), capuchón de color y aguja
+  for (const [z, col, , a] of RULETAS) {
+    c.part = 2;
+    disco(0.0118, 0.0118, 0.004, -0.0172, RULETA_Y, z, [0.34, 0.36, 0.40], 16);
+    for (let i = 0; i < 12; i++) {
+      const t = (i / 12) * Math.PI * 2;
+      c.add(new THREE.BoxGeometry(0.009, 0.0028, 0.0034).rotateX(-t).translate(-0.0232, RULETA_Y + Math.cos(t) * 0.0094, z + Math.sin(t) * 0.0094), [0.72, 0.75, 0.80]);
+    }
+    c.part = 0;
+    disco(0.0090, 0.0086, 0.010, -0.0235, RULETA_Y, z, [0.05, 0.054, 0.062], 16);
+    disco(0.0058, 0.0052, 0.0016, -0.0292, RULETA_Y, z, col);
+    c.add(new THREE.BoxGeometry(0.0012, 0.0082, 0.0017).translate(0, 0.0052, 0).rotateX(a).translate(-0.0303, RULETA_Y, z), [0.96, 0.97, 1]);
+  }
   c.part = 2;
-  for (const z of [-0.042, 0, 0.042]) {
-    c.keep(new THREE.CylinderGeometry(0.011, 0.012, 0.011, 12).rotateZ(Math.PI / 2).translate(-0.017, -0.040, z), [0.72, 0.75, 0.80]);
-  }
   // ruletas de pulgar en aluminio
   for (const sg of [1, -1]) {
     c.keep(new THREE.CylinderGeometry(0.012, 0.012, 0.009, 10).translate(-0.005, 0.050, 0.102 * sg), [0.78, 0.80, 0.84]);
@@ -1296,24 +1369,7 @@ export function steerGeometry() {
   c.part = 0;
   // brazos: manga ignífuga Nomex que se afina hacia la muñeca, puño acanalado, guante cosido con nudillos y velcro
   const blob = (r, x, y, z, col) => c.keep(new THREE.SphereGeometry(1, 10, 8).scale(r[0], r[1], r[2]).translate(x, y, z), col);
-  /** Tubo de sección elíptica a lo largo de una curva suave; rad = [radio, achatamiento] en cada punto dado. */
-  const loft = (pts, rad, col, n = 10, sides = 12) => {
-    const cur = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, "catmullrom", 0.5);
-    const P = cur.getPoints(n), rings = [], m = rad.length - 1;
-    for (let i = 0; i <= n; i++) {
-      const t = cur.getTangentAt(i / n), ref = Math.abs(t.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-      const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(t, u);
-      const f = (i / n) * m, k = Math.min(m - 1, Math.floor(f)), w = f - k;
-      const r = rad[k][0] + (rad[k + 1][0] - rad[k][0]) * w, fl = rad[k][1] + (rad[k + 1][1] - rad[k][1]) * w;
-      const ring = [];
-      for (let j = 0; j < sides; j++) {
-        const a = (j / sides) * Math.PI * 2;
-        ring.push([P[i].x + u.x * Math.cos(a) * r + v.x * Math.sin(a) * r * fl, P[i].y + u.y * Math.cos(a) * r + v.y * Math.sin(a) * r * fl, P[i].z + u.z * Math.cos(a) * r + v.z * Math.sin(a) * r * fl]);
-      }
-      rings.push(ring);
-    }
-    skin(c, rings, () => col, 0.8);
-  };
+  const loft = (pts, rad, col, n = 10, sides = 12) => tubo(c, pts, rad, col, n, sides);
   const SUIT = [0.76, 0.77, 0.80], SUIT2 = [0.60, 0.62, 0.66], CUFF = [0.85, 0.86, 0.89], GLOVE = [0.055, 0.06, 0.072], GLOVE2 = [0.11, 0.12, 0.14], GRIP = [0.16, 0.17, 0.20], SEAM = [0.90, 0.91, 0.94];
   for (const sg of [1, -1]) {
     const hz = 0.136 * sg;
@@ -1325,10 +1381,15 @@ export function steerGeometry() {
     c.part = 0;
     // costura / ribete exterior a lo largo del antebrazo
     loft([[-0.35, -0.088, 0.276 * sg], [-0.24, -0.076, 0.252 * sg], [-0.11, -0.034, 0.186 * sg]], [[0.007, 0.8], [0.0065, 0.8], [0.0055, 0.8]], SEAM, 8, 6);
-    // puño elástico acanalado del mono + correa de velcro del guante
-    loft([[-0.088, -0.026, 0.153 * sg], [-0.052, -0.009, 0.141 * sg]], [[0.031, 0.90], [0.032, 0.90]], CUFF, 4, 12);
-    loft([[-0.060, -0.013, 0.143 * sg], [-0.022, 0.0, hz]], [[0.032, 0.90], [0.035, 0.92]], GLOVE, 4, 12);
-    loft([[-0.050, -0.008, 0.141 * sg], [-0.040, -0.004, 0.138 * sg]], [[0.035, 0.92], [0.035, 0.92]], GLOVE2, 2, 12);
+    // Puño elástico del mono, guante y su correa: cada capa nace dentro de la anterior y sube a un radio claramente
+    // mayor. Con radios casi iguales las caras se cruzaban y el borde salía dentado.
+    const capa = (x0, x1, r, col) => {
+      const p = (x) => { const t = (x + 0.088) / 0.066; return [x, -0.026 + 0.026 * t, (0.153 - 0.017 * t) * sg]; };
+      loft([p(x0), p(x0 + 0.002), p(x1 - 0.002), p(x1)], [[0.024, 0.92], [r, 0.92], [r, 0.92], [0.024, 0.92]], col, 3, 18);
+    };
+    capa(-0.094, -0.050, 0.0345, CUFF);
+    capa(-0.062, -0.020, 0.0370, GLOVE);
+    capa(-0.050, -0.039, 0.0390, GLOVE2);
     // dorso de la mano con refuerzo de nudillos y empuñadura del volante
     blob([0.041, 0.044, 0.034], -0.02, 0.004, hz, GLOVE);
     blob([0.012, 0.036, 0.022], -0.028, 0.005, hz + 0.016 * sg, GLOVE2);
@@ -1340,7 +1401,7 @@ export function steerGeometry() {
       loft([[-0.032, y, 0.12 * sg], [-0.03, y, 0.152 * sg], [-0.002, y, 0.162 * sg], [0.026, y, 0.152 * sg], [0.032, y, 0.126 * sg]], [[rr, 1], [rr, 1], [rr * 0.9, 1], [rr * 0.82, 1]], GLOVE, 8, 8);
     }
     // Ribete claro del guante y banda de agarre sobre la correa.
-    loft([[-0.054, -0.010, 0.142 * sg], [-0.050, -0.008, 0.141 * sg]], [[0.036, 0.94], [0.036, 0.94]], SEAM, 1, 12);
+    capa(-0.0615, -0.0555, 0.0385, SEAM);
     loft([[-0.061, 0.006, hz], [-0.059, 0.018, hz], [-0.053, 0.027, hz]], [[0.003, 0.8], [0.003, 0.8]], GRIP, 3, 6);
     // pulgar en dos falanges apoyado en la cara trasera del volante
     loft([[-0.04, 0.055, 0.13 * sg], [-0.03, 0.062, 0.108 * sg], [-0.016, 0.07, 0.092 * sg]], [[0.013, 1], [0.0115, 1], [0.0095, 1]], GLOVE, 5, 8);
@@ -1356,23 +1417,7 @@ export function steerGeometry() {
 export function driverTorsoGeometry() {
   const c = collect();
   const blob = (r, x, y, z, col) => c.keep(new THREE.SphereGeometry(1, 16, 12).scale(r[0], r[1], r[2]).translate(x, y, z), col);
-  const loft = (pts, rad, col, n = 10, sides = 12) => {
-    const cur = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, "catmullrom", 0.5);
-    const P = cur.getPoints(n), rings = [], m = rad.length - 1;
-    for (let i = 0; i <= n; i++) {
-      const t = cur.getTangentAt(i / n), ref = Math.abs(t.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-      const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(t, u);
-      const f = (i / n) * m, k = Math.min(m - 1, Math.floor(f)), w = f - k;
-      const r = rad[k][0] + (rad[k + 1][0] - rad[k][0]) * w, fl = rad[k][1] + (rad[k + 1][1] - rad[k][1]) * w;
-      const ring = [];
-      for (let j = 0; j < sides; j++) {
-        const a = (j / sides) * Math.PI * 2;
-        ring.push([P[i].x + u.x * Math.cos(a) * r + v.x * Math.sin(a) * r * fl, P[i].y + u.y * Math.cos(a) * r + v.y * Math.sin(a) * r * fl, P[i].z + u.z * Math.cos(a) * r + v.z * Math.sin(a) * r * fl]);
-      }
-      rings.push(ring);
-    }
-    skin(c, rings, () => col, 0.8);
-  };
+  const loft = (pts, rad, col, n = 10, sides = 12) => tubo(c, pts, rad, col, n, sides);
   const SUIT = [0.76, 0.77, 0.80], SUIT_D = [0.58, 0.60, 0.64], EPAUL = [0.90, 0.91, 0.94];
   const BALA = [0.04, 0.042, 0.05], CARBON = [0.10, 0.105, 0.118], BELT = [0.14, 0.15, 0.17], BELT_R = [0.76, 0.08, 0.07], METAL = [0.78, 0.80, 0.84];
 
@@ -1413,6 +1458,55 @@ export function driverTorsoGeometry() {
   }
   c.keep(new THREE.CylinderGeometry(0.028, 0.030, 0.014, 14).rotateZ(-0.75).translate(-0.295, -0.215, 0), METAL);
 
+  return c.done();
+}
+
+/**
+ * Lo que ve el piloto al bajar la vista: piernas con el mono del equipo, cinturones y el interior del habitáculo.
+ * En ejes del coche (x hacia delante, y hacia arriba). Solo se dibuja en el coche propio con la cámara de piloto,
+ * donde se abre la tapa de carbono con la que el modelo cierra el habitáculo (`uOjos` en makeCarMaterial).
+ */
+export function driverBodyGeometry() {
+  const c = collect();
+  const loft = (pts, rad, col, n = 10, sides = 12) => tubo(c, pts, rad, col, n, sides);
+  const caja = (x0, x1, y0, y1, z0, z1, col) => c.add(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), col);
+  const SUIT = [0.76, 0.77, 0.80], SUIT_D = [0.56, 0.58, 0.62], SEAM = [0.90, 0.91, 0.94], FOAM = [0.075, 0.08, 0.092], FOAM2 = [0.11, 0.116, 0.13];
+  const BELT = [0.14, 0.15, 0.17], BELT_R = [0.76, 0.08, 0.07], METAL = [0.78, 0.80, 0.84], CARBON = [0.10, 0.105, 0.118];
+  // bañera de carbono: suelo, costados y mamparo
+  c.part = 3;
+  for (const sg of [1, -1]) caja(-0.1, 1.25, 0.26, 0.60, sg > 0 ? 0.205 : -0.225, sg > 0 ? 0.225 : -0.205, CARBON);
+  caja(1.25, 1.27, 0.26, 0.64, -0.24, 0.24, CARBON);
+  // acolchado de los costados, en tres piezas con su junta
+  c.part = 0;
+  caja(-0.1, 1.25, 0.26, 0.28, -0.24, 0.24, [0.012, 0.012, 0.014]);
+  for (const sg of [1, -1]) for (const [x0, x1] of [[0.10, 0.37], [0.38, 0.62], [0.63, 0.84]]) {
+    loft([[x0, 0.575, 0.196 * sg], [(x0 + x1) / 2, 0.578, 0.194 * sg], [x1, 0.575, 0.196 * sg]], [[0.022, 1.5], [0.024, 1.5], [0.022, 1.5]], FOAM2, 2, 8);
+    caja(x0, x1, 0.40, 0.56, sg > 0 ? 0.190 : -0.206, sg > 0 ? 0.206 : -0.190, FOAM);
+  }
+  // abdomen, muslos que suben a las rodillas y espinillas que se pierden bajo el salpicadero
+  c.part = 1;
+  c.keep(new THREE.SphereGeometry(1, 10, 6).scale(0.17, 0.10, 0.165).translate(0.27, 0.42, 0), SUIT);
+  for (const sg of [1, -1]) {
+    loft([[0.26, 0.385, 0.085 * sg], [0.46, 0.445, 0.100 * sg], [0.64, 0.500, 0.108 * sg], [0.76, 0.522, 0.108 * sg]], [[0.085, 0.95], [0.080, 0.95], [0.070, 0.95], [0.062, 0.98]], SUIT, 10, 14);
+    c.keep(new THREE.SphereGeometry(1, 12, 8).scale(0.070, 0.061, 0.061).translate(0.775, 0.520, 0.108 * sg), SUIT);
+    loft([[0.78, 0.515, 0.108 * sg], [0.98, 0.440, 0.100 * sg], [1.20, 0.350, 0.090 * sg]], [[0.060, 0.98], [0.052, 1], [0.042, 1]], SUIT_D, 5, 10);
+  }
+  c.part = 0;
+  for (const sg of [1, -1]) {
+    // franja clara del mono por encima del muslo y la espinilla, entre dos pespuntes, y refuerzo de la rodilla
+    const arriba = [[0.36, 0.494], [0.50, 0.535], [0.64, 0.570], [0.76, 0.584], [0.84, 0.566], [0.96, 0.502], [1.08, 0.448]];
+    loft(arriba.map(([x, y]) => [x, y - 0.002, 0.100 * sg]), [[0.0100, 0.32], [0.0100, 0.32]], SEAM, 14, 6);
+    for (const dz of [-0.017, 0.017]) loft(arriba.map(([x, y]) => [x, y - 0.0035, (0.100 + dz) * sg]), [[0.0014, 1], [0.0014, 1]], SEAM, 14, 4);
+    c.keep(new THREE.SphereGeometry(1, 14, 10).scale(0.052, 0.020, 0.040).rotateZ(-0.12).translate(0.775, 0.5635, 0.108 * sg), [0.13, 0.14, 0.16]);
+    // rodillera de espuma contra el costado
+    caja(0.70, 0.84, 0.47, 0.57, sg > 0 ? 0.166 : -0.192, sg > 0 ? 0.192 : -0.166, FOAM2);
+    // cinturón de la cadera y cinta de la entrepierna
+    loft([[0.28, 0.505, 0.030 * sg], [0.31, 0.490, 0.100 * sg], [0.27, 0.420, 0.172 * sg]], [[0.021, 0.38], [0.023, 0.38], [0.021, 0.38]], BELT_R, 8, 8);
+    loft([[0.31, 0.512, 0.018 * sg], [0.42, 0.455, 0.022 * sg], [0.52, 0.380, 0.026 * sg]], [[0.017, 0.4], [0.017, 0.4], [0.017, 0.4]], BELT, 8, 8);
+  }
+  // cierre giratorio del arnés
+  c.part = 2;
+  c.keep(new THREE.CylinderGeometry(0.030, 0.032, 0.014, 16).rotateZ(-0.35).translate(0.295, 0.522, 0), METAL);
   return c.done();
 }
 

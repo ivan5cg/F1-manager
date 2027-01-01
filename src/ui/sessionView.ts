@@ -845,6 +845,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
           paused: () => paused, speed: () => (ff ? FF_SPEED : speed), quality: prefs.calidad3d, hd: !!prefs.hd3d,
           targetFps: () => (prefs.ahorro3d ? 30 : 60),
           autoTv: () => prefs.autoTv !== false,
+          imagenTv: () => prefs.imagenTv !== false,
           layers: layers3d(), medirGpu: !!prefs.rendimiento3d,
           onContextLost: () => {
             perdidas3d++;
@@ -3557,6 +3558,7 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       <label class="optrow"><input type="checkbox" id="pperf" ${prefs.rendimiento3d ? "checked" : ""}><span><b>Mostrar rendimiento del 3D</b><br><span class="small dim">Fotogramas por segundo, calidad, resolución y triángulos, en una esquina del mapa. Tocándolo cambia la calidad.</span></span></label>
       <button type="button" id="pdiag" style="width:100%;margin:4px 0 8px">Guardar las medidas de esta sesión (JSON)</button>
       <label class="optrow"><input type="checkbox" id="pahorro" ${prefs.ahorro3d ? "checked" : ""}><span><b>Ahorro de batería (30 fps)</b><br><span class="small dim">Limita el mapa 3D a 30 fotogramas por segundo para gastar menos batería y evitar que el móvil se caliente.</span></span></label>
+      <label class="optrow"><input type="checkbox" id="ptv" ${prefs.imagenTv !== false ? "checked" : ""}><span><b>Imagen de TV a bordo</b><br><span class="small dim">Las cámaras a bordo y de piloto, con el color y la lente de una retransmisión. Necesita calidad 2 o 3.</span></span></label>
       <label class="optrow"><input type="checkbox" id="prec" ${prefs.reconstruidos !== false ? "checked" : ""}><span><b>Circuitos detallados</b><br><span class="small dim">La mayoría de los circuitos del calendario, dibujados sobre su foto aérea. Quítalo si ahí el mapa va a tirones. Se aplica al abrir la siguiente sesión.</span></span></label>
       <div class="optrow" style="display:block"><b>Calidad del 3D</b><br><span class="small dim">Automática: empieza alta y baja sola si el dispositivo no llega. 0: sin sombras ni efectos · 1: sombras · 2: resplandor · 3: oclusión ambiental y desenfoque.</span>
         <div class="row qsel" style="gap:4px;margin-top:6px">${[["auto", "Auto"], ["0", "0"], ["1", "1"], ["2", "2"], ["3", "3"]].map(([v, n]) => `<button class="grow${(prefs.calidad3d === undefined ? "auto" : String(prefs.calidad3d)) === v ? " on" : ""}" data-q="${v}">${n}</button>`).join("")}</div></div>
@@ -3588,6 +3590,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       pf.onchange = () => { prefs.rendimiento3d = pf.checked; savePrefs(prefs); renderPerf(); };
       const pa = el.querySelector<HTMLInputElement>("#pahorro")!;
       pa.onchange = () => { prefs.ahorro3d = pa.checked; savePrefs(prefs); m3?.idle(); renderPerf(); };
+      const ptv = el.querySelector<HTMLInputElement>("#ptv")!;
+      ptv.onchange = () => { prefs.imagenTv = ptv.checked; savePrefs(prefs); };
       const prc = el.querySelector<HTMLInputElement>("#prec")!;
       prc.onchange = () => { prefs.reconstruidos = prc.checked; savePrefs(prefs); usaReconstruidos(prc.checked); };
       const qb = el.querySelectorAll<HTMLButtonElement>("[data-q]");

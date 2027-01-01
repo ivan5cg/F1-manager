@@ -32,7 +32,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { rainAt, cellCloud } from "../sim/weather";
-import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, piezaCoche, wheelGeometry, steerGeometry, driverTorsoGeometry, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
+import { aroEquipo, BRANDS, FONT, SECOND, MATTE_TEAMS, collect, skin, carGeometry, carMinGeometry, piezaCoche, wheelGeometry, steerGeometry, driverTorsoGeometry, driverBodyGeometry, dibujaSerigrafia, SERIGRAFIA, liveryTexture, makeCarMaterial, makeWheelMaterial, loadCarAssets } from "./car3d";
 import { gearFor, rpmFor } from "./audio";
 import { helmetDesign } from "./visual";
 import { getTrackVisual } from "./trackVisuals";
@@ -54,7 +54,7 @@ import { creaContacto } from "./map3d/contacto";
 import { centroTela, pancartas } from "./map3d/aficion";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
-import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, salidaHDR } from "./map3d/shaders";
+import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, deLenteTv, salidaHDR } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
@@ -118,7 +118,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /**
- * opt: { canvas, labels, box, sess, env?, mine(), selId(), alpha(), paused(), speed(), ghosts(), quality?, hd?, targetFps?, autoTv?, onContextLost?, onContextRestored? }
+ * opt: { canvas, labels, box, sess, env?, mine(), selId(), alpha(), paused(), speed(), ghosts(), quality?, hd?, targetFps?, autoTv?, imagenTv?, onContextLost?, onContextRestored? }
  *  · alpha(): cuánto del paso de simulación en curso ha pasado ya (0..1), para interpolar posiciones;
  *  · ghosts(): [{ s, text, color }] con los fantasmas de parada;
  *  · quality (opcional): calidad fija de 0 a 3, sin memoria y sin bajar sola (pruebas, o fijada a mano en Ajustes);
@@ -485,7 +485,7 @@ const U = {
   uRunAcc: { value: new THREE.Color(0x125a8c) }, uRunPat: { value: 0 },
   uFlexion: { value: new THREE.Vector4(0, 0, 0, 0) },
   uAcabado: { value: new THREE.Vector4(0, 0, 0, 0) }, // suciedad, intensidad, lateral y avance del reflejo
-  uOnboard: { value: 0 }, uHeadYaw: { value: 0 }, uHelmPivot: { value: new THREE.Vector3(0.5, 0.79, 0) },
+  uOnboard: { value: 0 }, uOjos: { value: 0 }, uHeadYaw: { value: 0 }, uHelmPivot: { value: new THREE.Vector3(0.5, 0.79, 0) },
 };
 const CN = 48, cloudData = new Uint8Array(CN * CN * 4);
 const cloudTex = new THREE.DataTexture(cloudData, CN, CN, THREE.RGBAFormat);
@@ -569,7 +569,7 @@ yield;
 const CAR_LO = carGeometry(false), WHEEL_LO = wheelGeometry(false), CAR_MIN = carMinGeometry();
 // volante con las manos del piloto (gira con la dirección) y pantalla LED viva a bordo
 yield;
-const STEER_GEO = steerGeometry(), TORSO_GEO = driverTorsoGeometry();
+const STEER_GEO = steerGeometry(), TORSO_GEO = driverTorsoGeometry(), CUERPO_GEO = driverBodyGeometry();
 const STEER_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 });
 STEER_MAT.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader
@@ -606,7 +606,9 @@ STEER_MAT.onBeforeCompile = (sh) => {
         // tejido ignífugo Nomex + leve acolchado diagonal en mangas y hombros
         float weave = sin(vLP.x * 420.0) * sin((vLP.y + vLP.z) * 420.0);
         float quilt = smoothstep(0.86, 1.0, abs(sin((vLP.x + vLP.z) * 34.0)));
-        diffuseColor.rgb *= (0.96 + 0.05 * weave) * (1.0 - 0.10 * quilt);
+        // la tela negra nunca es negra del todo, y se arruga en codos, caderas y rodillas
+        float pliegue = sin(vLP.x * 62.0 + 3.0 * sin(vLP.z * 31.0) + 2.0 * sin(vLP.y * 40.0));
+        diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.026, 0.027, 0.030)) * (0.96 + 0.05 * weave) * (1.0 - 0.10 * quilt) * (1.0 + 0.16 * pliegue);
       } else if (isCarb > 0.5) {
         // trama de fibra de carbono en el volante, levas y collarín HANS
         vec2 cc = floor((vLP.xy + vec2(vLP.z * 0.7, -vLP.z * 0.7)) / 0.0045);
@@ -626,6 +628,17 @@ const dashMesh = new THREE.Mesh(
 );
 dashMesh.matrixAutoUpdate = false; dashMesh.visible = false; dashMesh.renderOrder = 11;
 scene.add(dashMesh);
+// rótulos y escalas de los mandos, solo en el volante del coche seguido
+const seriCv = document.createElement("canvas"); seriCv.width = 1024; seriCv.height = Math.round(1024 * SERIGRAFIA.alto / SERIGRAFIA.ancho);
+dibujaSerigrafia(seriCv.getContext("2d"), seriCv.width, seriCv.height);
+const seriTex = srgb(new THREE.CanvasTexture(seriCv));
+seriTex.anisotropy = dashTex.anisotropy;
+const seriMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(SERIGRAFIA.ancho, SERIGRAFIA.alto).rotateY(-Math.PI / 2).translate(-0.0162, 0, 0),
+  new THREE.MeshStandardMaterial({ map: seriTex, transparent: true, depthWrite: false, roughness: 0.6 })
+);
+seriMesh.matrixAutoUpdate = false; seriMesh.visible = false; seriMesh.renderOrder = 11;
+scene.add(seriMesh);
 // retrovisores dinámicos del coche seguido a bordo (proyección simplificada del tramo y rival por lado)
 const mirCv = document.createElement("canvas"); mirCv.width = 256; mirCv.height = 64;
 const mirCtx = mirCv.getContext("2d"), mirTex = srgb(new THREE.CanvasTexture(mirCv));
@@ -853,10 +866,11 @@ function drawDash(c, nowMs, velocidad, aviso) {
     const ersM = c.ers ?? 1;
     const ersCol = ersM === 0 ? "#ffd426" : ersM >= 2 ? "#35d4ff" : soc < 20 ? "#ffd84a" : "#2ce862";
     const ersLbl = ersM === 0 ? "CARGA" : ersM >= 3 ? "ATAQ" : ersM === 2 ? "DESP" : "ERS";
-    g.textAlign = "right"; g.font = `700 16px ${FONT}`; g.fillStyle = ersCol;
-    g.fillText(ersLbl, W - 110, 154);
-    g.font = `900 32px ${FONT}`; g.fillStyle = ersCol;
-    g.fillText(`${soc}%`, W - 28, 156);
+    // el rótulo a la izquierda y la carga a la derecha de la barra: caben «CARGA» y «100%» a la vez
+    g.textAlign = "left"; g.font = `700 15px ${FONT}`; g.fillStyle = ersCol;
+    g.fillText(ersLbl, W - 154, 157, 54);
+    g.textAlign = "right"; g.font = `900 26px ${FONT}`;
+    g.fillText(`${soc}%`, W - 30, 156, 68);
     // barra segmentada de 10 celdas de batería ERS
     const bx0 = W - 154, bw = 126, segs = 10, filled = Math.round((soc / 100) * segs);
     for (let s = 0; s < segs; s++) {
@@ -6147,6 +6161,9 @@ function* buildWorld() {
   TORSO_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(NC * 2), 2));
   const steer = inst(STEER_GEO, STEER_MAT, NC, 10);
   const torso = inst(TORSO_GEO, STEER_MAT, NC, 10);
+  CUERPO_GEO.setAttribute("aDireccion", new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+  const cuerpo = inst(CUERPO_GEO, STEER_MAT, 1, 10); // piernas e interior, solo desde los ojos del piloto
+  cuerpo.count = 0;
   const crewS = inst(crewAttr(CREW_BODY_GEO.clone(), NC * 20, 0xe2e4e8, true), CREW_ANIM_MAT, NC * 20, 10), crewC = inst(crewAttr(CREW_CROUCH.clone(), NC * 4, 0xe2e4e8), CREW_MAT, NC * 4, 10), jacks = inst(JACK_GEO, JACK_MAT, NC * 2, 10);
   // 20 operarios, cuatro pistolas y dos gatos por coche en un solo lote.
   const contactosBoxes = add(crearContactosBoxes(NC * 26));
@@ -6247,9 +6264,12 @@ function* buildWorld() {
   const pitBoxMarks = inst(pitBoxMarkGeo, pitBoxMarkMat, Math.max(12, sess.cars.length), 6);
   pitBoxMarks.count = 0;
   envResDispose.push(pitExitLitMat, pitEntryLineGeo, pitExitLineGeo, pitExitLineMat, pitBoxMarkGeo, pitBoxMarkMat, senalLim, senalFinLim, garScrRes, ...parcFermeBoards);
-  steer.userData.sharedGeo = torso.userData.sharedGeo = jacks.userData.sharedGeo = true;
+  steer.userData.sharedGeo = torso.userData.sharedGeo = cuerpo.userData.sharedGeo = jacks.userData.sharedGeo = true;
   carLoCur = CAR_LO; // hasta que llegue la del .glb (con los datos de este circuito), la integrada
-  loadCarAssets(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
+  // Si el paddock ya lo había bajado, el coche fino llega entre dos tandas, con el mundo sin terminar: se pide ya y se
+  // pone al final. Antes se descartaba y la sesión se quedaba con el coche simple.
+  const cocheFino = new Promise((listo) => loadCarAssets(listo));
+  montarHitos.push(() => cocheFino.then(({ carGeo, wheelGeo, carLoGeo, steer, cam, helmPivot, mirrorPos: mp }) => {
     if (!alive3d || !world) { carGeo?.dispose(); wheelGeo?.dispose(); carLoGeo?.dispose(); return; }
     if (steer) steerPos = steer;
     if (cam) camPos = cam;
@@ -6277,7 +6297,7 @@ function* buildWorld() {
       if (extWheelGeo) extWheelGeo.dispose();
       extWheelGeo = wheelGeo;
     }
-  });
+  }));
   // tras un accidente: restos, comisarios y la grúa
   const astilla = new THREE.Shape([[-0.26, -0.07], [-0.05, -0.15], [0.25, -0.05], [0.12, 0.03], [0.17, 0.13], [-0.12, 0.09]].map(([x, y]) => new THREE.Vector2(x, y)));
   const debris = inst(new THREE.ExtrudeGeometry(astilla, { depth: 0.022, bevelEnabled: false }).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.6 }), NC * 12, 9);
@@ -6423,7 +6443,7 @@ function* buildWorld() {
     const largo = mod(tun.s1 - tun.s0, T.L);
     cubiertas.push({ centro: mod(tun.s0 + largo / 2, T.L), radio: largo / 2, margen: Math.min(9, Math.max(1, largo / 3)), sombra: 1 });
   }
-  const curWorld = { alasSueltas, contactosBoxes, cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
+  const curWorld = { alasSueltas, contactosBoxes, cubiertas, tirantes, pianosVisibles, texturaContacto, barreraTramo, all, trackKit, realPit, cityRoofs, brakeBoards, props, propsList, updateSausages, trees: treeMesh, treeMeshes: treeMesh ? [treeMesh] : [], sectores: [], townLights, sparkMesh, fists, chk, beams, towers, night, lampPos, debris, marsh, crane, blank, gant, glit, pitExitGroup, pitExitLitMat, pitExitGantry, pitEntryGroup, pitExitLine, pitEntryLine, pitTrolleys, pitBoard, parcFermeGroup, parcFermeBoards, garageRigs, garageScreens, pitBoxMarks, pitBoxMarksW: -1, markMesh, posts, flags, scCar, scBar, road, cars, wheels, crewS, crewC, crewGuns, jacks, loose, puffs, blobs, spray, discs, rings, ghostRings, lamps, poles, halos, decals, steer, torso, cuerpo, carIdx, c2src: c2a.slice(), hlsA: hla, hlsB: hlb, hlA: CAR_LO.attributes.aHelm, hlB: CAR_LO.attributes.aHelm2, hlAH: CAR_GEO.attributes.aHelm, hlBH: CAR_GEO.attributes.aHelm2, carsHi, wheelsHi, col2: CAR_LO.attributes.aCol2, livSrc, carData: CAR_LO.attributes.aCarData, col2H: CAR_GEO.attributes.aCol2, carDataH: CAR_GEO.attributes.aCarData, brakeH, brakeL, wheelFxH, wheelFxL, cell: dg.attributes.aCell };
   curWorld.finos = all.filter((o) => o.userData?.tramoLocal && o.castShadow);
   world = curWorld;
   // Los modelos pueden haber llegado entre dos tandas. Aplicarlos solo con el mundo listo.
@@ -6870,6 +6890,9 @@ function updateLight(dt, now) {
 let canPost = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_half_float") || renderer.extensions.has("EXT_color_buffer_float"));
 if (!canPost) q = Math.min(q, 1);
 let post = null, dofK = 0, dofFocus = 50, aoRadius = 1, vigK = 0, speedBlurK = 0;
+let tvK = 0; // 1: «Imagen de TV» en la cámara de ahora
+/** La imagen de TV solo va a bordo y en piloto, y necesita el posproceso (calidad 2 o 3). */
+const conImagenTv = (modo) => (modo === "abordo" || modo === "piloto") && q >= 2 && !!post && !!opt.imagenTv?.();
 function makePost(pr = 1, withHi = false) {
   // En q=2 (móvil por defecto) no se reservan DepthTexture float, GTAO ni DOF: ahorra VRAM y ancho de banda.
   const depth = withHi ? new THREE.DepthTexture(2, 2, THREE.FloatType) : undefined;
@@ -7241,7 +7264,7 @@ function onboardFov(v, frontal) {
   if (!(a > 0) || a >= 1.48) return v;
   const h = 2 * Math.atan(Math.tan(v * R / 2) * 1.48);
   // En vertical el límite fijo absorbía todo el aumento de perspectiva al acelerar.
-  const limite = frontal ? 79 + Math.min(3, fovBoost * 0.65) : 82;
+  const limite = frontal ? 79 + 3 * tvK + Math.min(3, fovBoost * 0.65) : 82;
   return clamp(2 * Math.atan(Math.tan(h / 2) / a) / R, v, limite);
 }
 /** 0 en apaisado (16:10 o más ancho), 1 en un móvil en vertical: cuánto hay que adaptar el a bordo. */
@@ -8591,6 +8614,7 @@ function updateCamera(dt, now) {
     // a bordo: T-Cam (encima de la toma de aire) o Piloto / Halo (a la altura del casco), con inercia G y mirada al ápice
     const isHalo = mode === "piloto";
     const k = carK(curW);
+    tvK = conImagenTv(mode) ? 1 : 0;
     const ux = -p.sz * p.fy, uy = p.sz * p.fx - p.sx * p.fz, uz = p.sx * p.fy;
     // en boxes, la velocidad y la curva de lo que se ve: las de la simulación son las de la pista de al lado
     const enCalle = p.enBoxes && !!p.b;
@@ -8617,11 +8641,12 @@ function updateCamera(dt, now) {
     const hx = ux - p.fx * th + p.sx * ph, hy = uy - p.fy * th, hz = uz - p.fz * th + p.sz * ph;
     const pk = portraitK();
     // en vertical la imagen es más alta y estrecha: se ajusta levemente avance e inclinación sin deformar el horizonte
-    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.045 + 0.015 * pk : camPos[0] + 0.42 * pk;
-    const chBase = isHalo ? 1.01 - 0.02 * pk : camPos[1] - 0.06 * pk;
+    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.10 : camPos[0] + 0.42 * pk - 0.10 * tvK;
+    // los ojos: en la visera, por debajo del aro del halo
+    const chBase = isHalo ? U.uHelmPivot.value.y + 0.09 : camPos[1] - 0.06 * pk + 0.07 * tvK;
     const cf = cfBase - obPitch * 0.42;
     const ch = chBase + obLift;
-    const lookY = (isHalo ? 0.60 - 0.85 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
+    const lookY = (isHalo ? 0.45 - 0.25 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
     want.pos.set(
       p.px + p.fx * cf * k + hx * ch * k + p.sx * obLatShift * k,
       p.py + hy * ch * k + p.fy * cf * k,
@@ -8645,7 +8670,7 @@ function updateCamera(dt, now) {
       ly + (gy + (isHalo ? 0.65 : 0.55) - ly) * 0.34 * guia,
       lz + (gz - lz) * 0.26 * guia
     );
-    want.fov = isHalo ? 62 : 60;
+    want.fov = (isHalo ? 64 : 60) + 5 * tvK; // la lente de TV amplía el centro: se abre el campo para no perder el volante
     onboard = true;
   } else if (mode === "heli") {
     // helicóptero: alto, detrás y a un lado, que deriva despacio alrededor del coche y se acerca con suavidad
@@ -8981,14 +9006,16 @@ function updateCamera(dt, now) {
   vigK += (vigTgt - vigK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.4));
   const sbTgt = (mode === "abordo" || mode === "piloto") && p && !reduced && !opt.debug?.view && !replay ? velocidadVisual(p.c.v || 0, 42, 94) : 0;
   speedBlurK += (sbTgt - speedBlurK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.25));
+  tvK = conImagenTv(mode) ? 1 : 0;
   if (post?.grade) {
     post.grade.uniforms.uVig.value = vigK;
     post.grade.uniforms.uSpeedBlur.value = speedBlurK;
     const gu = post.grade.uniforms;
+    gu.uTv.value = tvK;
     gu.uPlano.value = onboard ? 1 : mode === "tele" ? 0.65 : 0;
     gu.uCalor.value = !reduced && !replay && mode === "tele" && !opt.debug?.view
       ? sstep(37, 55, sess.weather.trackT) * dayK * (1 - smoothCloud) * (1 - sstep(0, 0.3, smoothRain)) : 0;
-    gu.uTiempo.value = U.uTime.value;
+    gu.uTiempo.value = reduced ? 0 : U.uTime.value;
   }
   // La calzada se oscurece bajo la cubierta. La vista se adapta y vuelve a la luz sin saltos.
   let expTgt = 0.94;
@@ -9703,10 +9730,12 @@ function draw3d(dt, now) {
   const { fists } = world, podium = sess.chequered ? sess.cars.filter((o) => o.loc === "fin" && isFinite(o.finishT)).sort((a, b) => a.finishT - b.finishT).slice(0, 3).map((o) => o.id) : [];
   cs.d = cs.m = cs.c = cs.b = 0;
   const { crewS, crewC, crewGuns, pitTrolleys, garageRigs, garageScreens, jacks, loose, gant, glit, blank } = world;
-  dashMesh.visible = false;
+  dashMesh.visible = seriMesh.visible = false;
+  world.cuerpo.count = 0;
   mirrorL.visible = false;
   mirrorR.visible = false;
   U.uOnboard.value = isOnboardMode && !!fcDash ? 1 : 0;
+  U.uOjos.value = camMode === "piloto" ? U.uOnboard.value : 0;
   const seguido = fcDash ? pose.get(fcDash.id) : null;
   const cargaAire = seguido && !reduced && !seguido.enBoxes ? cargaAero(seguido.vDib) : 0;
   const faseAire = U.uTime.value * 2 * Math.PI;
@@ -10071,10 +10100,17 @@ function draw3d(dt, now) {
       STEER_GEO.attributes.aDireccion.setXY(nSt, angulo, bigDash ? pulsacionLeva(saltoMarcha, edadMarcha) : 0);
       mL.copy(mTilt).multiply(mS.makeRotationX(angulo));
       if (bigDash && camMode !== "piloto") mL.scale(_ws.set(DASH_K, DASH_K, DASH_K));
-      mL.setPosition(steerPos[0], steerPos[1] + rVibY, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
+      // desde los ojos del piloto, el volante del modelo taparía la pista: ahí va 7 cm más bajo y 4 cm más lejos
+      const ojos = bigDash && camMode === "piloto" ? 1 : 0;
+      mL.setPosition(steerPos[0] + 0.04 * ojos, steerPos[1] + rVibY - 0.07 * ojos, steerPos[2] + rVibZ); mW.multiplyMatrices(m4, mL);
       if (wantSteer) { const si = nSt++; world.steer.setMatrixAt(si, mW); world.steer.setColorAt(si, _col.set(colMonoCabina)); }
       if (bigDash) {
         dashMesh.matrix.copy(mW); dashMesh.visible = true;
+        seriMesh.matrix.copy(mW); seriMesh.visible = true;
+        if (ojos) {
+          world.cuerpo.setMatrixAt(0, m4); world.cuerpo.setColorAt(0, _col.set(colMonoCabina)); world.cuerpo.count = 1;
+          world.cuerpo.instanceMatrix.needsUpdate = world.cuerpo.instanceColor.needsUpdate = true;
+        }
         if (c !== ultimoTablero || (!isPaused() && (now - dashT > 65 || edadMarcha <= 0.04))) {
           dashT = now;
           drawDash(c, now, vCar, avisoCoche(wingDmg, pinchada >= 0, desgasteMax));
@@ -10273,6 +10309,7 @@ function draw3d(dt, now) {
   });
   for (const p of lblList) {
     _v.set(p.px, p.py + 1.6 * k, p.pz).project(camera);
+    if (tvK) deLenteTv(_v, camera.aspect);
     const ok = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05;
     const x = (_v.x * 0.5 + 0.5) * w, y = (-_v.y * 0.5 + 0.5) * h;
     if (ok) screenPts.push({ id: p.c.id, x, y });
@@ -10327,6 +10364,7 @@ function draw3d(dt, now) {
     if (g) {
       sample(g.s, _a);
       _v.set(_a.x, _a.y + 1, _a.z).project(camera);
+      if (tvK) deLenteTv(_v, camera.aspect);
       if (gr) {
         gr.visible = true;
         gr.position.set(_a.x, _a.y + 0.25, _a.z);
@@ -10646,7 +10684,7 @@ return {
     };
     const cochesDetalle = {};
     const kitRoot = scene.getObjectByName("track_kit");
-    const cocheSet = world ? new Set([world.cars, world.carsHi, world.wheels, world.wheelsHi, world.steer, world.torso, world.decals, world.blobs, world.scCar, world.scBar, mirrorL, mirrorR, dashMesh]) : new Set();
+    const cocheSet = world ? new Set([world.cars, world.carsHi, world.wheels, world.wheelsHi, world.steer, world.torso, world.cuerpo, world.decals, world.blobs, world.scCar, world.scBar, mirrorL, mirrorR, dashMesh, seriMesh]) : new Set();
     const arbolSet = world ? new Set([world.trees, ...(world.treeMeshes || [])].filter(Boolean)) : new Set();
     const enKit = (o) => !!(kitRoot && esHijo(o, kitRoot));
 
@@ -11027,8 +11065,8 @@ return {
       if (o.geometry && !o.userData?.sharedGeo) o.geometry.dispose();
       if (o.material && !o.userData?.sharedMat) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
-    cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); mirTex.dispose(); blobTex.dispose(); adsTex.dispose(); signTex.dispose(); LIV_TEX.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
-    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, YATE_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, PIT_TROLLEY_GEO, PIT_BOARD_GEO, GARAGE_RIG_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
+    cloudTex.dispose(); wxTex.dispose(); ruidoNubes.dispose(); dashTex.dispose(); seriTex.dispose(); mirTex.dispose(); blobTex.dispose(); adsTex.dispose(); signTex.dispose(); LIV_TEX.dispose(); FAN_U.tex.value?.dispose(); if (sun.shadow.map) sun.shadow.map.dispose();
+    for (const g of [CAR_GEO, WHEEL_GEO, CAR_LO, WHEEL_LO, CAR_MIN, STEER_GEO, TORSO_GEO, CUERPO_GEO, CREW_STAND, CREW_CROUCH, CREW_BODY_GEO, CREW_GUN_GEO, YATE_GEO, PIT_EXIT_GANTRY_GEO, PIT_EXIT_LIT_GEO, PIT_TROLLEY_GEO, PIT_BOARD_GEO, GARAGE_RIG_GEO, BOAT_GEO, CITY_GABLE, CITY_TOP, SC_GEO, SC_BAR, extCarLoGeo, extCarGeo, extWheelGeo]) g?.dispose();
     for (const r of envResDispose) r?.dispose();
     envResDispose.length = 0;
     for (const t of Object.values(DET)) t.dispose();

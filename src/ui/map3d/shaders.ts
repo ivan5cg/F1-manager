@@ -747,15 +747,31 @@ export function salidaHDR() {
   return salida;
 }
 
+// Lente de la cámara a bordo de la tele («Imagen de TV»): amplía el centro un 8 % y deja quietas las esquinas.
+const LENTE_TV = 0.08;
+/** Lo mismo que hace GRADE_SHADER: por cuánto se multiplica un punto de la pantalla para saber qué se ve ahí. */
+export const escalaLente = (x: number, y: number, asp: number) => 1 - LENTE_TV * (1 - (x * x * asp * asp + y * y) / (asp * asp + 1));
+/** Dónde cae en la pantalla un punto ya proyectado (−1 a 1). Para los rótulos que van sobre el 3D. */
+export function deLenteTv(v: { x: number; y: number }, asp: number) {
+  const { x, y } = v;
+  for (let i = 0; i < 4; i++) { const k = escalaLente(v.x, v.y, asp); v.x = x / k; v.y = y / k; }
+}
+
 export const GRADE_SHADER = {
   uniforms: { tDiffuse: { value: null }, uWarm: { value: 0 }, uOvercast: { value: 0 }, uNight: { value: 0 }, uVig: { value: 0 }, uSpeedBlur: { value: 0 },
-    uPlano: { value: 0 }, uTiempo: { value: 0 }, uCalor: { value: 0 } },
+    uPlano: { value: 0 }, uTiempo: { value: 0 }, uCalor: { value: 0 }, uTv: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uWarm, uOvercast, uNight, uVig, uSpeedBlur, uPlano, uTiempo, uCalor; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uWarm, uOvercast, uNight, uVig, uSpeedBlur, uPlano, uTiempo, uCalor, uTv; varying vec2 vUv;
     void main(){
       vec2 p = vUv * 2.0 - 1.0;
       // Refracción muy leve con teleobjetivo y calor. Reutiliza la lectura central.
       vec2 uv = vUv;
+      float borde = 0.0;
+      if (uTv > 0.5) {
+        vec2 lado = normalize(vec2(textureSize(tDiffuse, 0)));
+        borde = dot(p * lado, p * lado);
+        uv = 0.5 + 0.5 * p * (1.0 - ${LENTE_TV} * (1.0 - borde));
+      }
       if (uCalor > 0.01) {
         float banda = 1.0 - smoothstep(0.0, 0.20, abs(p.y - 0.16));
         uv.y += 0.00072 * uCalor * banda * sin(p.x * 63.0 + uTiempo * 5.0) * sin(p.y * 97.0 - uTiempo * 9.0);
@@ -768,8 +784,8 @@ export const GRADE_SHADER = {
       if (sb > 0.005) {
         vec2 dir = p * (0.014 * sb);
         vec3 b = c * 0.46;
-        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 0.45, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.33;
-        b += clamp(texture2D(tDiffuse, clamp(vUv + dir * 1.12, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.21;
+        b += clamp(texture2D(tDiffuse, clamp(uv + dir * 0.45, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.33;
+        b += clamp(texture2D(tDiffuse, clamp(uv + dir * 1.12, 0.001, 0.999)).rgb, 0.0, 1.0) * 0.21;
         c = b;
       }
       // Cruz de cinco muestras compartida por el suavizado y la nitidez adaptativa.
@@ -817,6 +833,33 @@ export const GRADE_SHADER = {
       vec3 tinte = vec3(0.042, 0.009, -0.055) * uWarm + vec3(-0.027, 0., 0.030) * uOvercast;
       c *= 1.0 + medios * tinte;
       c += vec3(0.006, 0.007, 0.009) * (1.0 - smoothstep(0.0, 0.48, luma));
+      if (uTv > 0.5) {
+        // Imagen de TV: la cámara a bordo de una retransmisión. Lente blanda con algo de color en los bordes...
+        vec2 tp = 1.0 / vec2(textureSize(tDiffuse, 0));
+        vec2 d1 = tp * vec2(1.2, 0.5), d2 = tp * vec2(-0.5, 1.2), ca = p * borde * 0.0016;
+        vec3 blando = 0.25 * (texture2D(tDiffuse, uv + d1).rgb + texture2D(tDiffuse, uv - d1).rgb
+          + texture2D(tDiffuse, uv + d2).rgb + texture2D(tDiffuse, uv - d2).rgb);
+        c = mix(c, clamp(blando, 0.0, 1.0), 0.42 * (1.0 - min(sb, 1.0)));
+        c.r += 0.6 * (texture2D(tDiffuse, uv + ca).r - tex.r);
+        c.b += 0.6 * (texture2D(tDiffuse, uv - ca).b - tex.b);
+        c = clamp(c, 0.0, 1.0);
+        // ...menos saturación, el verde hacia oliva...
+        float gris = dot(c, pesos);
+        c = mix(vec3(gris), c, mix(0.80, 0.90, uNight));
+        float verde = clamp((c.g - max(c.r, c.b)) * 5.0, 0.0, 1.0) * (1.0 - 0.8 * uNight);
+        c += verde * vec3(0.075, 0.015, 0.012) * (1.0 - 0.5 * uOvercast);
+        // ...y un sensor pequeño: expone para la sombra, aplasta las luces y levanta los negros. De noche, mucho menos.
+        float gana = mix(mix(1.45, 1.20, uOvercast), 1.10, uNight);
+        c = 1.0 - pow(1.0 - clamp(c, 0.0, 1.0), vec3(gana));
+        float suelo = mix(0.042, 0.020, uNight);
+        c = suelo + c * (0.97 - suelo);
+        float tono = dot(c, pesos);
+        c += vec3(-0.016, 0.004, 0.013) * (1.0 - smoothstep(0.0, 0.5, tono));
+        c += vec3(0.008, 0.011, -0.018) * smoothstep(0.25, 0.7, tono) * (1.0 - smoothstep(0.8, 1.0, tono)) * (1.0 - uNight) * (1.0 - uOvercast);
+        // ruido del sensor, más visible con poca luz
+        float ruido = fract(sin(dot(gl_FragCoord.xy + fract(uTiempo) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        c += ruido * mix(0.014, 0.032, uNight);
+      }
       float vig = 1.0 - uVig * smoothstep(0.45, 1.32, dot(p, p));
       gl_FragColor = vec4(clamp(c * vig, 0.0, 1.0), tex.a);
     }`,
