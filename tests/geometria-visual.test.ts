@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildTrackData } from "../src/ui/map3d/trazado";
 import { calleReal, crearRecorrido } from "../src/ui/map3d/boxes";
 import { buildTrack } from "../src/sim/track";
-import { cotaPeralte, escalaMonoplaza, espacioLateral, fraccionBoxes, perfilPiano, suavizarMuro, esGradaOsmValida, alturaMuroPitSintetico } from "../src/ui/geometriaVisual";
+import { cotaPeralte, escalaMonoplaza, espacioLateral, fraccionBoxes, perfilPiano, suavizarMuro, esGradaOsmValida, alturaMuroPitSintetico, seTocanPlantas } from "../src/ui/geometriaVisual";
 import { TRACK_VISUALS } from "../src/ui/trackVisuals";
 
 test("la escala de cerca conserva el tamaño del coche en pistas anchas y estrechas", () => {
@@ -210,4 +210,15 @@ test("alturaMuroPitSintetico solo levanta el muro cuando el carril de asfalto ya
     }
   }
   assert.equal(alturaMuroPitSintetico(1.0, PIT_OFF, 6.0, true), 0);
+});
+
+test("dos gradas se tocan solo si se pisan sus plantas", () => {
+  const a = { x: 0, z: 0, ux: 1, uz: 0, largo: 100, fondo: 20 };
+  assert.ok(seTocanPlantas(a, { ...a, x: 40, z: 15 }));
+  assert.ok(!seTocanPlantas(a, { ...a, z: 21 }));
+  assert.ok(!seTocanPlantas(a, { ...a, x: 101 }));
+  // girada 45°: su esquina se queda fuera aunque las cajas alineadas se solapen
+  const g = Math.SQRT1_2;
+  assert.ok(!seTocanPlantas(a, { x: 62, z: 22, ux: g, uz: -g, largo: 40, fondo: 10 }));
+  assert.ok(seTocanPlantas(a, { x: 55, z: 10, ux: g, uz: g, largo: 40, fondo: 10 }));
 });

@@ -89,3 +89,19 @@ test("lo medido sigue en su sitio del plano, esté donde esté la meta", () => {
   cerca(muro.find((p) => p.side === -1 && p.d === 54)!.s, -377.8, -170.5, "defensa de la curva 1");
   for (const [que, z] of [["la del editor", vis.gravelZones![0]], ["la de referencia", base.gravelZones![0]]] as const) cerca((z as { s0: number }).s0, -358.5, -218.2, `grava, ${que}`);
 });
+
+test("la defensa se abre como la medida en las trampas de grava y no hace picos por dentro de las curvas", () => {
+  const T = conPerfil(getTrackVisual("melbourne")), vis = getTrackVisual("melbourne");
+  const d = (side: number, s: number) => {
+    const i = Math.round(s / T.ds) % T.n, P = side === T.PS;
+    return (vis.shoulderBase! - 1.08) * T.W_REAL * T.wr[i] + (P ? T.rP[i] + T.wOffP[i] : T.rO[i] + T.wOffO[i]);
+  };
+  for (const z of vis.sinTramos!.grava) {
+    const p = z.puntos.reduce((a, b) => (b.hasta > a.hasta ? b : a));
+    assert.ok(d(z.side, p.s) > p.hasta * 0.7, `grava de ${p.s} m: llega a ${d(z.side, p.s).toFixed(0)} de ${p.hasta} m`);
+  }
+  for (const side of [-1, 1]) for (let s = 0; s < T.L; s += 3) {
+    const pico = Math.min(d(side, (s + T.L - 12) % T.L), d(side, (s + 12) % T.L)) - d(side, s);
+    assert.ok(pico < 3, `pico de ${pico.toFixed(1)} m en ${s} m`);
+  }
+});

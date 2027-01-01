@@ -208,6 +208,7 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
   }
   const espacio = espacioLateral(X, Z, ds, ovp);
   const recortar = (ancho, margen, radios) => {
+    const pedido = medido && ancho.slice();
     for (let i = 0; i < n; i++) {
       const semiancho = wReal * wr[i];
       const libre = Math.max(semiancho + 1.85, radios[i] * .86 - 1.55);
@@ -215,7 +216,15 @@ export function buildTrackData(tr, id, envData, pitOffDef = 2.15, tramos: Return
       ancho[i] = Math.max(0, Math.min(ancho[i], extra - margen[i]));
       margen[i] = Math.min(margen[i], extra - ancho[i]);
     }
-    suavizarMuro(ancho, ds);
+    if (pedido) {
+      // Por dentro de una curva cerrada la defensa medida puede pasar por detrás del centro del giro, adonde no llega una
+      // perpendicular. Ahí se queda cerca de la pista, y se abre poco a poco: si no, hacía un pico hasta el vértice.
+      const cerca = Float32Array.from(ancho, (v, i) => (pedido[i] - v > 1.5 ? v : 1e3));
+      suavizarMuro(cerca, ds, .2);
+      for (let i = 0; i < n; i++) ancho[i] = Math.min(ancho[i], cerca[i]);
+    }
+    // la medida se abre tan deprisa como la real (hasta 2,5 m por metro)
+    suavizarMuro(ancho, ds, pedido ? 2.5 : .72);
     suavizarMuro(margen, ds);
   };
   recortar(rL, wOffL, espacio.izq);

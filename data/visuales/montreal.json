@@ -471,20 +471,20 @@
       "angle": -0.3
     },
     {
-      "s": 2774.5,
+      "s": 2752.5,
       "side": -1,
-      "offset": 6.5,
-      "length": 92,
+      "offset": 5.8,
+      "length": 136,
       "depth": 29,
-      "angle": -6.6
+      "angle": 0.9
     },
     {
-      "s": 2658,
+      "s": 2660,
       "side": -1,
-      "offset": 6.5,
-      "length": 48,
+      "offset": 6.4,
+      "length": 62,
       "depth": 12,
-      "angle": 4
+      "angle": 3.9
     }
   ],
   "noStandZones": [
