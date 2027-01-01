@@ -353,6 +353,7 @@
   "urban": "piedra",
   "adWalls": true,
   "straightStands": [
+    { "s": 5137, "side": -1, "offset": 10.5, "length": 70, "depth": 12, "angle": -4.5 },
     {
       "s": 4122,
       "side": 1,
