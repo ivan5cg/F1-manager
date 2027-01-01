@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gearFor } from "../src/ui/audio";
-import { steerGeometry } from "../src/ui/car3d";
+import { driverBodyGeometry, steerGeometry } from "../src/ui/car3d";
 import { avisoCoche, cargaRueda, estadoGoma, pulsacionLeva } from "../src/ui/map3d/detalleAbordo";
 
 test("ambas manos tienen leva, índice y corazón independientes", () => {
@@ -10,6 +10,15 @@ test("ambas manos tienen leva, índice y corazón independientes", () => {
   const piezas = new Set<number>();
   for (let i = 0; i < position.count; i++) piezas.add(Math.sign(position.getZ(i)) * aPart.getX(i));
   for (const id of [4, 5, 6]) assert.ok(piezas.has(id) && piezas.has(-id));
+  geo.dispose();
+});
+
+test("el cuerpo del piloto cabe en el habitáculo y no asoma por encima del volante", () => {
+  const geo = driverBodyGeometry();
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox!;
+  assert.ok(Math.max(-min.z, max.z) <= 0.24 && max.y < 0.65, `${max.y}`);
+  assert.ok(geo.attributes.position.count / 3 < 5000);
   geo.dispose();
 });
 
