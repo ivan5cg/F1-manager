@@ -7871,7 +7871,7 @@ function apartaMuro(i, o, g = 1) {
   return m;
 }
 function metroDibujado(p, s) {
-  return s + arrSuave(T.avance, s) * (sess.lineFactor ? sess.lineFactor(s) : 1) * p.pesoLinea;
+  return s + arrSuave(T.avance, s); // todos van referidos a la trazada, también los que se apartan de ella
 }
 /** Metros del eje (derecha +) a los que va el coche. Se cuenta desde la trazada, que es lisa; el eje tiene quiebros. */
 function latAt(p, s, W, far) {
@@ -8296,7 +8296,7 @@ function placeCars(list, W, kScale = carK(W)) {
     p.bank = Math.atan(Math.tan(bk) * W_REAL / W);
     const bankY = cotaPeralte(l0 * W_REAL / W, W_REAL * arrAt(T.wr, p.s), bk);
     sitioCoche(T, p.s, l0, _sit);
-    p.px = _sit.x; p.py = p.y + bankY; p.pz = _sit.z;
+    p.px = _sit.x; p.py = p.y + bankY; p.pz = _sit.z; p.rx = _sit.nx; p.rz = _sit.nz; // para separar a dos en paralelo: la del eje gira a saltos en sus quiebros
     sample(p.s + 2.5, _a); sample(p.s - 2.5, _b);
     let la = latAt(p, p.s + 2.5, W, far), lb = latAt(p, p.s - 2.5, W, far);
     if (apartado) { // el morro mira hacia donde se aparta

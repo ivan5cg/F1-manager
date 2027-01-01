@@ -541,16 +541,24 @@ function caminoDe(T) {
     x[i] = T.X[i] + (T.perpX[i] / h) * l; z[i] = T.Z[i] + (T.perpZ[i] / h) * l;
   }
   T.caminoX = x; T.caminoZ = z;
+  // su perpendicular (derecha +)
+  T.caminoNx = x.map((_, i) => -(z[(i + 1) % n] - z[(i - 1 + n) % n])); T.caminoNz = z.map((_, i) => x[(i + 1) % n] - x[(i - 1 + n) % n]);
 }
-export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: number }): void {
+/** `o.nx`, `o.nz`: hacia dónde se aparta un coche a la derecha (unitario). */
+export function sitioCoche(T: any, s: number, l: number, o: { x: number; z: number; nx?: number; nz?: number }): void {
   if (!T.perpX) perpendiculares(T);
   if (!T.caminoX) caminoDe(T);
   const x = arrSuave(T, T.perpX, s), z = arrSuave(T, T.perpZ, s), h = Math.hypot(x, z) || 1;
-  // lo que se aparta de la trazada
-  const d = l - lateralTrazada(T, s, T.W_REAL);
-  o.x = arrSuave(T, T.caminoX, s) + (x / h) * d; o.z = arrSuave(T, T.caminoZ, s) + (z / h) * d;
+  const nx = arrSuave(T, T.caminoNx, s), nz = arrSuave(T, T.caminoNz, s), hn = Math.hypot(nx, nz) || 1;
+  // Lo que se aparta de la trazada: dentro de la calzada, en paralelo a ella; más allá, en la perpendicular al eje, que es
+  // en la que están medidas las defensas.
+  const d = l - lateralTrazada(T, s, T.W_REAL), cerca = Math.max(-PARALELO, Math.min(PARALELO, d)), lejos = d - cerca;
+  o.nx = nx / hn; o.nz = nz / hn;
+  o.x = arrSuave(T, T.caminoX, s) + (nx / hn) * cerca + (x / h) * lejos;
+  o.z = arrSuave(T, T.caminoZ, s) + (nz / hn) * cerca + (z / h) * lejos;
 }
 const SUAVE_PERP = 9; // m a cada lado
+const PARALELO = 6; // m
 
 /**
  * Lleva `o.lat` hacia `meta` como un muelle sin rebote, sin pasar de `tope` (medias anchuras por segundo). La simulación
