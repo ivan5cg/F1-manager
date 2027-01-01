@@ -147,3 +147,7 @@ Lo ven todos los jugadores.
 - Qué línea de la recta es la de meta: hay una en 5152 m y otra en 5262 m.
 - Alturas y formas de pianos y defensas.
 - Vídeo a bordo real y rendimiento en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 2,8 a 1,98. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 37,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 40,7 (± 1,9) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

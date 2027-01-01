@@ -410,15 +410,17 @@ test("bandera roja: el que va hacia la fila se dibuja en su sitio, el mismo en e
   assert.ok(vistos > 100, String(vistos));
 });
 
-test("bandera roja: la fila se para en el semáforo (`boxes.fila`), no al final de la línea de salida", () => {
+test("bandera roja: la fila se para tras los garajes (`boxes.fila`), no al final de la línea de salida", () => {
   for (const id of IDS) {
     const { sess, track, R } = monta(id), { entry, exit, fila } = track.pit, def = (CIRCUITS[id] as any).boxes.fila;
     assert.equal(fila, def ?? 25, id);
     sess.redFlag("prueba");
     const primero = Math.max(...sess.cars.filter((c: any) => c.redQ).map((c: any) => c.redQ.at - c.redQ.entry));
     assert.ok(Math.abs(primero - (track.length - entry + exit - fila)) < 0.01, `${id}: el primero para a ${primero.toFixed(1)} m de la entrada`);
-    // el semáforo queda después de los garajes y antes de que el carril dibujado vuelva a la pista
+    // la fila queda después de los garajes y antes de que el carril dibujado vuelva a la pista
     if (def) assert.ok(R.dFila > R.dB - 6 && R.dFila < R.largo - R.posterior, id);
+    // si queda mucho más allá, el dibujo la retrasa hasta los garajes y los coches se amontonan en la entrada
+    if (def) assert.ok(R.dFila - R.dB < 110, `${id}: la fila acaba ${(R.dFila - R.dB).toFixed(0)} m después de los garajes`);
   }
 });
 

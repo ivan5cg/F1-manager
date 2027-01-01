@@ -80,7 +80,7 @@ Desde el 31-12-2026 la simulación y el dibujo usan lo medido en la foto del GSI
 | Entrada | Línea transversal en 4444 m; la que separa el carril arranca hacia 4220 | 4142 m | 4444 m |
 | Garajes (`FILA_GARAJES`) | El edificio de boxes va de 151 a 378 m | 4225–220 m | 151–378 m |
 | Salida | Línea transversal en 785 m, donde acaba la de salida | 280 m | 785 m |
-| Fila con bandera roja (`boxes.fila`) | Línea de final de limitación, hacia 543 m | 255 m | 540 m |
+| Fila con bandera roja (`boxes.fila`) | Final de los garajes | 255 m | 400 m |
 | Carril | Rodea el cebreado rojo hasta 31 m del eje y vuelve a unos 15 | Recto, a unos 16 m | El de la foto, calcado a mano (±1 m) |
 | Muro de boxes | A la derecha, a unos 9,5 m del eje | Con tres huecos | Entero |
 
@@ -94,9 +94,9 @@ Desde el 31-12-2026 la simulación y el dibujo usan lo medido en la foto del GSI
 | Pole, 6 semillas, frente al objetivo de 79,59 s | −0,06 s | −0,04 s |
 | Adelantamientos por carrera, 20 carreras (objetivo, 40; sin calibrar) | 55,8 | 53,3 |
 | Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 18,7 s | 18,8 s |
-| Choques entre coches dibujados, 8 carreras (contactos con muros) | 35 (0) | 61 (0) |
+| Choques entre coches dibujados con bandera roja, 8 carreras (semillas 11–18) | 26 | 29 |
 
-**Los choques** suben, sobre todo en dos carreras (la semilla 11 pasa de 12 a 29 y la 1, de 1 a 11). Con una segunda bandera roja y el pelotón agrupado, los coches llegan a la vez al principio del carril y se dibujan unos sobre otros. Antes pasaba lo mismo en 4087 m; ahora, en 4384.
+**La fila de la bandera roja** para en 400 m, al final de los garajes. Con ella en 540 m, en la línea de final de limitación, el dibujo tenía que retrasarla unos 170 m para ponerla delante de los garajes: frenaba los coches en la rampa de entrada y se amontonaban hacia 4384 m (69 choques en esas 8 carreras).
 
 ## Peraltes y relieve
 
@@ -165,3 +165,7 @@ Se han mirado todos los tramos en planta frente a la foto, desde lo alto y a bor
 - La fecha de la foto del GSI y las obras posteriores.
 - El nombre de la curva 14: la fuente indica que desde 2025 se llama GR GT; se ha dejado GR Supra.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,52 a 1,9. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 50 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 48,6 (± 3,9) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

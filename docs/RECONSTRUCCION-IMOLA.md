@@ -149,3 +149,7 @@ La auditoría de «objetos en pista o escapatorias» da 0 avisos (los 207 de ant
 - El circuito en un móvil y su consumo de memoria y triángulos.
 - El relieve del juego (GEDTM30) frente al LiDAR: difiere 0,4 m de mediana y 2,8 m como mucho (metro 2726), con 34,3 m de desnivel. No se ha cambiado.
 - El README aún dice que el relieve de Imola sale de TINITALY.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,25 a 2,07. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 30 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 28,2 (± 2,6) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

@@ -144,3 +144,7 @@ Se han mirado todas las curvas en planta o en vista aérea y las principales a b
 - Alturas y formas de los pianos y de las defensas.
 - El primer y el último cajón, y cuáles son las líneas de límite de velocidad.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 0,73 a 1,55. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 55 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 56,5 (± 3,3) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

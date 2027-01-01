@@ -137,3 +137,7 @@ python3 scripts/entorno.py <caché> nurburgring --solo-relieve
 | Peraltes | Medidos en el DGM1, sin fuente que los confirme |
 
 Fuera de la comparación no se ha calibrado nada: ni adelantamientos ni rendimiento.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,3 a 2,32. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 42,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 38,7 (± 2,9) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

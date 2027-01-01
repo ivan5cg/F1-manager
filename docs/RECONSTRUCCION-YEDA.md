@@ -201,3 +201,7 @@ El editor no dejaba guardar porque los cuatro `wallMargins` (-1,2 a -1,3 m) daba
 
 - El editor estima el hueco con el ancho medio. El 3D usa el ancho local y 0,08 medias anchuras menos, así que estos márgenes siguen pidiendo la defensa sobre el asfalto y el 3D la deja a 0,42 m del piano, igual que antes.
 - Comprobado: con y sin reconstrucción, carrera con semilla 42, dobles paradas y bandera roja idéntica a la de los datos anteriores y sin contactos con muros. Sin medir en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,78 a 1,21. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 45 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 42,2 (± 3,1) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

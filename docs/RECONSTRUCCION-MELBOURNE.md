@@ -148,6 +148,7 @@ Vuelta a bordo de Russell, clasificación de 2026 (https://www.youtube.com/watch
 | Espera por el compañero y por el tráfico, media por parada | 0,05 y 0,10 s | 0,01 y 0,07 s |
 | Ocho carreras en 3D con parada doble y bandera roja: contactos con muros | 2, los dos con la semilla 42 | 2, los dos con la semilla 42 |
 
+- **Bandera roja**: la fila para en 60 m, al final de los garajes (`boxes.fila`). Con ella en 278 m, los coches se amontonaban al entrar: 95 choques dibujados en 8 carreras; ahora, 39 (112 con los garajes de antes).
 - Falta la valla de la derecha entre los metros 110 y 270. Desde meta hasta el 110 se deja libre el carril de salida.
 
 ## Puentes, gradas y lago
@@ -244,3 +245,7 @@ Con «Circuitos detallados» apagado (o `?tramos=ninguno`) había asfalto pintad
 - Los `wallMargins` de −1,4 a −1,6 m dejan la defensa pedida en la franja del piano (el 3D la detiene antes). El editor lo marca como aviso y deja guardar; si cae sobre el asfalto sigue siendo error. Es una estimación con el ancho medio de la pista y las escapatorias de la simulación, que pueden diferir de las dibujadas. Bloquea si la estimación sitúa la barrera sobre el asfalto o si el margen es de −8 m o menos. En modo normal el 3D mantiene libre el piano; en Melbourne sin tramos prevalecen las medidas mientras no se edita.
 - Guardar desde el editor reescribe el formato de todo `data/visuales/melbourne.json`, aunque solo cambien dos valores.
 - Comprobado: carrera en 3D sin tramos (semilla 42, parada doble y bandera roja) con 0 contactos con muros y los mismos recuentos que antes; con tramos, las capturas no cambian (menos del 0,01 % de los píxeles); en cinco cámaras, como mucho 2000 triángulos más (en tres, menos). Sin medir en un móvil real.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,81 a 1,42. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 32,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 32,8 (± 2,5) en 72 carreras en seco desde la semilla 601, que no se usaron para elegir el valor.

@@ -146,3 +146,7 @@ Se han mirado todas las curvas en planta frente a la foto y las principales a bo
 - **El láser es de 2006-2007.** Un reasfaltado posterior cambiaría los peraltes.
 - Alturas y formas de los pianos y de las defensas.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,75 a 2,36. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 32,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 34,4 (± 3,0) en 72 carreras en seco desde la semilla 501, que no se usaron para elegir el valor.

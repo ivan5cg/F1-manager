@@ -136,6 +136,7 @@ Vuelta a bordo de Hamilton, clasificación de 2026 (https://www.youtube.com/watc
 | Espera por el compañero y por el tráfico, media por parada | 0,04 y 0,09 s | 0,02 y 0,07 s |
 | Carrera en 3D con parada doble y bandera roja, con y sin la reconstrucción | | 82 paradas, 0 contactos con muros |
 
+- **Bandera roja**: la fila para en 330 m, al final de los garajes (`boxes.fila`). Con ella en 506 m, los coches se amontonaban al entrar: 103 choques dibujados en 8 carreras; ahora, 51 (75 con los garajes de antes).
 - **Entre 178 y 260 m la valla de la derecha va hasta 5 m más afuera** que la real, para que quepa el carril del juego.
 
 ## Puentes, árboles y gradas
@@ -190,3 +191,7 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - **Peraltes**: no se ha buscado un modelo de alturas mejor que el mundial de 30 m, que no sirve para medirlos.
 - Alturas y formas de pianos y defensas.
 - Rendimiento en un móvil. Pesa 1,37 M de triángulos como mucho.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,69 a 2,19. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 37,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 39,3 (± 2,1) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.
