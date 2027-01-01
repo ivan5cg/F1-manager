@@ -65,27 +65,22 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
 - [ ] **Portimão**: peraltes y relieve. El modelo de alturas de 0,5 m (CC BY 4.0) se baja con cuenta en `cdd.dgterritorio.gov.pt`.
 - [ ] **Shanghái**: peraltes (falta un modelo de alturas abierto de 1 m) y la tribuna E de 2026, con una foto posterior.
 - [ ] **Montreal**: las gradas de la horquilla son más cortas que las reales (unos 40 m la del este y 14 la del oeste), porque el motor descarta una grada recta que comparta metros con otra del mismo lado; y sin reconstrucción la plaza asfaltada del vértice es redondeada y llega a 36 m en vez de los 49–58 m de la ortofoto (`docs/RECONSTRUCCION-MONTREAL.md`).
-- [ ] **Miami**: la pasarela de 275 m (119 m con la meta de antes); el sitio de las gradas; y la línea de salida, que en la ortofoto de 2025 está unos 18 m antes que en el juego, aunque la visa de la FIA de 2026 da casi la del juego. Moverla cambia los resultados: hace falta una foto de 2026.
+- [ ] **Miami**: la línea de salida, que en la ortofoto de 2025 está unos 18 m antes que en el juego, aunque la visa de la FIA de 2026 da casi la del juego. Moverla cambia los resultados: hace falta una foto de 2026. Con el gran premio montado, contrastar también las gradas, puestas con el plano (± 20 m).
 - [ ] **Mónaco**:
       - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
-      - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
 - [ ] **Yeda**:
-      - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
+      - Decorado: los dos edificios reales bajo los que pasa la pista (675–709 con 4202–4236 m, y 4452–4490 m, que tapa la salida de boxes en 388–407 m) no se dibujan. Ponerlos, si se quiere.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
-- [ ] **Yas Marina**:
-      - Decorado: jardines, puerto y aparcamientos fuera de las defensas.
 - [ ] **Melbourne**:
       - Sin «Circuitos detallados»: la grava se recorta en las curvas 1, 3, 6 y 12 (en la 1, 29 m por 58 medidos), y por dentro de las curvas cerradas la defensa hace picos.
 - [ ] **Bakú**:
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
-      - La grada de 4958–5068 m no cabe.
-- [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; y el color de los pianos, que en la foto no parece rojo.
+- [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior.
 - [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): los bolardos de las chicanes, que el motor no dibuja en los tramos.
 - [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): la carretera B258, que pasa por debajo y no se dibuja.
 - [ ] **Tirones de los coches dibujados**: el 1-1-2027 bajaron otro tercio (seis circuitos, semilla 42: de 34.480 a 23.264; los fuertes, de 6.054 a 3.627). Más de la mitad salían siempre en los mismos puntos, por los quiebros del eje. Siguen los del que va fuera de la trazada en esos puntos (Singapur, 1500 y 1710 m; Mónaco, 2730 m; Bakú, 2750 m) y los empujones al ponerse dos en paralelo (`paralelos.ts`). Se mide con `saltos.mjs ID`. Solo es dibujo.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
-- [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.
 
 ## Neumáticos 2027 (`src/sim/tyres.ts`, sección del README «Neumáticos»)
 
