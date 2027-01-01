@@ -48,6 +48,27 @@ Las dos últimas filas se midieron antes de añadir `suavizado`. Con él se han 
 - **Los contactos con muros eran de antes, y están corregidos.** El carril se separa de la pista hasta 78 m antes de la línea de entrada de la simulación. Al salir la roja, a los que estaban en ese tramo se les dibujaba cruzando el muro. Ahora la simulación los manda a dar otra vuelta, con el mismo mecanismo que ya usaba para quien había pasado la línea (`redDrive()`). Lo decide con `boxes.boca`, los metros antes de la entrada en los que el carril ya va separado (81 en Mónaco). El que iba a parar y ya va por el carril, entra. Cambia el resultado de las carreras con bandera roja en las que hay alguien en ese trozo; sin roja, nada. En 20 carreras con la roja en puntos distintos, dibujando siempre los coches: 9 contactos antes y 1 ahora, que es de una parada en verde (al girar en la Rascasse para entrar) y no de la roja. Lo llevan 12 circuitos; en los otros 19 el carril no se separa antes de la línea.
 - **Las partidas a medias se conservan** (`src/sim/origen.ts`). Es el primer circuito que adelanta la meta: el que estaba entre las dos líneas ya había cerrado la vuelta, así que sigue en su sitio con ella contada (`cerradas`) y no la cierra otra vez, también en boxes o en la fila de la bandera roja. Los que están en la parrilla pasan a su casilla de ahora, 24 m más adelante. Tras una bandera roja, la casilla más cercana queda a 36 m de la meta nueva, así que no hay horas de paso dudosas como en Miami. Al volver a medir el eje, la vuelta sale 0,9 m más corta y los metros acumulados se pasan en proporción. Tras abrirla, la carrera no sigue igual que en la versión anterior.
 
+## Las casas de la calle, revisadas (1-1-2027)
+
+Con la regla de edificios de Yeda, las casas que no cabían en la acera se retiran hasta donde quepan. Se ha recorrido la vuelta entera: desde el aire cada 100 m, a bordo cada 50 m y en planta contra la foto de carrera. **Ninguna pisa la pista, la calle de boxes, las escapatorias ni el puerto, y no se ha visto ninguna flotando.** Sí había casas donde en la foto hay plaza, jardín o ladera. Los metros de esta sección son los de ahora.
+
+| Metros | Lado | Qué hay en la foto | Casas quitadas |
+|---|---|---|---|
+| 765–800 | Derecha | Terraza del Casino, a la salida de Massenet | 2 |
+| 862–945 | Derecha | Plaza del Casino y la rotonda de la fuente | 7 |
+| 895–1022 | Izquierda | Jardines del Casino | 7 |
+| 1035–1100 | Derecha | Jardines de la bajada a Mirabeau | 2 |
+| 1400–1455 | Izquierda | Rotonda y jardín de Portier | 3 |
+| 2930–3040 | Izquierda | Avenida y ladera arbolada de la Roca, en Noghes | 6 |
+
+Las cifras cuentan las casas que el juego intenta poner en cada zona; alguna ya no cabía. Se declaran en `sinCasas` (`data/visuales/monaco.json`), con y sin «Circuitos detallados». El motor monta la casa y la quita, así que las demás salen igual que antes.
+
+Lo que queda sin tocar:
+
+- En la recta de meta, las casas de la izquierda están a unos 6 m, donde en la foto hay gradas y árboles y los edificios van más atrás. Las gradas también cerrarían la vista.
+- El suelo de las zonas despejadas es el genérico, con sus calles de relleno: los jardines y la fuente no están dibujados.
+- El palacio del Casino sale a la izquierda, hacia 820 m, y en la foto el Casino está a la derecha de la plaza.
+
 ## Cómo verla
 
 Con `npm run dev`: `/vuelta.html?circuito=monaco&metro=1266` (con `&original`, la versión anterior) o `/?tramos=monaco` dentro del juego. Las fotos son locales. En otro equipo, `npm run circuito -- preparar monaco` las descarga.
