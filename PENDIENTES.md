@@ -22,9 +22,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 Decidido el 15 de diciembre de 2026: se ajusta a mano el circuito procedural actual con un editor y se colocan piezas de Blender en el mapa.
 Sustituye al plan de circuitos compilados en GLB (`PLAN-MAPAS-3D.md`), abandonado: ver la sección 1 del plan nuevo.
 
-- [ ] **Fase 2 · Anchos y pit-lane de la simulación**: editar `ancho` (y `boxes.entrada`/`salida`) y recalibrar con `scripts/calibra.ts`.
-- [ ] **Fase 3 · Piezas de Blender en el mapa**: colocar piezas del kit desde el editor y piezas nuevas para barreras y vallas (`CONTRATO-RECURSOS.md`).
-- Fases 0 y 1 hechas (PRs #233 a #235). La fase 4 la sustituye la reconstrucción sobre ortofoto, abajo.
+- Fases 0 y 1 hechas (PRs #233 a #235). Las fases 2 y 3 quedan descartadas: Iván dijo el 31-12-2026 que el editor ya no hace falta. La fase 4 la sustituye la reconstrucción sobre ortofoto, abajo.
 
 ## 3D · Circuitos reconstruidos sobre ortofoto (`scripts/reconstruccion/GUIA.md`)
 
@@ -52,8 +50,7 @@ Los vídeos: una vuelta entera a bordo, de meta a meta y a velocidad normal, gra
 ### Lo que cambia resultados, por orden
 
 De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias semillas, `carrera.ts` y las carreras en 3D.
-- [ ] **Garajes que no están donde los reales (`FILA_GARAJES`)**: Yeda (empiezan unos 200 m antes), México (110), Austin (100, aunque el dibujo visual `pitBoxVisual` ya se ha acercado en parte), Yas Marina (70) y Melbourne (40).
-- [ ] **Adelantamientos sin recalibrar tras corregir el circuito**: Melbourne, Shanghái, México, Bakú y Miami. `calibra.ts` busca el dato del circuito por 1,25, sin contar la primera vuelta: 32,5, 60, 37,5, 47,5 y 37,5. El 31-12-2026 salían 26, 92, 62, 43 y 52 (18 carreras cada uno; Melbourne, México y Miami, 144). Los que se alejan son Shanghái, México y Miami. La calibración del 24-12-2026 (#352) solo cubrió Austin, Sepang, Spa, Spielberg, Portimão y Baréin.
+- [ ] **Fila de la bandera roja lejos de los garajes**: Suzuka (acaba 196 m después), Montreal (169), Baréin (145) y Barcelona (120). El dibujo tiene que retrasarla y los coches pueden amontonarse al entrar en boxes, como pasaba en Fuji, México y Melbourne. Sin medir en estos cuatro. Se arregla con `boxes.fila`.
 
 ### Por circuito y por tema
 
@@ -61,7 +58,7 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
 - [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos; el de Bakú está corregido a mano en parte.
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Coches encima unos de otros**: en clasificación quedan 16 solapes en los 31 circuitos (semilla 42), casi todos en la maniobra del garaje. En carrera la simulación solapa coches 1 s por gran premio, en adelantamientos; quitarlo obliga a recalibrar los adelantamientos.
+- [ ] **Coches encima unos de otros**: en carrera, la simulación solapa coches entre 0,5 y 1,6 s por gran premio (4,9 en Mónaco), porque al adelantado lo echa 7 m atrás de golpe. Dibujados quedan unos 0,07 s. Tres arreglos probados lo empeoraban y movían los adelantamientos. En boxes, durante la carrera, hay 90 solapes dibujados en los 31 circuitos (semilla 42), casi todos con los dos coches de un equipo parando a la vez.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).
@@ -74,26 +71,20 @@ De uno en uno y en una PR aparte. Después de cada uno: `pole.ts` con varias sem
       - Peraltes: el LIDAR de 1 m del IGN no sirve, por los muros y los edificios, y el motor no los admite con `escalones`.
       - Mirar las casas que ha ganado con la regla de edificios de Yeda: van detrás de las defensas, pero solo se han visto algunas zonas.
 - [ ] **Yeda**:
-      - Boxes: los garajes empiezan unos 200 m antes que los reales.
       - Decorado: los dos edificios que cruzan la pista (603–637 con 4130–4164 m, y 4380–4418 m), y el pórtico fino de 210 m, que cae en boxes.
       - Con una foto del gran premio montado: las gradas y muros provisionales, el sitio de la grada de 5585–5735 m, que es estimado, y los accesos que se han cerrado con un muro recto (`docs/RECONSTRUCCION-YEDA.md`, «Estimado»).
       - Peralte de la curva 13, sin medir: falta un modelo de alturas abierto de 1 m.
-- [ ] **México**:
-      - Decorado: el edificio de boxes empieza unos 110 m antes que el real.
 - [ ] **Yas Marina**:
-      - Boxes: el carril del juego se une a la pista en 445 m y el real, en 620; los garajes empiezan unos 70 m antes que los reales.
       - Decorado: jardines, puerto y aparcamientos fuera de las defensas.
 - [ ] **Melbourne**:
-      - Boxes: los garajes empiezan unos 40 m antes que los reales y acaban unos 165 después (`pitBoxVisual` ajustado parcialmente).
       - Sin «Circuitos detallados»: la grava se recorta en las curvas 1, 3, 6 y 12 (en la 1, 29 m por 58 medidos), y por dentro de las curvas cerradas la defensa hace picos.
 - [ ] **Bakú**:
       - Relieve: LIDAR abierto, si aparece. Fuera de la subida del castillo se ha rehecho a mano.
       - La grada de 4958–5068 m no cabe.
-- [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; el color de los pianos, que en la foto no parece rojo; y los adelantamientos, 70,6 por carrera para un objetivo de 45.
-- [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): el ancho de la simulación, 13 m frente a los 10,9 reales (cambia los resultados); la entrada y la salida de boxes, antes que las reales; y los bolardos de las chicanes, que el motor no dibuja en los tramos.
-- [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): el ancho de la simulación, 13 m frente a los 10,8 reales (cambia los resultados); y la entrada a boxes, que cruza el cebreado entre 4860 y 4900 m.
-- [ ] **Fuji** (`docs/RECONSTRUCCION-FUJI.md`): el carril de boxes, que cruza el muro real en 0–58, 4140–4222 y 4472–4512 m; la salida de boxes, a 0,01 s del límite que admite su test; y los adelantamientos, 56,4 por carrera para un objetivo de 40.
-- [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): la entrada y la salida de boxes de la simulación (4475 y 250 m) no coinciden con el dibujo (unos 4364 y 357); y la carretera B258, que pasa por debajo y no se dibuja.
+- [ ] **Sepang** (`docs/RECONSTRUCCION-SEPANG.md`): peraltes (falta un modelo de alturas abierto de 1 m); las obras de septiembre de 2026, con una foto posterior; y el color de los pianos, que en la foto no parece rojo.
+- [ ] **Imola** (`docs/RECONSTRUCCION-IMOLA.md`): los bolardos de las chicanes, que el motor no dibuja en los tramos.
+- [ ] **Mugello** (`docs/RECONSTRUCCION-MUGELLO.md`): la salida de boxes de la simulación, en 260 m frente a los 541 reales (cambia los resultados).
+- [ ] **Nürburgring** (`docs/RECONSTRUCCION-NURBURGRING.md`): los garajes del juego, que llegan hasta 175 m cuando la línea de final de limitación está hacia 78 (cambia los resultados); y la carretera B258, que pasa por debajo y no se dibuja.
 - [ ] **Tirones de los coches dibujados**: arreglado lo gordo el 31-12-2026 (los que se metían en boxes sin parar, los que iban 100 m por detrás de su sitio y el temblor al pelear; −60 % en los 31). Quedan los empujones de lado al ponerse dos en paralelo (`paralelos.ts`: limitarlos a lo bruto hace que se pisen; habría que anticiparlos) y algún punto fijo donde el borde medido tiene un quiebro (Singapur, 1700 m). Se mide con `saltos.mjs ID`. Solo es dibujo.
 - [ ] **Hungaroring**: rehacer la zona de boxes con una foto posterior a las obras.
 - [ ] **Monza, Lesmo 1**: barrera a 1 m de la línea (2382–2435 m), por contrastar con la foto.

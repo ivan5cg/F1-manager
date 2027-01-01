@@ -326,8 +326,8 @@
     4665,
     200
   ],
-  "pitEntryLead": -15,
-  "pitExitExtend": 125,
+  "pitEntryLead": 45,
+  "pitExitExtend": -49,
   "pitRampIn": 100,
   "pitRampOut": 75,
   "straightStands": [

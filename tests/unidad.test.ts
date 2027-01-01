@@ -318,9 +318,7 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
     const pt = TRACK_VISUALS[id]?.pitTunnel;
     if (pt) {
       assert.ok(pt.s0 < pt.s1 && pt.s1 < pt.sMerge, `${id}: pitTunnel debe cumplir s0 < s1 < sMerge`);
-      const laneLen = d.boxes.entrada + d.boxes.salida;
-      const gM = Math.min(100, laneLen * 0.25);
-      const pitBuildingEnd = d.boxes.salida - gM + 24;
+      const pitBuildingEnd = TRACK_VISUALS[id].pitBoxRange![1] + 24;
       assert.ok(pt.s0 > pitBuildingEnd, `${id}: portal de entrada (${pt.s0}) debe quedar tras fin de garajes (${pitBuildingEnd})`);
     }
 
@@ -367,14 +365,14 @@ test("circuitos 3D: trazado, sentido y configuración de boxes de los 31 circuit
       const m0 = Math.floor(en.pit.length * 0.25), m1 = Math.ceil(en.pit.length * 0.75);
       for (let k = m0; k < m1; k++) {
         const [px, py] = en.pit[k];
-        let bestI = 0, bestD = 1e18;
+        // al segmento más cercano, no al vértice: en un trazado ligero (Mugello) hay vértices a más de 100 m
+        let bestD = 1e18, lat = 0;
         for (let i = 0; i < pts.length; i++) {
-          const dd = (pts[i][0] - px) ** 2 + (pts[i][1] - py) ** 2;
-          if (dd < bestD) { bestD = dd; bestI = i; }
+          const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], tx = bx - ax, ty = by - ay, tl = Math.hypot(tx, ty) || 1;
+          const f = Math.max(0, Math.min(1, ((px - ax) * tx + (py - ay) * ty) / (tl * tl))), dx = px - ax - tx * f, dy = py - ay - ty * f;
+          if (Math.hypot(dx, dy) < bestD) { bestD = Math.hypot(dx, dy); lat = (dx * ty - dy * tx) / tl; }
         }
-        const p0 = pts[(bestI - 1 + pts.length) % pts.length], p1 = pts[(bestI + 1) % pts.length];
-        const tx = p1[0] - p0[0], ty = p1[1] - p0[1], tl = Math.hypot(tx, ty) || 1;
-        sumLat += ((px - pts[bestI][0]) * ty - (py - pts[bestI][1]) * tx) / tl;
+        sumLat += lat;
         cnt++;
       }
       const osmSide = sumLat / Math.max(1, cnt) > 0 ? "derecha" : "izquierda";

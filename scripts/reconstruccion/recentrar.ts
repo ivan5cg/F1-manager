@@ -4,6 +4,8 @@
 //      npx tsx scripts/reconstruccion/recentrar.ts ID --variante FICHERO.json [--aplicar]
 //   Con --variante solo cambia el trozo por el que va otra pista (la chicane de Nürburgring): {"tramo","izq","der","eje"},
 //   en píxeles del tramo, con los bordes del tramo entero y el centro. El resto del eje y del ancho se queda igual.
+//      npx tsx scripts/reconstruccion/recentrar.ts ID --solo-ancho [--aplicar]
+//   Con --solo-ancho mide el ancho y no toca nada más: para cuando el eje ya está bien (Imola, Mugello).
 //   Sin --aplicar solo informa. Lo que se mueve:
 //   data/circuitos/ID.json     puntos, ancho (256 muestras), relieve y boxes
 //   data/tramos/ID-*.json      costuras y bordes; las superficies y defensas están en píxeles y no se tocan
@@ -32,6 +34,19 @@ const def=leer(`data/circuitos/${id}.json`),{pista:p0,t:t0}=datos(structuredClon
 const medir=(ps:Record<string,Perfil>,t:any,curv:ArrayLike<number>)=>
   medirCalzada(intervalos(Object.values(ps).map(crearTramo),id,t.n,t.ds).lista,t,curv) as any;
 const m0=medir(perfiles,t0,p0.curv),[izq0,der0]=otra?[new Float32Array(t0.n),new Float32Array(t0.n)]:m0.bordes as Float32Array[];
+const FUENTE_ANCHO="distancia entre las líneas blancas, medida sobre la foto (scripts/reconstruccion/recentrar.ts)";
+/** Entre la entrada y la salida de boxes la calzada pintada incluye las bocas del carril, y el juego coloca el carril en
+ *  medias anchuras: ahí no se pasa del ancho de la recta. */
+const topaEnBoxes=(ancho:number[],L:number,a:number,b:number)=>{
+  const recta=ancho.filter((_,i)=>{const m=i*L/256;return m>L-150||m<60}).sort((x,y)=>x-y),tope=+(1.05*recta[recta.length>>1]).toFixed(1);
+  return ancho.map((w,i)=>{const m=i*L/256;return m>a||m<b?Math.min(w,tope):w})};
+if(op.includes("--solo-ancho")){
+  const w=Array.from({length:256},(_,i)=>{let s=0;for(let d=-9;d<=9;d+=3){const k=mod(Math.round((i*t0.L/256+d)/t0.ds),t0.n);s+=der0[k]-izq0[k]}return +(s/7).toFixed(1)});
+  const ancho=topaEnBoxes(w,t0.L,t0.L-def.boxes.entrada,def.boxes.salida+120),orden=[...ancho].sort((a,b)=>a-b);
+  guarda(`data/circuitos/${id}.json`,textoCircuito({...def,ancho,anchoFuente:FUENTE_ANCHO}));
+  console.log(`${id}: ancho medio ${(2*t0.W_REAL).toFixed(1)} → ${(ancho.reduce((a,b)=>a+b)/256).toFixed(1)} m; mediana ${orden[128]}, de ${orden[0]} a ${orden[255]}${aplicar?"":" (solo informe: añade --aplicar)"}`);
+  process.exit();
+}
 const enT0=(s:number,l:number):P2=>{const q:any=sampleTrack(t0,s,{});return [q.x+q.rx*l+t0.cx,-(q.z+q.rz*l)+t0.cy]};
 
 // 1. Eje nuevo: centro de la calzada, sin los temblores de la medida, con un punto cada 5 m desde la misma meta.
@@ -94,14 +109,11 @@ const lateral=(k:number,m:number)=>{const a=lados[k],q=(x:number)=>mod(x-m+L1/2,
 
 // 4. Ancho real, relieve y boxes.
 nuevo.ancho=Array.from({length:256},(_,i)=>{const m=i*L1/256,w=[-9,-6,-3,0,3,6,9].map(d=>lateral(1,mod(m+d,L1))-lateral(0,mod(m+d,L1)));return +(w.reduce((a,b)=>a+b)/7).toFixed(1)});
-// Entre la entrada y la salida de boxes la calzada pintada incluye las bocas del carril, y el juego coloca el carril en
-// medias anchuras: ahí no se pasa del ancho de la recta.
-{const recta=nuevo.ancho.filter((_:number,i:number)=>{const m=i*L1/256;return m>L1-150||m<60}).sort((a:number,b:number)=>a-b),tope=+(1.05*recta[recta.length>>1]).toFixed(1);
-  const a=metro(L0-def.boxes.entrada),b=metro(def.boxes.salida)+120;nuevo.ancho=nuevo.ancho.map((w:number,i:number)=>{const m=i*L1/256;return m>a||m<b?Math.min(w,tope):w})}
+nuevo.ancho=topaEnBoxes(nuevo.ancho,L1,metro(L0-def.boxes.entrada),metro(def.boxes.salida)+120);
 // Con otra variante, el ancho del juego se conserva fuera de ella y se mide solo dentro.
 if(otra&&Array.isArray(def.ancho)){const [za,zb]=zona!.map(i=>i*L1/puntos.length),N=def.ancho.length;nuevo.ancho=nuevo.ancho.map((w:number,i:number)=>{const m=i*L1/256;return m>za&&m<zb?w:def.ancho[Math.round(mod(anterior(m)/L0,1)*N)%N]})}
 if(Array.isArray(def.relieve?.m)){const h=def.relieve.m,N=h.length;nuevo.relieve={...def.relieve,m:h.map((_:number,i:number)=>{const x=mod(anterior(i*L1/N)/L0,1)*N,k=Math.floor(x);return +(h[k%N]+(h[(k+1)%N]-h[k%N])*(x-k)).toFixed(1)})}}
-if(!otra)nuevo.anchoFuente="distancia entre las líneas blancas, medida sobre la foto (scripts/reconstruccion/recentrar.ts)";
+if(!otra)nuevo.anchoFuente=FUENTE_ANCHO;
 if(def.salida)nuevo.salida=Math.round(metro(def.salida));
 if(def.rejilla)nuevo.rejilla=+(mod(metro(mod(def.rejilla,L0))+L1/2,L1)-L1/2).toFixed(2); // el ancla de los minisectores
 nuevo.boxes={...def.boxes,entrada:Math.round(L1-metro(L0-def.boxes.entrada)),salida:Math.round(metro(def.boxes.salida))};

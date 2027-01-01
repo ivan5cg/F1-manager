@@ -163,3 +163,7 @@ Se han mirado todas las curvas en planta, las principales en aérea y a bordo, l
 - La exactitud absoluta: sin una segunda foto fiable no se separa del todo el error del eje del error de Esri.
 - Las alturas y formas de los pianos y las defensas.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,33 a 2,7. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 60 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 62,2 (± 3,5) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

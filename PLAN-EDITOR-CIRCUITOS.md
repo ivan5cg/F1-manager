@@ -66,14 +66,14 @@ Así el editor puede guardar un JSON en vez de reescribir código TypeScript.
 - [x] **Guardar:** un endpoint del servidor de desarrollo de Vite escribe `data/visuales/<id>.json` tras validarlo con
   el esquema. Iván revisa el cambio con git y lo sube. El editor no se publica en la PWA.
 
-### Fase 2 · Anchos y pit-lane de la simulación
+### Fase 2 · Anchos y pit-lane de la simulación (descartada por Iván el 31-12-2026)
 - [ ] Editar `ancho` de `data/circuitos/<id>.json` por tramos (pincel sobre la pista), y si hace falta `boxes.entrada`
   y `boxes.salida`.
 - [ ] Al guardar, el editor avisa de que **cambia la simulación**. Después: `npm test`, `npx tsx scripts/realismo.ts`
   y recalibrar con `scripts/calibra.ts`. Commit propio que diga que mueve resultados (regla de `AGENTS.md`).
 - Decidido: se edita el ancho real, uno solo para dibujo y simulación, y se recalibra.
 
-### Fase 3 · Piezas de Blender en el mapa
+### Fase 3 · Piezas de Blender en el mapa (descartada por Iván el 31-12-2026)
 - [ ] **Colocar piezas del kit desde el editor:** lista `piezas` en `data/visuales/<id>.json` con la clave de la pieza y
   su sitio, por estación (`s`, lado, distancia y giro) o libre (`x`, `z`, giro). El motor las instancia con
   `src/ui/kit3d.ts`. Donde haya piezas colocadas a mano, sustituyen a las automáticas (gradas, edificio de boxes).

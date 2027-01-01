@@ -365,8 +365,8 @@
     15
   ],
   "pitBoxRange": [
-    5962,
-    222
+    6181,
+    281
   ],
   "pitEntryLead": 0,
   "pitInterior": [
@@ -412,9 +412,5 @@
       "colorIdx": 1
     }
   ],
-  "adWalls": true,
-  "pitBoxVisual": [
-    6030,
-    246
-  ]
+  "adWalls": true
 }

@@ -12,7 +12,7 @@ import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
 import { MARGEN_BOCA, medirBoca } from "../scripts/reconstruccion/boca";
 import { getTrackVisual } from "../src/ui/trackVisuals";
 import { avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "../src/ui/map3d/parada";
-import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, ejeInterior, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
+import { PasoBoxes, T_ESPERA, alzaCalle, calleReal, calleSintetica, crearRecorrido, crearPlan, pistaDe, planoBoxes, cuandoPasa, distanciaCalle, duracion, ejeInterior, enPlan, esperaLibre, estadoSemaforoSalida, parcFermeActivo, planLlegada, planSalida, plazasParcFerme, puntoDe, recorridoDe, seTocan, seguir, top3ParcFerme } from "../src/ui/map3d/boxes";
 
 const IDS = Object.keys(CIRCUITS), N = TEAMS.length;
 /** El carril de OSM del circuito, como lo muestrea el mapa. */
@@ -238,6 +238,29 @@ test("clasificación: salen todos a la vez y ninguno va encima de otro en la cal
   assert.ok(solapes.size <= 1, `se solapan ${[...solapes].join(", ")}`);
 });
 
+test("clasificación: en el garaje y en Parc Fermé nadie se mete en otro ni aparece de golpe", () => {
+  // (con estas semillas, el compañero salía por donde esperaba el otro y el de la pole cruzaba por encima del segundo)
+  for (const [id, semilla] of [["sepang", 42], ["nurburgring", 42], ["monza", 7]] as const) {
+    const { sess, paso, R } = monta(id, "Q", semilla), choques = new Set<string>(), antes = new Map<number, { d: number; lat: number }>();
+    while (!sess.finished) {
+      sess.step();
+      const v: any[] = [];
+      for (const c of sess.cars) {
+        const b = paso.coche(c, c.s, sess.wall, 0), a = antes.get(c.id);
+        if (!b || b.pista) { antes.delete(c.id); continue; }
+        const m = R.W * R.wr[Math.max(0, Math.min(R.n - 1, Math.round(b.d / R.paso)))];
+        if (a && c.loc === "garage") assert.ok(Math.hypot(b.d - a.d, (b.lat - a.lat) * m) < 3, `${id}: ${c.d.abrev} salta en ${sess.wall.toFixed(1)}`);
+        antes.set(c.id, { d: b.d, lat: b.lat });
+        if (b.gar < 0.98 && c.loc !== "track") v.push({ c, d: b.d, l: b.lat * m, giro: b.giro * R.lado });
+      }
+      for (let i = 0; i < v.length; i++) for (let k = 0; k < i; k++) if (seTocan(v[i], v[k], 0)) choques.add(`${v[k].c.d.abrev}-${v[i].c.d.abrev}`);
+    }
+    assert.deepEqual([...choques], [], id);
+    const plazas = plazasParcFerme(R), [uno] = top3ParcFerme(sess), p = paso.coche(sess.carById(uno), 0, sess.wall, 0)!;
+    assert.ok(Math.abs(p.d - plazas[0].dCoche) < 20 || p.gar > 0.9, `${id}: el de la pole acaba en su plaza o de camino`);
+  }
+});
+
 test("clasificación: en la simulación los coches no van uno encima de otro por la pista", () => {
   let solape = 0, vueltas = 0;
   for (const id of ["monaco", "singapur"]) {
@@ -387,6 +410,20 @@ test("bandera roja: el que va hacia la fila se dibuja en su sitio, el mismo en e
   assert.ok(vistos > 100, String(vistos));
 });
 
+test("bandera roja: la fila se para tras los garajes (`boxes.fila`), no al final de la línea de salida", () => {
+  for (const id of IDS) {
+    const { sess, track, R } = monta(id), { entry, exit, fila } = track.pit, def = (CIRCUITS[id] as any).boxes.fila;
+    assert.equal(fila, def ?? 25, id);
+    sess.redFlag("prueba");
+    const primero = Math.max(...sess.cars.filter((c: any) => c.redQ).map((c: any) => c.redQ.at - c.redQ.entry));
+    assert.ok(Math.abs(primero - (track.length - entry + exit - fila)) < 0.01, `${id}: el primero para a ${primero.toFixed(1)} m de la entrada`);
+    // la fila queda después de los garajes y antes de que el carril dibujado vuelva a la pista
+    if (def) assert.ok(R.dFila > R.dB - 6 && R.dFila < R.largo - R.posterior, id);
+    // si queda mucho más allá, el dibujo la retrasa hasta los garajes y los coches se amontonan en la entrada
+    if (def) assert.ok(R.dFila - R.dB < 110, `${id}: la fila acaba ${(R.dFila - R.dB).toFixed(0)} m después de los garajes`);
+  }
+});
+
 test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa distancia, manda la línea", () => {
   for (const [id, boca] of [["monaco", CIRCUITS.monaco.boxes.boca], ["bahrein", 0]] as const) for (const pide of [true, false]) {
     const { sess, track } = monta(id), c = sess.cars[0];
@@ -399,9 +436,9 @@ test("bandera roja: el que iba a parar y ya va por el carril entra; sin esa dist
   }
 });
 
-test("bandera roja: en los 13 circuitos con boca, da otra vuelta el que la ha pasado y entra el que aún puede", () => {
+test("bandera roja: en los 12 circuitos con boca, da otra vuelta el que la ha pasado y entra el que aún puede", () => {
   const con = IDS.filter((id) => CIRCUITS[id].boxes.boca);
-  assert.equal(con.length, 13);
+  assert.equal(con.length, 12);
   for (const id of con) {
     const { sess, track } = monta(id), { entry, boca, limit } = track.pit;
     while (sess.leaderLap < 2) sess.step();
@@ -519,6 +556,16 @@ test("la salida de Yas Marina cruza por debajo de la pista y acaba al otro lado"
     if (Math.abs(l) < T.W_REAL * T.wr[k] + 1.9) { debajo++; assert.ok(R.ay[i] - T.H[k] < -1.9, `a ${s.toFixed(0)} m va a ${(R.ay[i] - T.H[k]).toFixed(1)} m de la pista`); }
   }
   assert.ok(debajo > 5, "pasa por debajo de la calzada");
+});
+
+test("bandera roja en Yas Marina: la fila para antes del túnel de salida", () => {
+  const { T, track, sess, R } = monta("yasmarina");
+  while (sess.leaderLap < 3) sess.step();
+  sess.redFlag("prueba");
+  const cola = sess.cars.filter((c: any) => c.redQ);
+  assert.ok(cola.length > 15);
+  for (const c of cola) assert.ok(c.redQ.at - c.redQ.entry <= T.L - track.pit.entry + T.pitTunnel.s0, `${c.d.abrev} queda dentro del túnel`);
+  assert.ok(R.dFila < R.dSalida);
 });
 
 test("3D: cola ante el semáforo rojo del pit-lane sin solapes y arranque en orden al ponerse verde", () => {

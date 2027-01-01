@@ -1,6 +1,6 @@
 # Reconstrucción de Fuji
 
-Vuelta completa en 11 tramos sobre ortofoto, con los peraltes medidos. **El eje y el ancho de la pista cambian para todos los jugadores**, y con ellos los resultados de Fuji. También cambian en el juego normal los pórticos, los peraltes y dos zonas sin árboles de `data/visuales/fuji.json`. Los tramos se ven al añadir `?tramos=fuji`; no está en `ACTIVADOS`.
+Vuelta completa en 11 tramos sobre ortofoto, con los peraltes medidos. **El eje y el ancho de la pista cambian para todos los jugadores**, y con ellos los resultados de Fuji. También cambian en el juego normal los pórticos, los peraltes y dos zonas sin árboles de `data/visuales/fuji.json`. Los tramos se ven al añadir `?tramos=fuji`; está en `ACTIVADOS` desde el 31-12-2026.
 
 ## Cómo verla
 
@@ -37,7 +37,7 @@ El eje se apartaba más de 3 m del centro de la calzada en el 13 % de la vuelta.
 | Adelantamientos por carrera, 40 carreras (de ellos, en la primera vuelta) | 51,3 (0,9) | 56,4 (0,6) |
 | Toques / errores / abandonos | 0,8 / 1,0 / 2,8 | 0,9 / 0,9 / 2,6 |
 
-**Los adelantamientos no se han calibrado**: el objetivo es 40 y ya estaban por encima antes del cambio. `FILA_GARAJES`, la meta y `boxes.entrada` no se han tocado.
+**Los adelantamientos no se han calibrado**: el objetivo es 40 y ya estaban por encima antes del cambio. La meta no se ha tocado. Los garajes y los boxes se cambiaron después (abajo).
 
 ## Medidas
 
@@ -73,15 +73,30 @@ El eje se apartaba más de 3 m del centro de la calzada en el 13 % de la vuelta.
 
 ## Boxes
 
-| | Foto | Juego |
+Desde el 31-12-2026 la simulación y el dibujo usan lo medido en la foto del GSI. **Cambia los resultados.**
+
+| | Foto | Antes | Ahora |
+|---|---|---|---|
+| Entrada | Línea transversal en 4444 m; la que separa el carril arranca hacia 4220 | 4142 m | 4444 m |
+| Garajes (`FILA_GARAJES`) | El edificio de boxes va de 151 a 378 m | 4225–220 m | 151–378 m |
+| Salida | Línea transversal en 785 m, donde acaba la de salida | 280 m | 785 m |
+| Fila con bandera roja (`boxes.fila`) | Final de los garajes | 255 m | 400 m |
+| Carril | Rodea el cebreado rojo hasta 31 m del eje y vuelve a unos 15 | Recto, a unos 16 m | El de la foto, calcado a mano (±1 m) |
+| Muro de boxes | A la derecha, a unos 9,5 m del eje | Con tres huecos | Entero |
+
+- **Muro**: el carril cruzaba 0–58, 4140–4222 y 4472–4512 m porque los garajes del juego empezaban 490 m antes que los reales. Ya no lo cruza, y los tres trozos se han vuelto a poner.
+- **Limitación** (solo dibujo, `pitLimites`): empieza en 60 m, donde está la línea real, y acaba en 418 m, no en 543. Con los 22,5 s de pérdida del circuito no da tiempo a llevar el límite hasta la línea real: el coche dibujado volvería 4,4 s tarde. Con 418 m, el test da 0,69 s (admite 2,2; antes, 2,19).
+- **La pérdida por parada** (22,5 s) no tiene fuente y no se ha tocado.
+- **Sin confirmar**: el edificio de 437 a 535 m puede tener más garajes; no se ha usado.
+
+| Medida | Antes | Ahora |
 |---|---|---|
-| Entrada | La línea arranca en mitad de la recta hacia 4220 m | 4142 m en la simulación; el carril se dibuja desde 4013 m |
-| Salida | La línea se prolonga hasta unos 785 m | 280 m en la simulación; el carril llega a 942 m |
-| Muro de boxes | A la derecha, a unos 9,5 m del eje | Dibujado ahí; el carril del juego va a unos 16 m |
+| Pole, 6 semillas, frente al objetivo de 79,59 s | −0,06 s | −0,04 s |
+| Adelantamientos por carrera, 20 carreras (objetivo, 40; sin calibrar) | 55,8 | 53,3 |
+| Tiempo perdido por parada, sin el servicio (mediana, 5 carreras) | 18,7 s | 18,8 s |
+| Choques entre coches dibujados con bandera roja, 8 carreras (semillas 11–18) | 26 | 29 |
 
-El carril del juego cruza tres trozos de muro reales, que **se han quitado** (lado derecho): 4140–4222 m, 4472–4512 m y 0–58 m. Junto a la pasarela de 429 m hay una línea transversal gruesa hacia 405 m que puede ser la de salida; el juego no la usa.
-
-**Fin de la limitación en la salida** (solo dibujo, `pitLimites`): pasa de 9 a 8 m tras el último garaje. Con el eje nuevo, el coche dibujado volvía a la pista 2,21 s tarde y el test de boxes admite 2,2 s; ahora son 2,19 s (2,14 s antes de mover el eje). El margen es de 0,01 s: cualquier cambio que alargue la calle o acelere la simulación en la curva 1 volverá a pasarlo.
+**La fila de la bandera roja** para en 400 m, al final de los garajes. Con ella en 540 m, en la línea de final de limitación, el dibujo tenía que retrasarla unos 170 m para ponerla delante de los garajes: frenaba los coches en la rampa de entrada y se amontonaban hacia 4384 m (69 choques en esas 8 carreras).
 
 ## Peraltes y relieve
 
@@ -121,7 +136,7 @@ Los puentes los ven todos los jugadores. Los de 560 y 1233 m no existen en la fo
 | Validación de perfiles, costuras, paso y anchuras | 11 tramos, 0 incidencias |
 | Carrera completa con paradas, semilla 42 | 43 paradas, 0 contactos con defensas, ningún coche fuera de la calzada |
 | Semillas 42 y 7 con dobles paradas y bandera roja | 0 contactos; choques, giros y coches apartados, los mismos que sin los tramos |
-| Objetos en pista o escapatorias | 4, con la corrección de abajo: el edificio de boxes del juego sobre el asfalto (4526–4544 m) y un cartel de frenada (3638 m) |
+| Objetos en pista o escapatorias | 4, con la corrección de abajo: el edificio de boxes del juego sobre el asfalto (4526–4544 m; ya no está ahí) y un cartel de frenada (3638 m) |
 | Objetos delante de la primera defensa | 2 postes de luz (3050 y 4289 m), un pilar del pórtico de 4303 m y un grupo de público en 2690 m que, a la vista, está tras la valla |
 | `control.mjs` | 0 fallos |
 | `bash scripts/check.sh` | Pasa |
@@ -138,7 +153,7 @@ Se han mirado todos los tramos en planta frente a la foto, desde lo alto y a bor
 ## Estimado
 
 - **Contornos de escapatorias, grava e hierba**, en toda la vuelta: calcados sobre la foto, con un margen estimado de 1 a 2 m. La grava es lo menos seguro, por su color.
-- **Muro y borde derecho de boxes** (0–58 y 4140–4512 m): el carril es el del juego, no el de la foto.
+- **Garajes** (151–378 m): el largo del tejado en la foto; las puertas no se ven desde arriba.
 - **Pianos**: ancho y largo de los bloques. El color es el que usa el juego en todo el circuito.
 - **Bandas verdes y rótulos**: ancho, contorno y tono.
 - **Pórticos**: metro y pilares, con un margen de unos 2 m. Qué lado lleva el mástil se deduce de las sombras.
@@ -150,3 +165,7 @@ Se han mirado todos los tramos en planta frente a la foto, desde lo alto y a bor
 - La fecha de la foto del GSI y las obras posteriores.
 - El nombre de la curva 14: la fuente indica que desde 2025 se llama GR GT; se ha dejado GR Supra.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 1,52 a 1,9. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 50 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 48,6 (± 3,9) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

@@ -165,3 +165,7 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 - Rendimiento en un móvil. Ahora pesa 1,25 M de triángulos como mucho; antes, 1,60 M.
 
 **Peraltes**: medidos en el modelo de 1 m. Ninguna curva llega a 2°, así que no se ha puesto ninguno.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 2,08 a 2,37. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 37,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 34,9 (± 2,0) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

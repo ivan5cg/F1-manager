@@ -80,7 +80,18 @@ Medido en la foto, en metros de vuelta del juego. Los laterales son metros desde
 - **Carril**: el rápido queda entre −11 y −15 m, y el de trabajo entre −15 y −19 m, medido entre 220 y 360 m.
 - **Garajes**: el techo del edificio va de unos 5 a 366 m, con el frente a unos 30 m del eje en 300 m. Bajo el techo no se ven los cajones, así que el primero y el último no se han podido medir.
 - **Salida**: desde 433 m el carril va pegado a la pista, separado por una línea continua, hasta que otra cruza toda la pista en 568 m.
-- **En el juego**: la entrada está en 5088 m y la salida en 300 m. El carril dibujado va de 5130 a 636 m, y los garajes de 5410 a 290 m, unos 80 a 100 m antes que los reales.
+- **En el juego**: la entrada está en 5088 m y el carril dibujado va de 5130 a 636 m.
+- **Garajes y salida, en su sitio desde el 31-12-2026 (cambia los resultados)**. Los garajes van de 5 a 366 m, lo que mide el edificio en la foto. Antes iban de 5410 a 290, aunque la simulación los cortaba en 258: exige 42 m entre el último garaje y la salida, que estaba en 300. La salida pasa a 468 m, donde acaba la punta que separa el carril de la pista. No es la línea de 568 m: con ella, el coche dibujado volvía a la pista 2,4 s por detrás de la simulación, y el margen es de 2,2. La fila dibujada ya no se separa de la de la simulación (`pitBoxVisual`, quitado).
+
+| Garajes y salida | Antes | Ahora |
+|---|---|---|
+| Pole simulada, mediana de 6 semillas (real: 94,035 s) | 94,28 s | 94,39 s |
+| Adelantamientos por carrera, 96 carreras (semillas 101–196) | 76,1 | 73,4 |
+| Tiempo perdido por parada, con 2,4 s parado | 21,5 s | 21,5 s |
+| De la entrada al cajón, primer y último equipo | 12,7 y 27,2 s | 14,1 y 28,9 s |
+| Espera por el compañero y por el tráfico, media por parada | 0,07 y 0,03 s | 0,06 y 0,24 s |
+| Ocho carreras en 3D con parada doble y bandera roja, dos sin la reconstrucción | 0 contactos con muros | 0 contactos con muros |
+
 - **Meta**: la línea de la foto está unos 7 m después del metro 0.
 
 ## Puentes y gradas
@@ -91,7 +102,7 @@ Lo de los puentes lo ven todos los jugadores. Las gradas no se han tocado.
 |---|---|---|
 | 2860 m, no se dibujaba | Ninguno | Quitado |
 | 4415 m, no se dibujaba | Pasarela en 4499 m | 4500 m, con los pilares medidos |
-| 315 m, puesto por el motor | Pórtico de salida en 328 m | 328 m |
+| 315 m, puesto por el motor | Pórtico de salida en 329 m | 329 m, con los pilares medidos: a 8,9 m por la izquierda, sobre el muro de boxes, y a 16,4 por la derecha |
 | — | Pórtico tras la curva 1, en 760 m | 756 m. Solo se ve con la reconstrucción |
 | — | Pasarela en 1139 m | 1139 m, con los pilares medidos |
 | — | Pórtico en 2411 m | 2411 m |
@@ -108,7 +119,7 @@ Lo de los puentes lo ven todos los jugadores. Las gradas no se han tocado.
 | Carrera con parada doble y bandera roja, semilla 42 | 52 paradas, 0 contactos con muros |
 | Choques entre coches | 0, 5 y 7 en las tres carreras. Los mismos sin la reconstrucción |
 | Defensas en el carril de boxes (`carril-boxes.mjs`) | 0 |
-| Objetos en pista o escapatorias | 1: el edificio de boxes del juego pisa la escapatoria interior de la curva 20 (39 puntos, 5397 m) |
+| Objetos en pista o escapatorias | 1: el edificio de boxes del juego pisaba la escapatoria interior de la curva 20 (39 puntos, 5397 m). Desde el 31-12-2026 empieza en la recta |
 
 Se han mirado todas las curvas en planta o en vista aérea y las principales a bordo. En la subida a la curva 1, la pista, las escapatorias y las defensas siguen el terreno.
 
@@ -118,7 +129,6 @@ Se han mirado todas las curvas en planta o en vista aérea y las principales a b
 - **Puentes que desaparecen sin avisar**: los dos que había en `main` no se dibujaban nunca. El motor añade puentes automáticos solo si hay menos de tres declarados, así que declarar tres que descarta deja el circuito sin ninguno.
 - **Árboles junto a la valla**: el motor siembra árboles pegados a la recta trasera y a las eses, donde en la foto hay hierba y aparcamiento. No hay opción en los datos para quitarlos.
 - **Objetos ante la primera defensa**: una pantalla en 4263 m y un poste nocturno en 4026 m.
-- **Edificio de boxes**: empieza en 5410 m, dentro de la curva 20.
 
 ## Estimado
 
@@ -134,3 +144,7 @@ Se han mirado todas las curvas en planta o en vista aérea y las principales a b
 - Alturas y formas de los pianos y de las defensas.
 - El primer y el último cajón, y cuáles son las líneas de límite de velocidad.
 - No se ha contrastado con vídeo a bordo real ni medido en un móvil.
+
+## Adelantamientos, calibrados el 1-1-2027
+
+**Cambia los resultados.** `adelantamientos.umbral` pasa de 0,73 a 1,55. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 55 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 56,5 (± 3,3) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.

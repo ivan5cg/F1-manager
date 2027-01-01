@@ -297,8 +297,8 @@
     16
   ],
   "pitBoxRange": [
-    4192,
-    406
+    6,
+    307
   ],
   "pitRampIn": 55,
   "pitRampOut": 70,
@@ -319,9 +319,5 @@
       "depth": 25
     }
   ],
-  "adWalls": true,
-  "pitBoxVisual": [
-    4211,
-    390
-  ]
+  "adWalls": true
 }
