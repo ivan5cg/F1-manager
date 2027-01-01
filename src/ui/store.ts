@@ -316,6 +316,8 @@ export interface Prefs {
   calidad3d?: number;
   /** Modo ahorro de batería: limita el mapa 3D a 30 fotogramas por segundo. */
   ahorro3d?: boolean;
+  /** Las cámaras a bordo y de piloto se ven como en una retransmisión (por defecto, no; pide calidad 2 o 3). */
+  imagenTv?: boolean;
   /** Los circuitos reconstruidos ya activados se ven así en el mapa 3D (por defecto, sí). */
   reconstruidos?: boolean;
   /** Realización automática en la cámara Tele (salida, boxes, incidentes y batallas; por defecto, sí). */
@@ -396,6 +398,7 @@ export function loadPrefs(): Prefs {
       if (o.pelea === false) p.pelea = false;
       if ([0, 1, 2, 3].includes(o.calidad3d as number)) p.calidad3d = o.calidad3d;
       if (o.ahorro3d === true) p.ahorro3d = true;
+      if (o.imagenTv === true) p.imagenTv = true;
       if (o.modoRapido === true) p.modoRapido = true;
       if (o.reconstruidos === false) p.reconstruidos = false;
       if (o.autoTv === false) p.autoTv = false;

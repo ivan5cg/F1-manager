@@ -54,7 +54,7 @@ import { creaContacto } from "./map3d/contacto";
 import { centroTela, pancartas } from "./map3d/aficion";
 import { HD } from "./map3d/hd/circuitos";
 import { BIOMES, F1_TRACK_ADS, drawF1AdPanel, hash2, vnoise, detailTex, blur } from "./map3d/biomas";
-import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, salidaHDR } from "./map3d/shaders";
+import { GLSL_NOISE, createRibbonMatFactory, DOF_SHADER, GRADE_SHADER, deLenteTv, salidaHDR } from "./map3d/shaders";
 import { RUEDAS, T_SALEN, T_VUELVEN, avanceSonido, empujadores, enGatos, estadoGato, mecanicos, mecanicosGaraje, ruedaEn, semaforo, sinMorro, tiemposParada } from "./map3d/parada";
 import { PasoBoxes, T_ESPERA, alzaCalle, ejeInterior, calleReal, calleSintetica, crearRecorrido, distanciaCalle, estadoSemaforoSalida, parcFermeActivo, plazasParcFerme, planoBoxes, proyectado, puntoDe, top3ParcFerme } from "./map3d/boxes";
 import { completarContactosBoxes, crearContactosBoxes, crearCartelParcFerme, crearGeometriaCarrito, crearGeometriaEquipoGaraje, crearGeometriaLucesSalida, crearGeometriaMecanico, crearGeometriaPistola, crearGeometriaPizarra, crearGeometriaSemaforoSalida, crearMaterialLucesSalida, crearMaterialMecanico, crearPantallaTelemetriaGaraje, crearSenalPit, tallaMecanico, poseDeMecanico } from "./map3d/mecanico3d";
@@ -118,7 +118,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /**
- * opt: { canvas, labels, box, sess, env?, mine(), selId(), alpha(), paused(), speed(), ghosts(), quality?, hd?, targetFps?, autoTv?, onContextLost?, onContextRestored? }
+ * opt: { canvas, labels, box, sess, env?, mine(), selId(), alpha(), paused(), speed(), ghosts(), quality?, hd?, targetFps?, autoTv?, imagenTv?, onContextLost?, onContextRestored? }
  *  · alpha(): cuánto del paso de simulación en curso ha pasado ya (0..1), para interpolar posiciones;
  *  · ghosts(): [{ s, text, color }] con los fantasmas de parada;
  *  · quality (opcional): calidad fija de 0 a 3, sin memoria y sin bajar sola (pruebas, o fijada a mano en Ajustes);
@@ -6866,6 +6866,9 @@ function updateLight(dt, now) {
 let canPost = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_half_float") || renderer.extensions.has("EXT_color_buffer_float"));
 if (!canPost) q = Math.min(q, 1);
 let post = null, dofK = 0, dofFocus = 50, aoRadius = 1, vigK = 0, speedBlurK = 0;
+let tvK = 0; // 1: «Imagen de TV» en la cámara de ahora
+/** La imagen de TV solo va a bordo y en piloto, y necesita el posproceso (calidad 2 o 3). */
+const conImagenTv = (modo) => (modo === "abordo" || modo === "piloto") && q >= 2 && !!post && !!opt.imagenTv?.();
 function makePost(pr = 1, withHi = false) {
   // En q=2 (móvil por defecto) no se reservan DepthTexture float, GTAO ni DOF: ahorra VRAM y ancho de banda.
   const depth = withHi ? new THREE.DepthTexture(2, 2, THREE.FloatType) : undefined;
@@ -7237,7 +7240,7 @@ function onboardFov(v, frontal) {
   if (!(a > 0) || a >= 1.48) return v;
   const h = 2 * Math.atan(Math.tan(v * R / 2) * 1.48);
   // En vertical el límite fijo absorbía todo el aumento de perspectiva al acelerar.
-  const limite = frontal ? 79 + Math.min(3, fovBoost * 0.65) : 82;
+  const limite = frontal ? 79 + 3 * tvK + Math.min(3, fovBoost * 0.65) : 82;
   return clamp(2 * Math.atan(Math.tan(h / 2) / a) / R, v, limite);
 }
 /** 0 en apaisado (16:10 o más ancho), 1 en un móvil en vertical: cuánto hay que adaptar el a bordo. */
@@ -8585,6 +8588,7 @@ function updateCamera(dt, now) {
     // a bordo: T-Cam (encima de la toma de aire) o Piloto / Halo (a la altura del casco), con inercia G y mirada al ápice
     const isHalo = mode === "piloto";
     const k = carK(curW);
+    tvK = conImagenTv(mode) ? 1 : 0;
     const ux = -p.sz * p.fy, uy = p.sz * p.fx - p.sx * p.fz, uz = p.sx * p.fy;
     // en boxes, la velocidad y la curva de lo que se ve: las de la simulación son las de la pista de al lado
     const enCalle = p.enBoxes && !!p.b;
@@ -8611,8 +8615,8 @@ function updateCamera(dt, now) {
     const hx = ux - p.fx * th + p.sx * ph, hy = uy - p.fy * th, hz = uz - p.fz * th + p.sz * ph;
     const pk = portraitK();
     // en vertical la imagen es más alta y estrecha: se ajusta levemente avance e inclinación sin deformar el horizonte
-    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.045 + 0.015 * pk : camPos[0] + 0.42 * pk;
-    const chBase = isHalo ? 1.01 - 0.02 * pk : camPos[1] - 0.06 * pk;
+    const cfBase = isHalo ? U.uHelmPivot.value.x + 0.045 + 0.015 * pk : camPos[0] + 0.42 * pk - 0.10 * tvK;
+    const chBase = isHalo ? 1.01 - 0.02 * pk : camPos[1] - 0.06 * pk + 0.07 * tvK;
     const cf = cfBase - obPitch * 0.42;
     const ch = chBase + obLift;
     const lookY = (isHalo ? 0.60 - 0.85 * pk : 0.54 - 1.15 * pk) + obPitch * 2.2 + compTgt * 0.45;
@@ -8639,7 +8643,7 @@ function updateCamera(dt, now) {
       ly + (gy + (isHalo ? 0.65 : 0.55) - ly) * 0.34 * guia,
       lz + (gz - lz) * 0.26 * guia
     );
-    want.fov = isHalo ? 62 : 60;
+    want.fov = (isHalo ? 62 : 60) + 5 * tvK; // la lente de TV amplía el centro: se abre el campo para no perder el volante
     onboard = true;
   } else if (mode === "heli") {
     // helicóptero: alto, detrás y a un lado, que deriva despacio alrededor del coche y se acerca con suavidad
@@ -8975,14 +8979,16 @@ function updateCamera(dt, now) {
   vigK += (vigTgt - vigK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.4));
   const sbTgt = (mode === "abordo" || mode === "piloto") && p && !reduced && !opt.debug?.view && !replay ? velocidadVisual(p.c.v || 0, 42, 94) : 0;
   speedBlurK += (sbTgt - speedBlurK) * (cut || camSnap ? 1 : 1 - Math.exp(-dt / 0.25));
+  tvK = conImagenTv(mode) ? 1 : 0;
   if (post?.grade) {
     post.grade.uniforms.uVig.value = vigK;
     post.grade.uniforms.uSpeedBlur.value = speedBlurK;
     const gu = post.grade.uniforms;
+    gu.uTv.value = tvK;
     gu.uPlano.value = onboard ? 1 : mode === "tele" ? 0.65 : 0;
     gu.uCalor.value = !reduced && !replay && mode === "tele" && !opt.debug?.view
       ? sstep(37, 55, sess.weather.trackT) * dayK * (1 - smoothCloud) * (1 - sstep(0, 0.3, smoothRain)) : 0;
-    gu.uTiempo.value = U.uTime.value;
+    gu.uTiempo.value = reduced ? 0 : U.uTime.value;
   }
   // La calzada se oscurece bajo la cubierta. La vista se adapta y vuelve a la luz sin saltos.
   let expTgt = 0.94;
@@ -10267,6 +10273,7 @@ function draw3d(dt, now) {
   });
   for (const p of lblList) {
     _v.set(p.px, p.py + 1.6 * k, p.pz).project(camera);
+    if (tvK) deLenteTv(_v, camera.aspect);
     const ok = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05;
     const x = (_v.x * 0.5 + 0.5) * w, y = (-_v.y * 0.5 + 0.5) * h;
     if (ok) screenPts.push({ id: p.c.id, x, y });
@@ -10321,6 +10328,7 @@ function draw3d(dt, now) {
     if (g) {
       sample(g.s, _a);
       _v.set(_a.x, _a.y + 1, _a.z).project(camera);
+      if (tvK) deLenteTv(_v, camera.aspect);
       if (gr) {
         gr.visible = true;
         gr.position.set(_a.x, _a.y + 0.25, _a.z);
