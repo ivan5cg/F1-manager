@@ -152,6 +152,10 @@ Desde el 1-1-2027. Es solo dibujo: la simulación no cambia. Se ve con y sin «C
   no flotan ni se hunden. El agua está a −1,4 m, por debajo de toda la pista, y el terreno se hunde bajo ella.
 - Con decorado, el agua de la rejilla de alturas (33 m por celda) ya no se dibuja, ni sus barcos al azar. Solo afecta a los
   circuitos con «decorado»: hoy, Yas Marina.
+- **De noche** el agua lleva su propia variante de material: el entorno nocturno, troceado por las olas, salía en manchas
+  naranjas y blancas que parpadeaban. Se apaga casi entero, se alisa el oleaje y se reflejan las 16 torres de focos más
+  cercanas a la dársena (en calidad baja, ninguna). Entra entre las 18:00 y las 18:20; antes no cambia nada. El agua de
+  los demás circuitos no usa esta variante.
 - Sin «Circuitos detallados» no se dibujan los aparcamientos ni los coches, para gastar menos.
 - **Coste** en 20 cámaras a calidad 3: con los tramos, +1,7 a +4,7 % de triángulos (unos 25 000–33 000) y hasta
   14 llamadas de dibujo más. Sin ellos la vista tiene la mitad de triángulos y el aumento es del 3,6 al 6,9 %. Sin texturas.
