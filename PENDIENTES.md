@@ -8,6 +8,9 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 - [ ] [Plan de realismo en pista](docs/PLAN-REALISMO-EN-PISTA.md): los nueve bloques están hechos. Queda:
       medir en el móvil el coste por paso y la fluidez con el duelo y toda la parrilla; y medir con fines de semana completos
       el error de la ventana de parada tras los libres orientados a preguntas (bloque 9).
+- [ ] [Plan de movimiento natural en 3D y cinemática 2D continua](docs/PLAN-MOVIMIENTO-3D-NATURAL.md):
+      Etapa 1 (solo dibujo: rumbo real y ruedas sin efecto «cangrejo», micro-variación de trazada entre pilotos y contrato tipado `Session` ↔ `map3d`);
+      Etapa 2 (cinemática continua en `session.ts`: aceleración/frenada continuas, modelo `(s, l, ψ)`, cajas 2D/esquivas/toques geométricos, boxes compartidos y relieve/peralte en `track.ts`).
 - [ ] **Banco de circuitos más estable** (`tests/banco-*.test.ts`): con 2 semillas, cualquier cambio que mueva el azar de una
       carrera (una parada en otro sitio) saca el resultado del margen de ±35 % aunque la media no cambie. Baréin, tras el bloque 5:
       145 de media en las semillas 1-3 y 103 en las 1-6. Más semillas, o referencias de 6 y un margen acorde.
