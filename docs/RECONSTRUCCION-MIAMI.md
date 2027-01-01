@@ -120,7 +120,7 @@ Lo ven todos los jugadores.
 
 | Metro | En la foto | Ahora |
 |---|---|---|
-| 119 | Pasarela tras la meta | **Sin poner**: cae en la zona de boxes del juego |
+| 119 | Pasarela tras la meta | Puesta el 1-1-2027 (275 m de ahora). Ver «Pasarela de 275 m y gradas» |
 | 451 | Pasarela ancha en la curva 3 | Puesta, pilares medidos |
 | 1301 | Pasarela en la curva 6 | Puesta, pilares medidos |
 | 1596 | Pasarela en la curva 8 | Puesta, pilares medidos |
@@ -130,10 +130,10 @@ Lo ven todos los jugadores.
 | 5150 | Pasarela larga que cruza la curva 19, boxes y la recta trasera | Puesta como un solo puente. Por eso se quita el de **4520 m**, que no cabía |
 | 2920 | Ninguna | Quitada |
 
-- Las siete se dibujan con y sin la reconstrucción, y ningún pilar pisa la pista ni la calle de boxes.
+- Las de esta tabla se dibujan con y sin la reconstrucción, y ningún pilar pisa la pista ni la calle de boxes.
 - **Los viaductos de la autopista** cruzan sobre la pista en 3376, 3432 y 3505 m, y se dibujan desde el 24-12-2026, cortados a los 35–60 m. El que corre junto a la recta trasera sigue sin dibujarse.
 - **El estadio** está en su sitio real, dentro del trazado.
-- **Gradas**: cuatro pisaban las escapatorias reales. Se han movido fuera de las defensas (335–425, 1345–1455, 3095–3225 y 4815–4900 m). El sitio es estimado, porque en enero no estaban montadas.
+- **Gradas**: rehechas el 1-1-2027 con el plano del gran premio (abajo).
 
 ## Comprobaciones
 
@@ -154,7 +154,8 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 
 ## Estimado
 
-- El 36 % de las defensas y el sitio de las gradas (arriba).
+- El 36 % de las defensas (arriba).
+- La separación, el fondo y la altura de las gradas, y sus extremos con ±20 m.
 - El tipo de cada barrera, por su aspecto desde arriba.
 - Los bordes en el cruce de calles de 2625–2668 m y bajo los viaductos y pasarelas, en línea con lo que se ve a cada lado.
 - El ancho de la banda turquesa junto a los muros, que se estrecha para que quepa.
@@ -169,3 +170,30 @@ Se han mirado todas las curvas desde arriba, las principales a bordo, la calle d
 ## Adelantamientos, calibrados el 1-1-2027
 
 **Cambia los resultados.** `adelantamientos.umbral` pasa de 2,08 a 2,37. Lo que se dice más arriba de que no están calibrados es anterior. La calibración busca 37,5 por carrera (el objetivo del circuito por 1,25, sin contar la primera vuelta) y salen 34,9 (± 2,0) en 54 carreras en seco desde la semilla 401, que no se usaron para elegir el valor.
+
+## Pasarela de 275 m y gradas (1-1-2027)
+
+Lo ven todos los jugadores, con y sin la reconstrucción. Solo es decorado. **Los metros de esta sección son los de ahora.**
+
+**Fuente de las gradas**: el plano del campus del Gran Premio de Miami de 2026 ([copia en PDF](https://www.coloma.it/images/F1E-Miami-2026-Circuit-Map.pdf)). La web oficial no respondió en la dirección del plano. Coincide en las zonas con el [plano de gradas de miami.gp](https://www.miami.gp/en/map-of-the-grandstands-23). El plano se encajó sobre el eje del juego (error mediano de 2,5 m, p90 de 15 m). Sus pasarelas caen a 270, 606 y 5329 m, y las del juego están a 275, 607 y 5306: de ahí el margen de unos ±20 m. Es un plano de visitante, no de obra: el fondo y la separación no se miden en él. El PDF no está en el repositorio.
+
+| Grada | En el plano (m, lado) | Antes | Ahora (separación del asfalto) |
+|---|---|---|---|
+| Meta | 15–231, izquierda | −34–306 | 15–232, pegada a la defensa |
+| Curva 1 Norte | 351–408, izquierda | 491–581 | 355–398, 27 m |
+| Marina (tres bloques) | 1563–1659, **derecha** | 1501–1611, izquierda | 1563–1593 (60 m), 1598–1628 (54 m) y 1633–1660 (38 m) |
+| South Beach | 3087–3156, derecha | No había | 3087–3142, 31 m |
+| North Beach | 3234–3440, izquierda | 3251–3381 | Igual: acaba antes de la pasarela de 3391 |
+| Curva 18 | 5019–5235, derecha | 4971–5056 | 5040–5105 (22 m) y 5110–5230 (30 m) |
+
+- Las tres de 491, 1501 y 4971 m no se veían en las capturas de antes.
+- El lado «derecha» e «izquierda» es en el sentido de la marcha.
+
+**Pasarela**: `{ "s": 275, "right": 33, "left": 24, "angle": 3, "cantilever": 1 }`.
+
+- En la ortofoto de 2025 va de 25 m a la izquierda (metro 270–276) a 36 m a la derecha (272–279).
+- A la izquierda lleva pilar a 24 m, donde está su escalera. Antes caía dentro de la tribuna de meta, que ahora acaba antes, como en el plano.
+- A la derecha acaba en voladizo contra la fachada del edificio de garajes del juego, así que no hay ningún pilar en la calle de boxes. El tablero empieza a 7 m de altura.
+
+**Comprobado**: capturas desde el aire y a bordo, con y sin la reconstrucción; `control.mjs miami` sin fallos; `carril-boxes.mjs miami`, 0 defensas; `carrera-boxes.mjs miami --cola --roja`, 43 paradas y 0 contactos con muros. Sin medir en un móvil.
+

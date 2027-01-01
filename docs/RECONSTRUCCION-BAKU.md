@@ -156,7 +156,7 @@ Lo ven todos los jugadores.
 | 5544 | Pasarela larga sobre la avenida | Puesta |
 | 1144 y 3354 | Pórticos | Puestos |
 | 1172 y 5240 | — | Los que había, sustituidos por los de arriba |
-| 4958–5068, a la izquierda | Una grada | **Sin poner**: el motor la descarta |
+| 4958–5068, a la izquierda | Una grada | Puesta el 1-1-2027, más corta (5102–5172 de ahora). Ver «La grada de la avenida» |
 | 165–245 y 3900–4040, a la derecha | Ninguna grada en las fotos de 2021 a 2023 | Quitadas. La de la curva 16 se ha vuelto a poner, más atrás, por el vídeo |
 
 ## Cambios en el motor y las herramientas
@@ -204,3 +204,25 @@ El editor no dejaba guardar porque el segundo `wallMargins` (2549–3096 m) daba
 
 - El editor estima el hueco con el ancho medio. El 3D usa el ancho local y 0,08 medias anchuras menos, así que estos márgenes siguen pidiendo la defensa sobre el asfalto y el 3D la deja a 0,42 m del piano, igual que antes.
 - Comprobado: con y sin reconstrucción, carrera con semilla 42, dobles paradas y bandera roja idéntica a la de los datos anteriores y sin contactos con muros. Sin medir en un móvil.
+
+## La grada de la avenida (1-1-2027)
+
+Lo ven todos los jugadores, con y sin la reconstrucción. Solo es decorado. **Los metros de esta sección son los de ahora.**
+
+`straightStands`: `{ "s": 5137, "side": -1, "offset": 10.5, "length": 70, "depth": 12, "angle": -4.5 }`.
+
+**En la foto de abril de 2022** (la principal) la grada va de 5100 a 5170 m, a la izquierda. El frente se separa del eje de 15 m al principio a 23 m al final, y tiene unos 8 m de fondo. Los 110 m que se habían anotado (5105–5215) eran demasiados.
+
+| | En la foto | En el juego |
+|---|---|---|
+| Largo | 70 m | 70 m |
+| Frente, desde el eje | 15–23 m | unos 18 m en el centro, con el mismo giro |
+| Fondo | 8 m | 12 m, el mínimo de una grada recta |
+| Defensa de ese lado | — | a 9 m del eje |
+
+**Por qué no cabía.** Estaba probada como `grandstands` sin separación. En las vistas aéreas la pista se dibuja 3,8 veces más ancha, la grada se escala con ella y el motor comprueba que así tampoco pise ninguna pista. Su fondo llegaba a la avenida de 2000–2150 m, que pasa a 33 m del eje en 5110 y a 98 m en 5170. Se colocaban 0 de sus 11 módulos. Una grada recta se mide a tamaño real y cabe.
+
+**Efecto secundario.** Las casas de relleno de Bakú se reparten con un azar en cadena. Al hacer sitio a la grada cambian algunas, también lejos de ella. Las reglas que las separan de la pista son las mismas.
+
+**Comprobado**: capturas desde el aire, de cerca y de lejos, y a bordo, con y sin la reconstrucción; `control.mjs miami,baku` sin fallos; `carril-boxes.mjs baku`, 0 defensas; `carrera-boxes.mjs baku --cola --roja`, sin contactos con muros. Sin medir en un móvil.
+
