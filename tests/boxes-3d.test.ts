@@ -898,3 +898,44 @@ test("carrera: nadie sale de su cajón encima del que pasa ni alcanza al que fre
   }
   assert.ok(choques.length <= 1, choques.join(", "));
 });
+
+test("3D: cola de bandera roja elige la cuarta fila cuando las tres primeras están ocupadas", () => {
+  const { sess, paso, R } = monta("madrid") as any;
+  while (sess.leaderLap < 2 || sess.flag !== "green") { sess.step(); for (const c of sess.cars) paso.coche(c, c.s, sess.wall, 0); }
+  sess.redFlag("prueba");
+  const entry = sess.track.pit.entry;
+  const parados = sess.cars.slice(0, 3);
+  const doblado = sess.cars[3];
+  for (const c of sess.cars) if (!parados.includes(c) && c !== doblado) c.redQ = undefined;
+  const sCola = entry + (R.dA + R.dB) / 2;
+  parados.forEach((c: any, idx: number) => {
+    c.loc = "track";
+    c.redQ = { entry, at: sCola - 15 - idx * 2 };
+    c.s = c.redQ.at;
+    c.v = 0;
+    const e = (paso as any).e.get(c.id) ?? {};
+    e.modo = "roja"; e.fila = idx; e.latFila = [-0.2, 0.2, 0.6][idx]; e.d = (R.dA + R.dB) / 2; e.v = 0; e.enPistaS = false; e.de = "";
+    (paso as any).e.set(c.id, e);
+  });
+  doblado.loc = "track";
+  doblado.redQ = { entry, at: sCola + 30 };
+  doblado.s = sCola - 22;
+  doblado.v = 12;
+  const b = paso.coche(doblado, doblado.s, sess.wall, 0.05);
+  assert.ok(b && !b.pista, "el doblado va por la calle de boxes");
+  assert.equal((paso as any).e.get(doblado.id)?.fila, 3, "ocupa la cuarta fila al estar libres 0..2 ocupadas");
+});
+
+test("3D: entrada de boxes de Yas Marina sin quiebros bruscos tras suavizar pliegues", () => {
+  const { R, T } = monta("yasmarina") as any;
+  let maxAng = 0, donde = 0;
+  for (let i = 1; i < R.n; i++) {
+    const s = ((R.s[i] % T.L) + T.L) % T.L;
+    if (s < 4970 || s > 5030) continue;
+    const dot = Math.max(-1, Math.min(1, R.tx[i] * R.tx[i - 1] + R.tz[i] * R.tz[i - 1]));
+    const ang = Math.acos(dot) * 180 / Math.PI;
+    if (ang > maxAng) { maxAng = ang; donde = s; }
+  }
+  assert.ok(maxAng < 12, `quiebro de ${maxAng.toFixed(1)}° en s=${donde.toFixed(1)} m`);
+});
+
