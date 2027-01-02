@@ -18,6 +18,7 @@ import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroDireccion, giroGrabado, planoDuelo, recorridoBuje, rumboDesplazamiento } from "./map3d/dinamicaVisual";
+import { fovDrsVisual, inerciaSeguir, puntuacionDueloTv } from "./map3d/camaraVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico, seTocanPlantas } from "./geometriaVisual";
 import * as THREE from "three";
 import { hundirTerreno } from "./map3d/hundirTerreno";
@@ -8537,15 +8538,27 @@ function resolveTvShot(now) {
       }
     }
   }
+  if (!cand && isRace) {
+    for (let i = 0; i < Math.min(3, ord.length); i++) {
+      const c = ord[i], p = pose.get(c.id);
+      if (enFaena(p)) {
+        cand = { carId: c.id, shot: "boxes", reason: "pit", prio: 2.5, holdMs: 3000 };
+        break;
+      }
+    }
+  }
   if (!cand && isRace && ord.length > 1 && typeof sess.gapBetween === "function") {
     let bestCar = null, rivalId = null, bestScore = -1e9;
     for (let i = 1; i < ord.length; i++) {
       const a = ord[i - 1], b = ord[i];
       if (a.loc !== "track" || b.loc !== "track" || !pose.has(a.id) || !pose.has(b.id)) continue;
       const gap = sess.gapBetween(a, b);
-      if (!(gap > 0 && gap < 0.4)) continue;
+      const maniobra = !!a.maneuver || !!b.maneuver;
+      const dueloActivo = !!a.duel || !!b.duel;
+      if (!(gap > 0 && (gap < 0.55 || (gap < 0.85 && (maniobra || dueloActivo))))) continue;
       const hasMe = a.player || b.player;
-      const sc = (hasMe ? 50 : 0) + Math.max(0, 22 - i) + (0.4 - gap) * 15;
+      const ritmoCierre = Math.max(0, (b.v ?? 0) - (a.v ?? 0)) * 0.25;
+      const sc = puntuacionDueloTv({ pos: i, gap, esJugador: hasMe, maniobra, dueloActivo, ritmoCierre });
       if (sc > bestScore) { bestScore = sc; bestCar = b.player ? b : a.player ? a : b; rivalId = bestCar === a ? b.id : a.id; }
     }
     if (bestCar) cand = { carId: bestCar.id, rivalId, shot: "tele", reason: "battle", prio: 2, holdMs: 7500 };
@@ -8590,6 +8603,7 @@ function camTarget() {
 const cuello = new Amortiguador(), apoyo = new Amortiguador(), vibracion = new Vibracion();
 let ultimoPiloto = null;
 let obCalle = 0, obLookLat = 0, obPitch = 0, obLift = 0, obRoll = 0, obLatShift = 0, obRumbleY = 0, obRumbleS = 0, obOnKerb = 0, obOffTrk = 0;
+let segInDist = 0, segInFov = 0, segInLat = 0, segInLook = 0;
 function updateCamera(dt, now) {
   let tgt = followCar(), mode = camMode, cut = false, onboard = false;
   if (mode === "tele") {
@@ -8640,29 +8654,48 @@ function updateCamera(dt, now) {
     // en urbanos, la cámara sigue el corredor abierto de la calzada (y se agacha suavemente dentro del túnel de Mónaco)
     const tun = tuneles(getTrackVisual(track.id)).find((x) => p.s >= x.s0 - 14 && p.s <= x.s1 + 14);
     const inTun = !!tun;
-    sample(p.s - (inTun ? 14 : 26 * fast), _tq);
+    const snapSeg = !segOn || camSnap || cut || reduced || (camT < 0.02 && camFrom);
+    const vSeg = p.vDib || 0;
+    const kAheadSeg = arrAt(track.curv, p.s + 24) * 0.5 + arrAt(track.curv, p.s + 38) * 0.5;
+    const inSeg = inerciaSeguir({ v: vSeg, acc: p.acc || 0, curv: arrAt(track.curv, p.s), kAhead: kAheadSeg, fast, reduced: reduced || inTun });
+    const kSm = snapSeg ? 1 : 1 - Math.exp(-Math.max(0, dt) / 0.28);
+    segInDist += (inSeg.dDist - segInDist) * kSm;
+    segInFov += (inSeg.dFov - segInFov) * kSm;
+    segInLat += (inSeg.dLat - segInLat) * kSm;
+    segInLook += (inSeg.lookLat - segInLook) * kSm;
+    sample(p.s - (inTun ? 14 : 26 * fast + segInDist * 0.5), _tq);
     sample(p.s + 18, _tp);
-    const lat = clamp(p.l0, -W_REAL * 0.6, W_REAL * 0.6) * 0.4;
+    const lat = clamp(p.l0, -W_REAL * 0.6, W_REAL * 0.6) * 0.4 + segInLat * 0.5;
     const camH = inTun ? Math.min(3.8, (tun.height ?? 6.4) - 2.2) : 13.5 * fast;
     _hv.set(_tq.x + _tq.rx * lat, _tq.y + camH, _tq.z + _tq.rz * lat);
     if (!segOn || camSnap || (camT < 0.02 && camFrom)) { segPos.copy(_hv); segOn = true; }
     else segPos.lerp(_hv, 1 - Math.exp(-dt / 0.35));
     const h = Math.hypot(_tp.x - p.px, _tp.z - p.pz) || 1;
     want.pos.copy(segPos);
-    want.look.set(p.px + ((_tp.x - p.px) / h) * 8, p.py + 0.9, p.pz + ((_tp.z - p.pz) / h) * 8);
-    want.fov = inTun ? 48 : 40;
+    want.look.set(p.px + ((_tp.x - p.px) / h) * 8 + p.sx * segInLook * 0.5, p.py + 0.9, p.pz + ((_tp.z - p.pz) / h) * 8 + p.sz * segInLook * 0.5);
+    want.fov = (inTun ? 48 : 40) + (inTun ? 0 : segInFov * 0.7);
   } else if (mode === "seguir") {
+    const snapSeg = !segOn || camSnap || cut || reduced || (camT < 0.02 && camFrom);
+    const vSeg = p.vDib || 0;
+    const kAheadSeg = arrAt(track.curv, p.s + 26) * 0.5 + arrAt(track.curv, p.s + 42) * 0.5;
+    const inSeg = inerciaSeguir({ v: vSeg, acc: p.acc || 0, curv: arrAt(track.curv, p.s), kAhead: kAheadSeg, fast, reduced });
+    const kSm = snapSeg ? 1 : 1 - Math.exp(-Math.max(0, dt) / 0.28);
+    segInDist += (inSeg.dDist - segInDist) * kSm;
+    segInFov += (inSeg.dFov - segInFov) * kSm;
+    segInLat += (inSeg.dLat - segInLat) * kSm;
+    segInLook += (inSeg.lookLat - segInLook) * kSm;
+    segOn = true;
     sample(p.s + 28, _tp);
     const yt = Math.atan2(_tp.tz, _tp.tx);
     let d = yt - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     if (camSnap || (camT < 0.02 && camFrom)) yaw = yt; else yaw += d * (1 - Math.exp(-dt / 0.95));
-    const D = 43 * fast, el = .32, cx = Math.cos(yaw), cz = Math.sin(yaw);
+    const D = 43 * fast + segInDist, el = .32, cx = Math.cos(yaw), cz = Math.sin(yaw);
     const avance = 9 * Math.max(.22, cx * p.fx + cz * p.fz);
-    want.look.set(p.px + cx * avance, p.py + 1, p.pz + cz * avance);
+    want.look.set(p.px + cx * avance + p.sx * segInLook, p.py + 1, p.pz + cz * avance + p.sz * segInLook);
     // En bajadas y horquillas la cámara sigue el eje que ya ha recorrido el coche.
     sample(p.s - D, _tq);
-    want.pos.set(_tq.x + _tq.rx * p.l0 * .22, Math.max(_tq.y, p.py) + D * Math.sin(el), _tq.z + _tq.rz * p.l0 * .22);
-    want.fov = 34;
+    want.pos.set(_tq.x + _tq.rx * (p.l0 * .22 + segInLat), Math.max(_tq.y, p.py) + D * Math.sin(el), _tq.z + _tq.rz * (p.l0 * .22 + segInLat));
+    want.fov = 34 + segInFov;
   } else if (mode === "abordo" || mode === "piloto") {
     // a bordo: T-Cam (encima de la toma de aire) o Piloto / Halo (a la altura del casco), con inercia G y mirada al ápice
     const isHalo = mode === "piloto";
@@ -8723,7 +8756,7 @@ function updateCamera(dt, now) {
       ly + (gy + (isHalo ? 0.65 : 0.55) - ly) * 0.34 * guia,
       lz + (gz - lz) * 0.26 * guia
     );
-    want.fov = (isHalo ? 64 : 60) + 5 * tvK; // la lente de TV amplía el centro: se abre el campo para no perder el volante
+    want.fov = (isHalo ? 64 : 60) + 5 * tvK + fovDrsVisual(p.drs ?? 0, vNow, reduced); // la lente de TV amplía el centro: se abre el campo para no perder el volante
     onboard = true;
   } else if (mode === "heli") {
     // helicóptero: alto, detrás y a un lado, que deriva despacio alrededor del coche y se acerca con suavidad
@@ -10129,7 +10162,7 @@ function draw3d(dt, now) {
     const alaMovil = dano && roto(dano.alaTrasera) ? -1 : 0; // -1: sin alerón trasero
     // alerón móvil: en 2026 (aero activa) abre en Modo X en rectas secas y cierra en Modo Z en curvas/lluvia; en 2011-2025, con DRS
     const drsT = onTrack && (sess.era.activeAero ? !!c.xMode : !!c.drs) ? 1 : 0;
-    p.drs = p.drs === undefined || dt <= 0 ? drsT : p.drs + (drsT - p.drs) * (1 - Math.exp(-dt / 0.12));
+    p.drs = p.drs === undefined || dt <= 0 ? drsT : p.drs + (drsT - p.drs) * (1 - Math.exp(-dt / 0.08));
     // luz trasera: parpadeo rápido de recarga ERS (~4,5 Hz) distinto de la luz de lluvia (~1,5 Hz con base fija)
     const wetL = onTrack ? Math.max(sess.water[miL] || 0, sess.waterOff[miL] || 0) : 0;
     const lluviaCoche = lluviaMapa > 0 ? lluviaEn(p.px, p.pz) : 0;
