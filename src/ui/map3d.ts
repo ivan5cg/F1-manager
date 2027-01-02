@@ -8367,18 +8367,32 @@ function placeCars(list, W, kScale = carK(W)) {
       const lMedido = usaSim ? (p.l0 - (p.lBaseSim ?? p.l0)) * (W_REAL / W) : p.l0 * (W_REAL / W);
       const dt = p.w - (p.rumboW ?? -9);
       if (dt > 0.001 && dt < 0.5 && Number.isFinite(p.rumboL)) {
-        const vLatInst = clamp((lMedido - p.rumboL) / dt, -12, 12);
-        const kLat = 1 - Math.exp(-dt / 0.08);
+        const vLatInst = clamp((lMedido - p.rumboL) / dt, -6, 6);
+        const kLat = 1 - Math.exp(-dt / 0.16);
         p.vLatVisual = (p.vLatVisual ?? 0) + (vLatInst - (p.vLatVisual ?? 0)) * kLat;
       } else if (!(dt >= 0 && dt <= 0.001 && Number.isFinite(p.rumboL))) {
         p.vLatVisual = 0;
       }
       p.rumboL = lMedido; p.rumboW = p.w;
       const derivaAnt = p.deriva ?? 0;
-      const derivaRes = rumboDesplazamiento(p.vLatVisual ?? 0, p.vDib ?? 0, p.enBoxes, p.fxK);
-      const deriva = usaSim ? clamp(p.psiSim + derivaRes, -0.35, 0.35) : derivaRes;
+      const derivaRes = rumboDesplazamiento(p.vLatVisual ?? 0, p.vDib ?? 0, p.enBoxes, p.fxK, p.kap ?? 0);
+      const tV = clamp(((p.vDib ?? 0) - 3) / 9, 0, 1);
+      const pesoV = tV * tV * (3 - 2 * tV);
+      const kCurva = 1 / (1 + Math.abs(p.kap || 0) * 28);
+      const derivaObj = usaSim ? clamp((p.psiSim * pesoV + derivaRes) * kCurva, -0.24, 0.24) : derivaRes;
+      let deriva = derivaObj;
+      if (dt > 0.001 && dt < 0.5) {
+        const kDer = 1 - Math.exp(-dt / 0.14);
+        const maxPaso = 0.85 * dt;
+        deriva = derivaAnt + clamp((derivaObj - derivaAnt) * kDer, -maxPaso, maxPaso);
+        const dInst = clamp((deriva - derivaAnt) / dt, -1.2, 1.2);
+        p.dDeriva = (p.dDeriva ?? 0) + (dInst - (p.dDeriva ?? 0)) * (1 - Math.exp(-dt / 0.12));
+      } else if (dt >= 0 && dt <= 0.001) {
+        deriva = derivaAnt;
+      } else {
+        p.dDeriva = 0;
+      }
       p.deriva = deriva;
-      p.dDeriva = dt > 0.001 && dt < 0.5 ? clamp((deriva - derivaAnt) / dt, -3, 3) : 0;
       if (deriva) {
         const cD = Math.cos(deriva), sD = Math.sin(deriva);
         const nfx = p.fx * cD + p.sx * sD, nfz = p.fz * cD + p.sz * sD;
@@ -9874,7 +9888,7 @@ function draw3d(dt, now) {
     const giroObjetivo = giroDireccion(p.kap, p.deriva ?? 0, p.dDeriva ?? 0);
     // Las manos y las ruedas delanteras comparten el ángulo incluso al cambiar de cámara.
     const steer = p.direccion = replay || p.direccion === undefined ? giroObjetivo
-      : p.direccion + (giroObjetivo - p.direccion) * (1 - Math.exp(-Math.max(0, p.simDt) / 0.055));
+      : p.direccion + (giroObjetivo - p.direccion) * (1 - Math.exp(-Math.max(0, p.simDt) / 0.085));
     const brkT = onTrack ? clamp((-p.acc - 10) / 26, 0, 1) : 0;
     p.brk = p.brk === undefined ? brkT : p.brk + (brkT - p.brk) * (1 - Math.exp(-dt / 0.18));
     _col.set(COMPOUND[compuestoActual(c)] || "#888888");

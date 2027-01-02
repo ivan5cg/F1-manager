@@ -34,16 +34,17 @@ export function avanzaRueda(angulo: number, paso: number, rueda: number, bloquea
 }
 
 /** Ángulo de deriva visual (rad, derecha +) según la velocidad lateral y longitudinal en pista. */
-export function rumboDesplazamiento(vLat: number, vLon: number, enBoxes: boolean, fxK: string | null): number {
+export function rumboDesplazamiento(vLat: number, vLon: number, enBoxes: boolean, fxK: string | null, kap = 0): number {
   if (enBoxes || (fxK && fxK !== "lock")) return 0;
   const t = limita((vLon - 3) / 9);
   const peso = t * t * (3 - 2 * t);
-  const ang = Math.atan2(vLat, Math.max(vLon, 12)) * peso;
-  return Math.max(-0.28, Math.min(0.28, ang));
+  const enCurva = 1 / (1 + Math.abs(kap) * 55);
+  const ang = Math.atan2(vLat, Math.max(vLon, 18)) * peso * enCurva;
+  return Math.max(-0.14, Math.min(0.14, ang));
 }
 
-/** Giro objetivo de las ruedas delanteras y el volante combinando curvatura de la pista y cambio de carril. */
+/** Giro objetivo de ruedas delanteras y volante (rad, izquierda +) combinando curvatura y cambio de carril (deriva: derecha +). */
 export function giroDireccion(kap: number, deriva: number, dDeriva = 0): number {
-  return Math.max(-0.55, Math.min(0.55, Math.atan(3.5 * kap) * 1.6 + deriva * 0.9 + dDeriva * 0.12));
+  return Math.max(-0.55, Math.min(0.55, Math.atan(3.5 * kap) * 1.6 - deriva * 0.75 - dDeriva * 0.05));
 }
 
