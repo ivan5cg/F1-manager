@@ -558,7 +558,7 @@ const ENTRAN: Modo[] = ["aprox", "vuelve"];
 export class PasoBoxes {
   readonly M: Marcha;
   private e = new Map<number, Estado>();
-  private llegan: { id: number; t: number }[] = [];
+  private llegan: { id: number; t0: number; t: number; enPista: boolean }[] = [];
   private largoCajon: number;
   private ramales = new Map<string, Ramal>();
   private podio = { w: NaN, ids: [] as number[] };
@@ -1333,11 +1333,15 @@ export class PasoBoxes {
     const vuelta = R.largo + R.L - (R.sFin - R.sIni);
     const haz = (f: number) => crearPlan(d0, v0, dFin, 0, (d) => (d >= linea || d + vuelta < R.dB ? this.M.limite : Math.min(ritmo(d, f), enCalle(this.M, d + vuelta < R.largo ? d + vuelta : d, 1))),
       (v) => (v < this.M.limite ? 6 : 14), paso, 16);
-    const llega = (p: Plan) => { let i = 0; while (i < p.t.length - 1 && d0 + i * p.paso < linea) i++; return w0 + p.t[i]; };
-    let f = 1, plan = haz(f);
+    const en = (p: Plan, d: number) => { let i = 0; while (i < p.t.length - 1 && d0 + i * p.paso < d) i++; return w0 + p.t[i]; };
+    const enPista = d0 < 0;
+    let f = 1, plan = haz(f), t0 = en(plan, 0), t = en(plan, linea);
     this.llegan = this.llegan.filter((x) => x.id !== id && x.t > w0 - 10);
-    for (let i = 0; i < 40 && this.llegan.some((x) => Math.abs(x.t - llega(plan)) < 1.5); i++) plan = haz((f *= 0.985));
-    this.llegan.push({ id, t: llega(plan) });
+    // separa tanto en la boca del carril (d = 0) como en la línea del límite y evita que se crucen entre ambos puntos
+    const choca = (a: number, b: number) =>
+      this.llegan.some((x) => Math.abs(x.t - b) < 1.5 || (enPista && x.enPista && (Math.abs(x.t0 - a) < 1.5 || (x.t0 - a) * (x.t - b) <= 0)));
+    for (let i = 0; i < 60 && choca(t0, t); i++) { plan = haz((f *= 0.985)); t0 = en(plan, 0); t = en(plan, linea); }
+    this.llegan.push({ id, t0, t, enPista });
     return { plan, linea, crucero: this.M.limite, desvio: 0 };
   }
 }

@@ -106,7 +106,8 @@ test("con el coche de seguridad y pista libre se va a por el grupo, salvo en la 
     const solos = pista.filter((c) => c.id !== s.leaderId && !c.unlap && !c.slowPuncture && !c.tyres?.punctured && c.followGap > 3);
     for (const c of solos) {
       const d = Math.abs(((s.msIndexAt(c.s) - zona + N * 1.5) % N) - N / 2);
-      if (d === 0) { enZona = Math.max(enZona, c.v); muestras++; } else if (d > 1) { libre[0] += c.v; libre[1]++; }
+      // al desplegar el SC, un coche que ya iba a fondo dentro de la zona necesita ~1,2 s para frenar a SC_BRAKE
+      if (d === 0 && s.t - t0 > 3) { enZona = Math.max(enZona, c.v); muestras++; } else if (d > 1) { libre[0] += c.v; libre[1]++; }
     }
     grupo[0] += s.carById(s.leaderId).v; grupo[1]++;
     if (s.t - t0 > 60 && !solos.length && pista.length === s.cars.filter((c) => c.loc !== "out").length) juntos = s.t - t0;
