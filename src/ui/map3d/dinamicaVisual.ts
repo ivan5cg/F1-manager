@@ -32,3 +32,18 @@ export function giroGrabado(a: number, b: number, t: number) {
 export function avanzaRueda(angulo: number, paso: number, rueda: number, bloqueada: number) {
   return rueda === bloqueada ? angulo : (angulo + paso) % (2 * Math.PI);
 }
+
+/** Ángulo de deriva visual (rad, derecha +) según la velocidad lateral y longitudinal en pista. */
+export function rumboDesplazamiento(vLat: number, vLon: number, enBoxes: boolean, fxK: string | null): number {
+  if (enBoxes || (fxK && fxK !== "lock")) return 0;
+  const t = limita((vLon - 3) / 9);
+  const peso = t * t * (3 - 2 * t);
+  const ang = Math.atan2(vLat, Math.max(vLon, 12)) * peso;
+  return Math.max(-0.28, Math.min(0.28, ang));
+}
+
+/** Giro objetivo de las ruedas delanteras y el volante combinando curvatura de la pista y cambio de carril. */
+export function giroDireccion(kap: number, deriva: number, dDeriva = 0): number {
+  return Math.max(-0.55, Math.min(0.55, Math.atan(3.5 * kap) * 1.6 + deriva * 0.9 + dDeriva * 0.12));
+}
+

@@ -17,7 +17,7 @@
 import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "./map3d/climaVisual";
-import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
+import { apoyoPiano, avanzaRueda, giroDireccion, giroGrabado, planoDuelo, recorridoBuje, rumboDesplazamiento } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico, seTocanPlantas } from "./geometriaVisual";
 import * as THREE from "three";
 import { hundirTerreno } from "./map3d/hundirTerreno";
@@ -7605,7 +7605,7 @@ function record(list, W) {
   for (const p of list) cars.set(p.c.id, [
     p.s,
     p.l0 / (W * arrAt(T.wr, p.s)),
-    p.yaw || 0,
+    (p.yaw || 0) + (p.deriva || 0),
     FX_CODE[p.fxK] || 0,
     p.fxTau || 0,
     p.gnd || 0,
@@ -7794,7 +7794,7 @@ function startReplay(uidOrCarId, onEnd) {
     paused: false,
     teleCam: new THREE.Vector3(q.x + q.rx * out, q.y + alt, q.z + q.rz * out),
     followPos: null,
-    directo: replay?.directo ?? Array.from(pose.values(), (p) => ({ p, acc: p.acc, roll: p.roll, kap: p.kap, spin: p.spin, spinD: p.spinD, spinI: p.spinI, brk: p.brk, fxW: p.fxW, fxSide: p.fxSide, fxH: p.fxH, sGolpe: p.sGolpe, wing: p.wing, enPista: p.enPista, impactPitch: p.impactPitch })),
+    directo: replay?.directo ?? Array.from(pose.values(), (p) => ({ p, acc: p.acc, roll: p.roll, kap: p.kap, spin: p.spin, spinD: p.spinD, spinI: p.spinI, brk: p.brk, fxW: p.fxW, fxSide: p.fxSide, fxH: p.fxH, sGolpe: p.sGolpe, wing: p.wing, enPista: p.enPista, impactPitch: p.impactPitch, deriva: p.deriva, dDeriva: p.dDeriva })),
   };
   resetReplayFx();
   repEl.hidden = false; camSnap = true; updRepUi();
@@ -8355,6 +8355,32 @@ function placeCars(list, W, kScale = carK(W)) {
     const peso = cerca ? clamp((1.15 - kScale) / 0.15, 0, 1) : 0;
     p.apoyoDel = cerca ? apoyoEje(p, 1.8, 0.83) * peso : 0;
     p.apoyoTras = cerca ? apoyoEje(p, -1.7, 0.82) * peso : 0;
+    if (!replay && !p.rp && !p.enBoxes && (!p.fxK || p.fxK === "lock")) {
+      const lReal = p.l0 * (W_REAL / W);
+      const dt = p.w - (p.rumboW ?? -9);
+      if (dt > 0.001 && dt < 0.5 && Number.isFinite(p.rumboL)) {
+        const vLatInst = clamp((lReal - p.rumboL) / dt, -12, 12);
+        const kLat = 1 - Math.exp(-dt / 0.08);
+        p.vLatVisual = (p.vLatVisual ?? 0) + (vLatInst - (p.vLatVisual ?? 0)) * kLat;
+      } else if (!(dt >= 0 && dt <= 0.001 && Number.isFinite(p.rumboL))) {
+        p.vLatVisual = 0;
+      }
+      p.rumboL = lReal; p.rumboW = p.w;
+      const derivaAnt = p.deriva ?? 0;
+      const deriva = rumboDesplazamiento(p.vLatVisual ?? 0, p.vDib ?? 0, p.enBoxes, p.fxK);
+      p.deriva = deriva;
+      p.dDeriva = dt > 0.001 && dt < 0.5 ? clamp((deriva - derivaAnt) / dt, -3, 3) : 0;
+      if (deriva) {
+        const cD = Math.cos(deriva), sD = Math.sin(deriva);
+        const nfx = p.fx * cD + p.sx * sD, nfz = p.fz * cD + p.sz * sD;
+        const nsx = p.sx * cD - p.fx * sD, nsz = p.sz * cD - p.fz * sD;
+        const hl = Math.hypot(nsx, nsz) || 1;
+        p.fx = nfx; p.fz = nfz;
+        p.sx = nsx / hl; p.sz = nsz / hl;
+      }
+    } else if (!replay) {
+      p.deriva = 0; p.dDeriva = 0; p.vLatVisual = 0; p.rumboL = NaN;
+    }
   }
   return far;
 }
@@ -9836,7 +9862,7 @@ function draw3d(dt, now) {
     const colC = _col.set(c.team.color);
     if (hi >= 0) { carsHi.setMatrixAt(hi, m4); carsHi.setColorAt(hi, colC); }
     else if (lo >= 0) { cars.setMatrixAt(lo, m4); cars.setColorAt(lo, colC); }
-    const giroObjetivo = clamp(Math.atan(3.5 * p.kap) * 1.6, -0.55, 0.55);
+    const giroObjetivo = giroDireccion(p.kap, p.deriva ?? 0, p.dDeriva ?? 0);
     // Las manos y las ruedas delanteras comparten el ángulo incluso al cambiar de cámara.
     const steer = p.direccion = replay || p.direccion === undefined ? giroObjetivo
       : p.direccion + (giroObjetivo - p.direccion) * (1 - Math.exp(-Math.max(0, p.simDt) / 0.055));
