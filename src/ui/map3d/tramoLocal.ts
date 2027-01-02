@@ -217,17 +217,22 @@ function* montar(datos: Perfil, THREE: any, agregar: (objeto: any) => void, cx: 
   const RECIENTES = 8, rx = new Float64Array(RECIENTES).fill(NaN), ry = new Float64Array(RECIENTES), rh = new Float64Array(RECIENTES);
   let ri = 0;
   function alturaReciente(p: Punto) {
-    for (let i=0;i<RECIENTES;i++) if (rx[i]===p[0] && ry[i]===p[1]) return rh[i];
-    ri = (ri+1)%RECIENTES;
-    rx[ri] = p[0]; ry[ri] = p[1];
+    const px = p[0], py = p[1];
+    for (let i=0;i<RECIENTES;i++) if (rx[i]===px && ry[i]===py) return rh[i];
+    ri = (ri+1)&(RECIENTES-1);
+    rx[ri] = px; ry[ri] = py;
     return rh[ri] = altura(p);
   }
   const conversiones = new Map<number, {r:number;g:number;b:number}>();
+  let lastCol = -1, lastR = 0, lastG = 0, lastB = 0;
   function vertice(p: Punto, h: number, color: number) {
     posiciones.push(p[0], alturaReciente(p)+h, -p[1]);
-    let c = conversiones.get(color);
-    if (!c) conversiones.set(color, c = new THREE.Color(color) as {r:number;g:number;b:number});
-    colores.push(c.r, c.g, c.b);
+    if (color !== lastCol) {
+      let c = conversiones.get(color);
+      if (!c) conversiones.set(color, c = new THREE.Color(color) as {r:number;g:number;b:number});
+      lastCol = color; lastR = c.r; lastG = c.g; lastB = c.b;
+    }
+    colores.push(lastR, lastG, lastB);
   }
   function cerrar(capa: string, textura = "asfalto", escala = 3, intensidad = .24) {
     if (!posiciones.length) return;

@@ -24,4 +24,10 @@ export const HD: Record<string, CircuitoHd> = {
   // la marea roja
   monza: { asientos: 30000, filas: 20, campas: 20, arboles: { leaf: 0.88, pine: 0.12 },
     ropa: [[0xc8102e, 52], [0xf5f5f2, 13], [0xe8c52a, 6], [0x101114, 8], [0x15203c, 8], [0xff8000, 5], [0x4f6d8c, 4], [0x00a19b, 2]] },
+  // bosque de Eifel alrededor del circuito de GP
+  nurburgring: { asientos: 26000, filas: 24, campas: 22, arboles: { pine: 0.62, leaf: 0.38 },
+    ropa: [[0x101114, 18], [0xf5f5f2, 16], [0xc8102e, 14], [0x00a19b, 12], [0xff6a00, 12], [0x15203c, 12], [0xe8c52a, 8], [0xff8000, 5], [0x4f6d8c, 3]] },
+  // colinas de bosque mixto y gradas rojas en el Bósforo
+  estambul: { asientos: 22000, filas: 18, campas: 16, arboles: { pine: 0.55, leaf: 0.45 },
+    ropa: [[0xc8102e, 24], [0xf5f5f2, 22], [0x15203c, 14], [0x101114, 11], [0xff8000, 8], [0x00a19b, 7], [0xe8c52a, 6], [0x4f6d8c, 5], [0x9cc4dc, 3]] },
 };

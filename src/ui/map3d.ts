@@ -2144,24 +2144,44 @@ let tGrid = null, tdNear = 0;
 function trackDist(x, z) {
   const CS = 60;
   if (!tGrid || tGrid.T !== T) {
-    const m = new Map();
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < T.n; i++) {
-      const k = (Math.floor(T.X[i] / CS) + 4096) * 8192 + (Math.floor(T.Z[i] / CS) + 4096);
-      let arr = m.get(k);
-      if (!arr) { arr = []; m.set(k, arr); }
-      arr.push(i);
+      const xi = T.X[i], zi = T.Z[i];
+      if (xi < minX) minX = xi;
+      if (xi > maxX) maxX = xi;
+      if (zi < minZ) minZ = zi;
+      if (zi > maxZ) maxZ = zi;
     }
-    tGrid = { T, m };
+    const ox = Math.floor(minX / CS), oz = Math.floor(minZ / CS);
+    const gw = Math.floor(maxX / CS) - ox + 1, gh = Math.floor(maxZ / CS) - oz + 1;
+    const head = new Int32Array(gw * gh).fill(-1);
+    const next = new Int32Array(T.n);
+    for (let i = 0; i < T.n; i++) {
+      const ci = (Math.floor(T.Z[i] / CS) - oz) * gw + (Math.floor(T.X[i] / CS) - ox);
+      next[i] = head[ci];
+      head[ci] = i;
+    }
+    tGrid = { T, ox, oz, gw, gh, head, next };
   }
-  const gx = Math.floor(x / CS), gz = Math.floor(z / CS);
+  const { ox, oz, gw, gh, head, next } = tGrid;
+  const gx = Math.floor(x / CS) - ox, gz = Math.floor(z / CS) - oz;
+  const X = T.X, Z = T.Z;
   let best = 1e9;
   for (let r = 0; r <= 6; r++) {
-    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
-      if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
-      const l = tGrid.m.get((gx + a + 4096) * 8192 + (gz + b + 4096));
-      if (l) for (const i of l) { const dx = T.X[i] - x, dz = T.Z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; tdNear = i; } }
+    const a0 = Math.max(0, gx - r), a1 = Math.min(gw - 1, gx + r);
+    const b0 = Math.max(0, gz - r), b1 = Math.min(gh - 1, gz + r);
+    for (let b = b0; b <= b1; b++) {
+      const row = b * gw;
+      const edgeB = b === gz - r || b === gz + r;
+      for (let a = a0; a <= a1; a++) {
+        if (!edgeB && a !== gx - r && a !== gx + r) continue;
+        for (let i = head[row + a]; i !== -1; i = next[i]) {
+          const dx = X[i] - x, dz = Z[i] - z, d = dx * dx + dz * dz;
+          if (d < best) { best = d; tdNear = i; }
+        }
+      }
     }
-    if (best < (r * CS) ** 2) break;
+    if (best < (r * CS) * (r * CS)) break;
   }
   return Math.sqrt(best);
 }

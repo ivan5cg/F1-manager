@@ -152,10 +152,24 @@ const suavizar=(a:number,b:number,x:number)=>{const u=Math.max(0,Math.min(1,(x-a
 // llano da hasta cuántos metros del eje k sigue el suelo a la altura de la calle, sin mezclarse con otras (12 si no se dice).
 export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>number,cruce?:Cruce,corrige?:(x:number,y:number)=>number,escalones=false,llano?:(k:number)=>number){
   const alturas=new Map<number,number>();
-  const paso=12,{sobrecota,peraltada}=escalones?desniveles(t,paso,(x,y)=>base(x,y,cota)):peraltes(t,paso,boxes);
-  const FINO=escalones?FINO_ESCALON:FINO_PERALTE;
+  const paso=12;
   const lejosDe=(k:number,s:number)=>{const L=t.n*cruce!.ds,d=Math.abs(k*cruce!.ds-s)%L;return Math.min(d,L-d)};
   const alCruce=(k:number)=>lejosDe(k,cruce!.sobre);
+  const tn = t.n;
+  const px0 = new Float64Array(tn), py0 = new Float64Array(tn);
+  const pdx = new Float64Array(tn), pdy = new Float64Array(tn), pinv = new Float64Array(tn);
+  const ph0 = new Float64Array(tn), pdh = new Float64Array(tn), pskip = new Uint8Array(tn);
+  for (let k = 0; k < tn; k++) {
+    const l = (k + 1) % tn;
+    const dxk = t.X[l] - t.X[k], dyk = t.Z[k] - t.Z[l];
+    px0[k] = t.X[k]; py0[k] = -t.Z[k];
+    pdx[k] = dxk; pdy[k] = dyk;
+    pinv[k] = 1 / (dxk * dxk + dyk * dyk || 1);
+    ph0[k] = t.H[k]; pdh[k] = t.H[l] - t.H[k];
+    if (cruce && alCruce(k) < VUELO) pskip[k] = 1;
+  }
+  const {sobrecota,peraltada}=escalones?desniveles(t,paso,(x,y)=>base(x,y,cota)):peraltes(t,paso,boxes);
+  const FINO=escalones?FINO_ESCALON:FINO_PERALTE;
   // Cota de la pista de arriba en un nodo cercano al tablero, con su distancia a los
   // ejes de arriba (lateral) y de abajo (hueco). Fuera de su entorno devuelve null.
   function arriba(i:number,j:number){
@@ -172,14 +186,17 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
   function cota(i:number,j:number){
     const clave=claveNodo(i,j),guardada=alturas.get(clave);
     if(guardada!==undefined)return guardada;
+    const qx = i * paso, qy = j * paso;
     let mejor=Infinity,h=0,suma=0,pesos=0,cerca=0;
-    for(let k=0;k<t.n;k++){
-      if(cruce&&alCruce(k)<VUELO)continue;
-      const l=(k+1)%t.n, x=i*paso-t.X[k], y=j*paso+t.Z[k];
-      const dx=t.X[l]-t.X[k], dy=t.Z[k]-t.Z[l];
-      const f=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy || 1)));
-      const d=(x-dx*f)**2+(y-dy*f)**2;
-      const cotaEje=t.H[k]+f*(t.H[l]-t.H[k]);
+    for(let k=0;k<tn;k++){
+      if(pskip[k])continue;
+      const x=qx-px0[k], y=qy-py0[k];
+      const dx=pdx[k], dy=pdy[k];
+      let f=(x*dx+y*dy)*pinv[k];
+      if(f<0)f=0;else if(f>1)f=1;
+      const ex=x-dx*f, ey=y-dy*f;
+      const d=ex*ex+ey*ey;
+      const cotaEje=ph0[k]+f*pdh[k];
       if(d<mejor){mejor=d;h=cotaEje;cerca=k}
       if(suave){const w=1/(d*d+1);suma+=w*cotaEje;pesos+=w}
     }
@@ -192,15 +209,16 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
     // Talud: el terreno sube del paso inferior al nivel del tablero.
     const a=arriba(i,j);
     if(a)h+=(a.h-h)*suavizar(...TALUD,a.hueco)*(1-suavizar(...ANCHO_TABLERO,a.lateral));
-    if(corrige)h+=corrige(i*paso,j*paso);
+    if(corrige)h+=corrige(qx,qy);
     alturas.set(clave,h);
     return h;
   }
-  const cotasTablero=new Map<string,number>();
+  const cotasTablero=new Map<number,number>();
   function cotaTablero(i:number,j:number){
-    const clave=i+","+j;
-    if(!cotasTablero.has(clave))cotasTablero.set(clave,arriba(i,j)?.h??cota(i,j));
-    return cotasTablero.get(clave)!;
+    const clave=claveNodo(i,j);
+    let v=cotasTablero.get(clave);
+    if(v===undefined){v=arriba(i,j)?.h??cota(i,j);cotasTablero.set(clave,v);}
+    return v;
   }
   function base(x:number,y:number,cota:(i:number,j:number)=>number){
     const i=Math.floor(x/paso),j=Math.floor(y/paso),u=x/paso-i,v=y/paso-j;
@@ -212,20 +230,29 @@ export function relieveComun(t:Eje,suave=false,boxes?:(x:number,y:number)=>numbe
   const tablero=(x:number,y:number)=>base(x,y,cotaTablero)+(enPeralte(x,y)?sobrecota(x,y):0);
   function dividir(p:V[],eje:number,emitir:(p:V[])=>void){
     cortar(p,eje,paso,q=>{
-      const x=q.reduce((s,v)=>s+v[0],0)/q.length,y=q.reduce((s,v)=>s+v[1],0)/q.length;
-      if(enPeralte(x,y))cortar(q,0,FINO,emitir);
+      let sx=0,sy=0;
+      const len=q.length;
+      for(let i=0;i<len;i++){sx+=q[i][0];sy+=q[i][1];}
+      if(enPeralte(sx/len,sy/len))cortar(q,0,FINO,emitir);
       else emitir(q);
     });
   }
   function cortar(p:V[],eje:number,paso:number,emitir:(p:V[])=>void){
     if(eje===3){ emitir(p); return }
-    const valor=(v:V)=>eje===2?v[0]-v[1]:v[eje];
-    const coords=p.map(valor),min=Math.min(...coords),max=Math.max(...coords);
+    const len=p.length;
+    let min=Infinity,max=-Infinity;
+    for(let i=0;i<len;i++){
+      const w=eje===2?p[i][0]-p[i][1]:p[i][eje];
+      if(w<min)min=w;
+      if(w>max)max=w;
+    }
     const corte=Math.max(Math.floor((min+1e-7)/paso)+1,Math.round((min+max)/(2*paso)))*paso;
     if(corte>=max-1e-7){ cortar(p,eje+1,paso,emitir);return }
     const iz:V[]=[],de:V[]=[];
-    for(let i=0;i<p.length;i++){
-      const a=p[i],b=p[(i+1)%p.length],u=valor(a)-corte,v=valor(b)-corte;
+    for(let i=0;i<len;i++){
+      const a=p[i],b=p[(i+1)%len];
+      const u=(eje===2?a[0]-a[1]:a[eje])-corte;
+      const v=(eje===2?b[0]-b[1]:b[eje])-corte;
       if(u<=0)iz.push(a);
       if(u>=0)de.push(a);
       if(u*v<0){
