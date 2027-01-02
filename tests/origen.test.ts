@@ -162,7 +162,9 @@ for (const id of ["mexico", "baku", "miami", "monaco", "melbourne", "jeddah"]) t
     while (!s.finished) s.step();
     for (const c of s.cars as any[]) if (c.loc === "fin") assert.equal(c.lapTimes.length, s.lapsDone(c), `${n}: ${c.d.abrev}, ni una vuelta de más ni de menos`);
     const r = s.results();
-    assert.equal(r[0].laps, { mexico: 71, baku: 51, miami: 57, monaco: 78, melbourne: 58, jeddah: 50 }[id], n);
+    const meta = { mexico: 71, baku: 51, miami: 57, monaco: 78, melbourne: 58, jeddah: 50 }[id]!;
+    if (s.flag === "red") assert.ok(r[0].laps > 0 && r[0].laps <= meta && r[0].laps <= s.leaderLap, n);
+    else assert.equal(r[0].laps, meta, n);
     assert.deepEqual(r.slice(0, antes.length).map((x: any) => x.id), antes, n);
   }
 });

@@ -4,7 +4,7 @@
 // adherencia, la potencia, la resistencia y la masa, que usa el simulador de carrera.
 
 import { zonaGarajes, type ZonaGarajes } from "./cajones";
-import { PERALTES } from "./peraltes";
+import { PERALTES, type Peralte } from "./peraltes";
 
 export interface CarParams {
   mass: number; // kg (coche + piloto + combustible)
@@ -337,17 +337,20 @@ function slopeProfile(def: any, n: number, ds: number): Float32Array {
   return out;
 }
 
-/** Perfil de peralte (rad) por punto ds a partir de src/sim/peraltes.ts, con las mismas rampas suaves que el 3D. */
-function bankProfile(id: string, n: number, ds: number): Float32Array {
+/** Perfil de peralte (rad) por punto ds a partir de `def.peraltes` o src/sim/peraltes.ts, con las mismas rampas suaves que el 3D. */
+function bankProfile(def: any, n: number, ds: number): Float32Array {
   const out = new Float32Array(n);
-  const list = PERALTES[id];
+  const list: readonly Peralte[] | undefined = def?.peraltes ?? PERALTES[def?.id];
   if (!list?.length) return out;
+  const L = n * ds;
   for (const bk of list) {
     const rp = bk.ramp ?? 45;
+    const len = ((bk.s1 - bk.s0) % L + L) % L;
+    if (len <= 0) continue;
     for (let i = 0; i < n; i++) {
-      const s = i * ds;
-      if (s >= bk.s0 && s <= bk.s1) {
-        out[i] += bk.angle * sstep(bk.s0, bk.s0 + rp, s) * (1 - sstep(bk.s1 - rp, bk.s1, s));
+      const u = (((i * ds - bk.s0) % L) + L) % L;
+      if (u <= len) {
+        out[i] += bk.angle * sstep(0, rp, u) * (1 - sstep(len - rp, len, u));
       }
     }
   }
@@ -640,7 +643,7 @@ export function buildTrack(def: any): Track {
   const curv = curvature(xs, ys, ds, def.suavizado ?? (spacing < 15 ? 22 : 12));
   const n = xs.length;
   const slope = slopeProfile(def, n, ds);
-  const bank = bankProfile(def.id, n, ds);
+  const bank = bankProfile(def, n, ds);
   const aero = def.aero ?? { cl: 1, cd: 1 };
   // calibración: la adherencia del coche de referencia se ajusta para que la vuelta ideal
   // (mejor coche, neumático blando nuevo, poco combustible) se acerque a la pole real

@@ -6,17 +6,19 @@ import { benchRace, circuit, TEAMS } from "../scripts/banco";
 import { desfaseMeta, mueveAgua, origenDe, trasladaInstantanea } from "../src/sim/origen";
 import { parseSnapshot, snapshotSession } from "../src/sim/snapshot";
 import { buildTrack, iniciosSector, limitesMs, type Track } from "../src/sim/track";
+import { PERALTES } from "../src/sim/peraltes";
 import { Weekend, newWeekend } from "../src/sim/weekend";
 
 type Zonas = { adelanta: number[][]; x: number[][]; drs: number[][]; mo: number[]; det: number[]; sectores: number[]; frenadas: number[] };
-/** Lo que había en main (ffc6650) antes de mover las seis metas, en metros desde la meta de entonces. */
+/** Lo que había en main (ffc6650) antes de mover las seis metas, en metros desde la meta de entonces
+ *  (actualizado en Yeda y Mónaco tras incorporar relieve y peraltes en lapSimRun en el Bloque 7). */
 const ANTES: Record<string, Zonas> = {
   melbourne: {adelanta: [[150, 0.58], [300.1, 0.87], [903.2, 0.66], [1053.3, 0.78], [1803.4, 0.35], [4060, 0.66]], x: [[600.1, 753.2], [3459.8, 3609.9], [3759.9, 3910], [4813.2, 150]], drs: [[3459.8, 3609.9], [4813.2, 150]], mo: [4663.1], det: [3309.8, 4663.1], sectores: [1803.4, 3609.9], frenadas: [234, 957, 1152, 1365, 1761, 3199, 3361, 3994, 4291, 4522, 4699]},
-  jeddah: {adelanta: [[303, 1], [453, 0.18], [905.9, 0.6], [2261.8, 0.71]], x: [[752.9, 905.9], [1958.8, 2261.8], [4523.5, 4673.5], [5579.4, 303]], drs: [[1958.8, 2261.8], [5579.4, 303]], mo: [5429.4], det: [1808.8, 5429.4], sectores: [2111.8, 4223.6], frenadas: [348, 474, 879, 1125, 1305, 1521, 1629, 2259, 2427, 2955, 4167, 4446, 5417]},
+  jeddah: {adelanta: [[303, 1], [453, 0.18], [905.9, 0.6], [2261.7, 0.45]], x: [[752.9, 905.9], [1958.8, 2261.8], [4523.5, 4673.5], [5579.4, 303]], drs: [[1958.8, 2261.8], [5579.4, 303]], mo: [5429.4], det: [1808.8, 5429.4], sectores: [2111.8, 4223.6], frenadas: [342, 474, 876, 1119, 1305, 1518, 1629, 2259, 2940, 4160, 4442, 5414]},
   mexico: {adelanta: [[762.2, 0.34], [915.3, 1], [1677.5, 1], [2289.6, 0.34], [3204.9, 0.21], [3357.9, 0.67]], x: [[459.1, 762.2], [1374.4, 1677.5], [2136.6, 2289.6], [3051.8, 3204.9], [3967.1, 306.1]], drs: [[459.1, 762.2], [4120.1, 306.1]], mo: [3967.1], det: [306.1, 3967.1], sectores: [1527.4, 2898.8], frenadas: [861, 1038, 1704, 1861, 1981, 2293, 2521, 2689, 3307, 3523, 3724]},
   baku: {adelanta: [[0, 0.91], [150, 1], [446.9, 0.25], [596.9, 0.1], [1193.8, 0.65], [1343.8, 1], [2240.7, 0.51], [2387.6, 0.58], [2987.6, 0.13], [3134.5, 0.35], [3584.5, 0.6], [3881.4, 0.38], [4328.4, 0.33]], x: [[300, 446.9], [596.9, 1193.8], [1643.8, 1790.7], [2090.7, 2240.7], [2837.6, 2987.6], [4181.4, 4328.4], [4628.3, 4778.3], [4928.3, 5525.2], [5672.2, 0]], drs: [[596.9, 1193.8], [4928.3, 5525.2]], mo: [446.9], det: [446.9, 4778.3], sectores: [2090.7, 4031.4], frenadas: [48, 423, 1263, 1533, 1854, 2292, 2529, 2652, 2730, 3087, 3506, 3857, 4325, 4499]},
   miami: {adelanta: [[150, 1], [903.2, 0.32], [2862.7, 0.78], [4669.2, 1]], x: [[753.2, 903.2], [1806.5, 1959.5], [2109.5, 2259.6], [2559.6, 2712.7], [3615.9, 4669.2], [5272.3, 150]], drs: [[3615.9, 4669.2], [5272.3, 150]], mo: [3462.9], det: [3462.9, 5122.3], sectores: [1806.5, 3615.9], frenadas: [150, 321, 429, 915, 1080, 1239, 1371, 2893, 3058, 3217, 3289, 3418, 4666]},
-  monaco: {adelanta: [], x: [[1514.8, 1664.8], [3179.7, 0]], drs: [], mo: [3179.7], det: [], sectores: [1211.9, 2270.8], frenadas: [150, 501, 699, 840, 1092, 1248, 1347, 1431, 2040, 2349, 2517, 2682, 2877, 3009]},
+  monaco: {adelanta: [], x: [[302.9, 452.8], [1514.4, 1664.4], [3178.8, 0]], drs: [], mo: [3179.7], det: [], sectores: [1211.9, 2270.8], frenadas: [150, 501, 699, 840, 1092, 1248, 1347, 1431, 2040, 2349, 2517, 2682, 2877, 3009]},
 };
 const mod = (x: number, m: number) => ((x % m) + m) % m;
 const def = (id: string) => structuredClone(circuit(id).def);
@@ -73,7 +75,9 @@ function mueve(id: string, m: number) {
   while (s + largo(i) <= corte) s += largo(i++);
   const f = (corte - s) / largo(i), q = p[(i + 1) % p.length], meta = [0, 1].map((e) => p[i][e] + (q[e] - p[i][e]) * f);
   d.puntos = [meta, ...p.slice(i + 1), ...p.slice(0, f > 1e-9 ? i + 1 : i)];
-  d.escala = 1; delete d.ancho; delete d.relieve;
+  d.escala = 1; delete d.ancho;
+  if (Array.isArray(d.relieve?.m)) d.relieve = { ...d.relieve, m: d.relieve.m.map((_: number, k: number, a: number[]) => { const x = mod(k - (S / t.length) * a.length, a.length), i0 = Math.floor(x); return a[i0] + (a[(i0 + 1) % a.length] - a[i0]) * (x - i0); }) };
+  if (PERALTES[id]) d.peraltes = PERALTES[id].map((b) => ({ ...b, s0: mod(b.s0 + S, t.length), s1: mod(b.s1 + S, t.length) }));
   d.boxes = { ...d.boxes, entrada: d.boxes.entrada - S, salida: d.boxes.salida + S };
   d.rejilla = (d.rejilla ?? 0) + S;
   return { t: buildTrack(d), S, antes: t };
@@ -141,7 +145,7 @@ test("en carrera, el DRS de México y el Modo X de Miami se abren donde en main,
     const s = benchRace(id, 3, true, false, year) as any, t = s.track as Track, D = desfaseMeta(t), L = t.length, fin = t.ms[t.ms.length - 1];
     assert.ok(t.ms[0].sigue && fin.parte);
     let abiertos = 0, cruces = 0;
-    while (s.leaderLap < 9) {
+    while (s.leaderLap < 9 || (cruces <= 100 && s.leaderLap < 20)) {
       const antes = s.cars.map((c: any) => ({ s: c.s, abierto: c[campo], ruido: c.noise - (c.lapNoise ?? 0), v: c.v, k: c.msK }));
       s.step();
       s.cars.forEach((c: any, i: number) => {
