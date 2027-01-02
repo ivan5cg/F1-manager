@@ -175,7 +175,7 @@ function startQuality() {
 }
 let T, camMode = "circuito", q = startQuality(), prScale = 1;
 let prevSc = null, scRepetido = null; // coche de seguridad: dónde estaba en el paso anterior y el de la repetición
-const prevS = new Map(), prevV = new Map(), prevL = new Map(), labels = new Map();
+const prevS = new Map(), prevV = new Map(), prevL = new Map(), prevPsi = new Map(), labels = new Map();
 
 // ------------------------------------------------------------------ escena
 const glc = opt.canvas;
@@ -7931,16 +7931,20 @@ function updatePoses(dtReal) {
     // lo que se aparta de la trazada: de la simulación (Car.latOff), interpolado como la distancia
     const l0 = prevL.get(c.id), lNow = c.latOff ?? 0;
     p.lat = jump || l0 === undefined ? lNow : l0 + (lNow - l0) * alpha;
+    const psi0 = prevPsi.get(c.id), psiNow = c.psi;
+    p.psiSim = psiNow === undefined ? undefined : (jump || psi0 === undefined ? psiNow : psi0 + (psiNow - psi0) * alpha);
     // la sesión sigue corriendo con bandera roja, aunque su reloj de carrera se pare
     const falta = (1 - alpha) * sess.dt, bx = wreck ? null : boxes().coche(c, p.s, sess.wall - falta, falta);
     if (wreck) boxes().olvida(c.id);
     p.b = bx; p.enBoxes = !!bx && !bx.pista; p.pf = bx ? bx.pf : -1; p.gar = bx ? bx.gar : 0; p.vDib = bx ? bx.v : c.v;
     if (bx) { p.s = bx.s; p.lat += bx.lado; p.pA = bx.pA; p.pB = bx.pB; }
-    // Los cambios de lado que decide el motor pueden coincidir en un solo paso en la primera frenada.
+    // Los cambios de lado de instantáneas antiguas o boxes pasan por suavizaLado; la cinemática 2D de sim ya es C1.
     const dtLat = sess.wall - falta - p.w;
     if (!jump && dtLat >= 0 && dtLat < 0.5) {
-      const meta = p.lat;
-      p.lat = p.latAnterior; suavizaLado(p, meta, dtLat, 0.8);
+      if (psiNow === undefined || bx || Math.abs(p.lat - (p.latAnterior ?? p.lat)) >= 0.25) {
+        const meta = p.lat;
+        p.lat = p.latAnterior; suavizaLado(p, meta, dtLat, 0.8);
+      } else p.latV = 0;
     } else p.latV = 0;
     p.latAnterior = p.lat;
     p.pinchada = ruedaPinchada(c); p.fondo = c.floor;
@@ -8356,6 +8360,7 @@ function placeCars(list, W, kScale = carK(W)) {
       if (kScale < 1.15) { const d = l0 * W_REAL / W - enPlano.l; p.px = enPlano.x + p.sx * d; p.pz = enPlano.z + p.sz * d; }
     }
   }
+  for (const p of list) p.lBaseSim = p.l0;
   if (!replay) {
     for (const p of list) coser(p);
     paralelos.colocar(T, list, W, kScale);
@@ -8367,18 +8372,20 @@ function placeCars(list, W, kScale = carK(W)) {
     p.apoyoDel = cerca ? apoyoEje(p, 1.8, 0.83) * peso : 0;
     p.apoyoTras = cerca ? apoyoEje(p, -1.7, 0.82) * peso : 0;
     if (!replay && !p.rp && !p.enBoxes && (!p.fxK || p.fxK === "lock")) {
-      const lReal = p.l0 * (W_REAL / W);
+      const usaSim = p.psiSim !== undefined;
+      const lMedido = usaSim ? (p.l0 - (p.lBaseSim ?? p.l0)) * (W_REAL / W) : p.l0 * (W_REAL / W);
       const dt = p.w - (p.rumboW ?? -9);
       if (dt > 0.001 && dt < 0.5 && Number.isFinite(p.rumboL)) {
-        const vLatInst = clamp((lReal - p.rumboL) / dt, -12, 12);
+        const vLatInst = clamp((lMedido - p.rumboL) / dt, -12, 12);
         const kLat = 1 - Math.exp(-dt / 0.08);
         p.vLatVisual = (p.vLatVisual ?? 0) + (vLatInst - (p.vLatVisual ?? 0)) * kLat;
       } else if (!(dt >= 0 && dt <= 0.001 && Number.isFinite(p.rumboL))) {
         p.vLatVisual = 0;
       }
-      p.rumboL = lReal; p.rumboW = p.w;
+      p.rumboL = lMedido; p.rumboW = p.w;
       const derivaAnt = p.deriva ?? 0;
-      const deriva = rumboDesplazamiento(p.vLatVisual ?? 0, p.vDib ?? 0, p.enBoxes, p.fxK);
+      const derivaRes = rumboDesplazamiento(p.vLatVisual ?? 0, p.vDib ?? 0, p.enBoxes, p.fxK);
+      const deriva = usaSim ? clamp(p.psiSim + derivaRes, -0.35, 0.35) : derivaRes;
       p.deriva = deriva;
       p.dDeriva = dt > 0.001 && dt < 0.5 ? clamp((deriva - derivaAnt) / dt, -3, 3) : 0;
       if (deriva) {
@@ -10470,7 +10477,7 @@ opt.fase?.("Trazando el circuito");
 yield;
 T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF, tramos);
 W_REAL = T.W_REAL;
-const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } prevSc = sess.scCoche?.s ?? null; };
+const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); prevPsi.set(c.id, c.psi ?? 0); } prevSc = sess.scCoche?.s ?? null; };
 yield;
 yield* buildWorld();
 remember();

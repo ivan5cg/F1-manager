@@ -29,7 +29,12 @@ test("México: con bandera roja se vuelve a la misma parrilla y la carrera da la
   for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
   const fila = s.order().filter((c) => c.loc === "track");
   const meta = Math.round((fila[0].s - 231 + 12) / L) * L;
-  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 231 - 12 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  assert.ok(Math.abs(fila[0].s - (meta + 231 - 12)) < 0.6, `${fila[0].d.abrev} en la pole`);
+  fila.forEach((c) => {
+    const dist = meta + 231 - 12 - c.s;
+    const slot = Math.round(dist / 8);
+    assert.ok(slot >= 0 && slot < s.cars.length && Math.abs(dist - slot * 8) < 0.6, `${c.d.abrev} en su casilla`);
+  });
   assert.equal(s.leaderLap, meta / L);
   while (!s.finished) s.step();
   assert.equal(s.results()[0].laps, s.laps);

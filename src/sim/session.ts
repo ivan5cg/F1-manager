@@ -314,6 +314,8 @@ const SITIO = 2.2, SALE_LADO = 120, SALE_HUECO = 0.6, SALE_DELANTE = 12, SALE_ES
 const LAT_CLOSE = 5.6 * 1.3, LAT_SIDE = 0.4, LAT_YIELD = 0.3, LAT_TAU = 0.7, LAT_MAX = 0.82;
 /** Segundos de antelación con los que se aparta según lo deprisa que se acerca, y lo deprisa que se mueve si va pegado. */
 const LAT_LOOK = 1.4, LAT_TAU_QUICK = 0.18;
+/** Cinemática 2D lateral (rumbo relativo ψ): ángulo máximo normal/salida (rad) y tasa de giro (rad/s). */
+const PSI_MAX = 0.28, PSI_MAX_OFF = 0.42, PSI_RATE = 2.0, PSI_RATE_QUICK = 3.8;
 /**
  * Estela del de delante según el lado (fase 2): a cuántos metros de su eje queda e^-1 del aire sucio (WAKE_DIRTY) y del
  * rebufo (WAKE_TOW, que es más ancho). Justo detrás se lleva todo; a un coche de lado, bastante menos.
@@ -626,6 +628,8 @@ export interface Car {
   offWide?: { side: number; until: number };
   /** Velocidad lateral (m/s, positivo a la derecha). */
   latV?: number;
+  /** Rumbo relativo al eje de la pista (rad, positivo a la derecha): cinemática 2D continua. */
+  psi?: number;
   /** Lado de su casilla en la parrilla (+1 derecha). */
   gridSide?: number;
   cross: number[];
@@ -5053,15 +5057,37 @@ export class Session {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       const prevOff = c.latOff ?? 0;
-      let off = prevOff + (c.latWant! - prevOff) * (c.latQuick ? kq : k);
-      // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
-      if (!isRace) { const paso = (GIRO_LADO * c.v * dt) / wReal; off = clamp(off, prevOff - paso, prevOff + paso); }
+      const want = c.latWant!;
+      const quick = !!c.latQuick;
       c.latQuick = false;
-      c.latOff = off;
-      if (c.loc !== "track") continue;
+      if (c.loc !== "track") {
+        c.psi = 0;
+        c.latOff = prevOff + (want - prevOff) * (quick ? kq : k);
+        continue;
+      }
       const posC = ((c.s % L) + L) % L;
       const piRaw = Math.floor(posC / ds);
       const pi = piRaw < lineLen ? piRaw : lineLen - 1;
+      const hw = wReal * wrArr[pi];
+      const errM = (want - prevOff) * hw;
+      const vEff = Math.max(c.v, 8);
+      const tau = quick ? LAT_TAU_QUICK : LAT_TAU;
+      const look = clamp(vEff * tau, 5, 38);
+      const limPsi = c.offWide ? PSI_MAX_OFF : !isRace ? Math.min(PSI_MAX, 0.15) : PSI_MAX;
+      const psiWant = clamp(Math.atan2(errM, look), -limPsi, limPsi);
+      const maxRate = (quick ? PSI_RATE_QUICK : PSI_RATE) * dt;
+      const psiPrev = c.psi ?? 0;
+      let psi = psiPrev + clamp(psiWant - psiPrev, -maxRate, maxRate);
+      let off = prevOff + (vEff * Math.sin(psi) * dt) / Math.max(2, hw);
+      // Evita micro-oscilaciones alrededor del objetivo cuando el ángulo ya es pequeño
+      if ((prevOff - want) * (off - want) < 0 && Math.abs(psi) < 0.08) {
+        off = want;
+        psi = psiPrev + clamp(0 - psiPrev, -maxRate, maxRate);
+      }
+      // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
+      if (!isRace) { const paso = (GIRO_LADO * c.v * dt) / wReal; off = clamp(off, prevOff - paso, prevOff + paso); }
+      c.psi = psi;
+      c.latOff = off;
       // la trazada de ahora (en mojado, apartada del vértice)
       const ln = lineArr[pi] * this.lineFactorMs(msOfPt[pi]);
       // apartado de la trazada, ya no la sigue del todo
@@ -5071,7 +5097,7 @@ export class Session {
       const nrm = clamp(ln * (1 - (absOff < 0.3 ? absOff / 0.3 : 1) * 0.65) + off, -lim, lim);
       // velocidad lateral (m/s): de ella sale lo fuerte que es un toque
       const latPrev = c.lat ?? 0;
-      c.lat = nrm * wReal * wrArr[pi];
+      c.lat = nrm * hw;
       c.latV = (c.lat - latPrev) / dt;
       // (el que se ha salido ya paga su salida con el tiempo perdido)
       c.offLine = c.offWide ? 0 : Math.abs(nrm - ln);
@@ -5135,6 +5161,7 @@ export class Session {
     const pole = this.track.inside[0] || 1;
     c.gridSide = (i % 2 === 0 ? 1 : -1) * pole;
     c.latOff = c.latWant = c.gridSide * GRID_SIDE;
+    c.psi = 0;
   }
 
   /**
@@ -5526,6 +5553,7 @@ export class Session {
     if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
     c.s = entryAbs;
+    c.psi = 0;
     this.ordenCubrir(c);
     const limite = Math.round(tr.pit.limit * 3.6);
     const kmh = velocidadEntrada(limite, c.d.regularidad, c.push, this.rng.next());
