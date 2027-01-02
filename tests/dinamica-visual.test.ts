@@ -38,7 +38,7 @@ test("una sola rueda se bloquea y las demás siguen girando", () => {
   }
 });
 
-test("rumboDesplazamiento sigue la velocidad lateral y se apaga en boxes, parado o percances", () => {
+test("rumboDesplazamiento sigue la velocidad lateral y se apaga en boxes, parado, curvas cerradas o percances", () => {
   assert.equal(rumboDesplazamiento(5, 60, true, null), 0);
   assert.equal(rumboDesplazamiento(5, 60, false, "crash"), 0);
   assert.equal(rumboDesplazamiento(5, 60, false, "spin"), 0);
@@ -50,16 +50,17 @@ test("rumboDesplazamiento sigue la velocidad lateral y se apaga en boxes, parado
   assert.ok(dDer > 0.05 && dDer < 0.09);
   assert.equal(dIzq, -dDer);
   assert.equal(dLock, dDer);
-  assert.equal(rumboDesplazamiento(50, 15, false, null), 0.28);
-  assert.equal(rumboDesplazamiento(-50, 15, false, null), -0.28);
+  assert.ok(rumboDesplazamiento(2, 20, false, null, 0.05) < rumboDesplazamiento(2, 20, false, null, 0) * 0.4);
+  assert.equal(rumboDesplazamiento(50, 15, false, null), 0.14);
+  assert.equal(rumboDesplazamiento(-50, 15, false, null), -0.14);
 });
 
-test("giroDireccion combina curvatura y cambio de carril dentro de los topes", () => {
+test("giroDireccion combina curvatura (izq +) y cambio de carril (deriva der +) dentro de los topes", () => {
   assert.equal(giroDireccion(0, 0), 0);
-  assert.ok(giroDireccion(0, 0.1) > 0);
-  assert.ok(giroDireccion(0, -0.1) < 0);
-  assert.ok(giroDireccion(0, 0.05, 0.5) > giroDireccion(0, 0.05, 0));
-  assert.equal(giroDireccion(1, 0.3, 1), 0.55);
-  assert.equal(giroDireccion(-1, -0.3, -1), -0.55);
+  assert.ok(giroDireccion(0, 0.1) < 0);
+  assert.ok(giroDireccion(0, -0.1) > 0);
+  assert.ok(giroDireccion(0, 0.05, 0.5) < giroDireccion(0, 0.05, 0));
+  assert.equal(giroDireccion(1, -0.3, -1), 0.55);
+  assert.equal(giroDireccion(-1, 0.3, 1), -0.55);
 });
 
