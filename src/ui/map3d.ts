@@ -67,6 +67,7 @@ import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from 
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { arrSuave as arrSuaveDe, lateralTrazada, buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
+import { variacionTrazada } from "./map3d/trazada";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import * as decorado from "./map3d/decorado";
@@ -7905,7 +7906,8 @@ function latAt(p, s, W, far) {
   // (la trazada de ahora: en mojado, la simulación la aparta del vértice)
   const peso = (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far) * p.pesoLinea;
   const medio = T.medio ? arrSuave(T.medio, s) : W_REAL * arrSuave(T.wr, s);
-  const aparte = clamp((peso - 1) * arrSuave(T.desvioLiso, s) + p.lat * medio, arrSuave(T.margenIzq, s), arrSuave(T.margenDer, s));
+  const micro = (p.pesoVar ?? 0) * (1 - far) * variacionTrazada(p.c.id, p.c.lapTimes?.length ?? 0, s, T.L, arrAt(track.curv, s), Math.max(p.c.tyres?.F?.wear ?? 0, p.c.tyres?.R?.wear ?? 0), p.c.push ?? 2);
+  const aparte = clamp((peso - 1) * arrSuave(T.desvioLiso, s) + p.lat * medio + micro, arrSuave(T.margenIzq, s), arrSuave(T.margenDer, s));
   return lateralTrazada(T, s, W) + (aparte * W) / W_REAL;
 }
 function updatePoses(dtReal) {
@@ -7977,6 +7979,10 @@ function updatePoses(dtReal) {
     } else {
       p.fxLatCur = undefined; p.fxVLat = 0;
     }
+    const libreVar = !p.enBoxes && c.loc === "track" && !p.fxK && !c.maneuver && c.duelDe === undefined && sess.flag === "green" && (c.followGap ?? 99) > 0.45 && !(c.gridSide && p.s - c.gridS < 180);
+    const objVar = libreVar ? 1 : 0;
+    if (p.pesoVar === undefined || jump || !(dtLat >= 0 && dtLat < 0.5)) p.pesoVar = objVar;
+    else if (dtLat > 0) p.pesoVar += (objVar - p.pesoVar) * (1 - Math.exp(-dtLat / 0.8));
     p.tn = tNow; p.w = sess.wall - falta;
     list.push(p);
   }

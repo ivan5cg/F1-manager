@@ -124,3 +124,22 @@ export function trazadaVisual(t: Calzada, tramos: ReturnType<typeof intervalos>[
     desvioLiso: blur(blur(line.map((v, i) => v * medio(i)), 3, n), 3, n),
   };
 }
+
+/**
+ * Pequeña variación lateral determinista (m, derecha +) por piloto y punto de pista para romper
+ * el efecto de «tren clónico». Estrictamente continua en meta al depender solo de `s` (sin saltos
+ * al incrementar `lap`), y acotada en [-0.32, 0.32] m.
+ */
+export function variacionTrazada(carId: number, _lap: number, s: number, L: number, curv: number, wear: number, push: number): number {
+  const len = L > 1 ? L : 5000;
+  const h1 = ((Math.imul(carId + 1, 2654435761) >>> 0) / 4294967296) * 2 * Math.PI;
+  const h2 = ((Math.imul(carId + 17, 2246822519) >>> 0) / 4294967296) * 2 * Math.PI;
+  const onda = Math.sin((2 * Math.PI * s) / len + h1) * 0.14 + Math.sin((2 * Math.PI * s) / (2.7 * len) + h2) * 0.08;
+  // En curva (curv > 0 izquierda, interior = −1): atacando muerde más el vértice; con goma gastada se abre más.
+  const k = Math.tanh(curv / 0.012);
+  const atk = push >= 3 ? -0.10 * Math.min(1, (push - 2) * 0.6) * k : 0;
+  const desg = wear > 0.45 ? 0.12 * Math.min(1, (wear - 0.45) / 0.4) * k : 0;
+  const total = onda + atk + desg;
+  return Math.max(-0.32, Math.min(0.32, total));
+}
+
