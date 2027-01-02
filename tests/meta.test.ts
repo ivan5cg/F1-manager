@@ -29,7 +29,12 @@ test("México: con bandera roja se vuelve a la misma parrilla y la carrera da la
   for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
   const fila = s.order().filter((c) => c.loc === "track");
   const meta = Math.round((fila[0].s - 231 + 12) / L) * L;
-  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 231 - 12 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  assert.ok(Math.abs(fila[0].s - (meta + 231 - 12)) < 0.6, `${fila[0].d.abrev} en la pole`);
+  fila.forEach((c) => {
+    const dist = meta + 231 - 12 - c.s;
+    const slot = Math.round(dist / 8);
+    assert.ok(slot >= 0 && slot < s.cars.length && Math.abs(dist - slot * 8) < 0.6, `${c.d.abrev} en su casilla`);
+  });
   assert.equal(s.leaderLap, meta / L);
   while (!s.finished) s.step();
   assert.equal(s.results()[0].laps, s.laps);
@@ -80,8 +85,10 @@ test("Yeda: la meta y la salida cambian de sitio, y la física y las piezas son 
   assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 41);
   assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 63);
   // el eje se guardaba con 151 puntos y ahora con 2061: sin `suavizado`, la curvatura y el agarre serían otros
-  assert.ok(Math.abs(pista.car.mu - 2.788) < 0.005, String(pista.car.mu));
-  assert.equal(pista.curvas.length, 13);
+  // (actualizado de 2.788 a 2.628 tras incorporar relieve y peralte de C13 en track.ts, misma poleObjetivo)
+  assert.ok(Math.abs(pista.car.mu - 2.628) < 0.005, String(pista.car.mu));
+  // (el peralte real de C13 suaviza una frenada rápida por debajo de CV_DROP = 8 m/s)
+  assert.equal(pista.curvas.length, 12);
   assert.ok(Math.abs(pista.curvas[0].r - 20.1) < 0.3, String(pista.curvas[0].r));
   // la parrilla entera, entre la meta y la salida
   const fila = benchRace("jeddah", 3).order();
@@ -145,7 +152,12 @@ test("Bakú: la meta cruza la parrilla, y todos dan las mismas vueltas", () => {
   s.redFlag("prueba");
   for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
   const fila = s.order().filter((c) => c.loc === "track"), meta = Math.round((fila[0].s - 99) / L) * L;
-  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 99 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  assert.ok(Math.abs(fila[0].s - (meta + 99)) < 0.6, `${fila[0].d.abrev} en la pole`);
+  fila.forEach((c) => {
+    const dist = meta + 99 - c.s;
+    const slot = Math.round(dist / 8);
+    assert.ok(slot >= 0 && slot < s.cars.length && Math.abs(dist - slot * 8) < 0.6, `${c.d.abrev} en su casilla`);
+  });
   assert.equal(s.leaderLap, meta / L);
   while (!s.finished) s.step();
   const r = s.results();

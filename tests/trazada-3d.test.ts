@@ -5,7 +5,7 @@ import { CIRCUITS } from "../src/ui/data";
 import { intervalos, type medirCalzada } from "../src/ui/map3d/conjunto";
 import { tramosMonza } from "../src/ui/map3d/monza";
 import { arrSuave, buildTrackData, lateralCoche, sitioCoche, suavizaLado } from "../src/ui/map3d/trazado";
-import { MEDIO_COCHE } from "../src/ui/map3d/trazada";
+import { MEDIO_COCHE, variacionTrazada } from "../src/ui/map3d/trazada";
 import { Paralelos } from "../src/ui/map3d/paralelos";
 import { chispasFondo, puntoDeToque, ruedaPinchada } from "../src/ui/map3d/danos";
 
@@ -231,3 +231,28 @@ test("el coche no da volantazos entre muestra y muestra en los quiebros del eje"
   }
   assert.ok(peor < 7, `gira ${peor.toFixed(1)}° en un metro, en ${donde} m`);
 });
+
+test("variacionTrazada es determinista, continua en meta, diferente por piloto y sensible a push/desgaste", () => {
+  const L = 5000;
+  const a1 = variacionTrazada(1, 0, 1200, L, 0, 0.1, 2);
+  const a2 = variacionTrazada(1, 0, 1200, L, 0, 0.1, 2);
+  const b = variacionTrazada(2, 0, 1200, L, 0, 0.1, 2);
+  assert.equal(a1, a2);
+  assert.notEqual(a1, b);
+  // Continuidad al cruzar la meta (L - 0.1 vs L + 0.1, aunque lap suba)
+  const antesMeta = variacionTrazada(3, 0, L - 0.1, L, 0, 0.2, 2);
+  const trasMeta = variacionTrazada(3, 1, L + 0.1, L, 0, 0.2, 2);
+  assert.ok(Math.abs(trasMeta - antesMeta) < 0.002, `salto en meta: ${Math.abs(trasMeta - antesMeta)}`);
+  // Acotación en todos los casos
+  for (let id = 0; id < 22; id++) for (const curv of [-0.04, 0, 0.04]) for (const wear of [0, 0.95]) for (const push of [0, 4]) {
+    const v = variacionTrazada(id, id, id * 250, L, curv, wear, push);
+    assert.ok(Math.abs(v) <= 0.320001, `fuera de cota: ${v}`);
+  }
+  // En curva a izquierdas (curv > 0, interior negativo): atacar muerde dentro; desgaste abre fuera
+  const normal = variacionTrazada(4, 1, 800, L, 0.025, 0.1, 2);
+  const ataca = variacionTrazada(4, 1, 800, L, 0.025, 0.1, 4);
+  const gastada = variacionTrazada(4, 1, 800, L, 0.025, 0.9, 2);
+  assert.ok(ataca < normal, "atacando se acerca al vértice interior");
+  assert.ok(gastada > normal, "con goma gastada se abre hacia fuera");
+});
+

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "../src/ui/map3d/dinamicaVisual";
+import { apoyoPiano, avanzaRueda, giroDireccion, giroGrabado, planoDuelo, recorridoBuje, rumboDesplazamiento } from "../src/ui/map3d/dinamicaVisual";
 
 test("el apoyo termina al salir del piano y cambia de lado con el coche", () => {
   const apoyo = (l: number) => apoyoPiano(l, 6, 0.83, 1, 0.075, 1);
@@ -37,3 +37,29 @@ test("una sola rueda se bloquea y las demás siguen girando", () => {
     assert.equal(avanzaRueda(1, 0, w, -1), 1);
   }
 });
+
+test("rumboDesplazamiento sigue la velocidad lateral y se apaga en boxes, parado o percances", () => {
+  assert.equal(rumboDesplazamiento(5, 60, true, null), 0);
+  assert.equal(rumboDesplazamiento(5, 60, false, "crash"), 0);
+  assert.equal(rumboDesplazamiento(5, 60, false, "spin"), 0);
+  assert.equal(rumboDesplazamiento(5, 60, false, "off"), 0);
+  assert.equal(rumboDesplazamiento(5, 2, false, null), 0);
+  const dDer = rumboDesplazamiento(4, 60, false, null);
+  const dIzq = rumboDesplazamiento(-4, 60, false, null);
+  const dLock = rumboDesplazamiento(4, 60, false, "lock");
+  assert.ok(dDer > 0.05 && dDer < 0.09);
+  assert.equal(dIzq, -dDer);
+  assert.equal(dLock, dDer);
+  assert.equal(rumboDesplazamiento(50, 15, false, null), 0.28);
+  assert.equal(rumboDesplazamiento(-50, 15, false, null), -0.28);
+});
+
+test("giroDireccion combina curvatura y cambio de carril dentro de los topes", () => {
+  assert.equal(giroDireccion(0, 0), 0);
+  assert.ok(giroDireccion(0, 0.1) > 0);
+  assert.ok(giroDireccion(0, -0.1) < 0);
+  assert.ok(giroDireccion(0, 0.05, 0.5) > giroDireccion(0, 0.05, 0));
+  assert.equal(giroDireccion(1, 0.3, 1), 0.55);
+  assert.equal(giroDireccion(-1, -0.3, -1), -0.55);
+});
+

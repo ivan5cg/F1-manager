@@ -183,7 +183,7 @@ export function tandasPendientes(sess: Session, c: Car): Stint[] {
 export function undercutFase(sess: Session, rival: Car): "parado" | "pronto" | "abierto" {
   if (rival.loc === "pit") return "parado";
   if (rival.stops > 0 && sess.lapsDone(rival) - rival.lastPitLap <= 2) return "parado";
-  return (rival.tyres?.laps ?? 99) <= 2 ? "pronto" : "abierto";
+  return rival.stops === 0 && (rival.tyres?.laps ?? 99) <= 2 ? "pronto" : "abierto";
 }
 
 /** El de detrás para ahora y tú respondes en la vuelta siguiente: ¿te pasa? (y lo mismo al revés con el de delante). */

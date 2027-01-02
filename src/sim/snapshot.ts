@@ -31,7 +31,7 @@ const SKIP_SESS = new Set([
   "_suWk0", "_suV0", "_suWk1", "_suV1",
   "_rainClock", "_rainAvg", "_rainMax",
   "_suEa", "_suEr", "_suPen", "_msT", "_msGrip", "_msHasSu", "_msTrim",
-  "_onPos", "_latDt", "_latK", "_latKq",
+  "_onPos", "_latDt", "_latK", "_latKq", "_vStep0", "_obs",
   "rng", "weather", "water", "waterOff", "hidden", "parts", "breaks", "tRef", "secStart", "windAir", "setupK", "onTrack", "breatheMap", "drsTime", "moTime", "launchClear", "ersIn", "ersOut", "trimW", "cornerW", "neutralCap", "topTeam", "bandShare", "_cvDec", "_cvReact", "_meanAccess",
 ]);
 // campos de cada coche que son referencias a otros objetos

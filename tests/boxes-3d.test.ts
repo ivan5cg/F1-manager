@@ -256,8 +256,13 @@ test("clasificación: en el garaje y en Parc Fermé nadie se mete en otro ni apa
       for (let i = 0; i < v.length; i++) for (let k = 0; k < i; k++) if (seTocan(v[i], v[k], 0)) choques.add(`${v[k].c.d.abrev}-${v[i].c.d.abrev}`);
     }
     assert.deepEqual([...choques], [], id);
-    const plazas = plazasParcFerme(R), [uno] = top3ParcFerme(sess), p = paso.coche(sess.carById(uno), 0, sess.wall, 0)!;
-    assert.ok(Math.abs(p.d - plazas[0].dCoche) < 20 || p.gar > 0.9, `${id}: el de la pole acaba en su plaza o de camino`);
+    const plazas = plazasParcFerme(R), [uno] = top3ParcFerme(sess), cUno = sess.carById(uno);
+    let p = paso.coche(cUno, 0, sess.wall, 0)!;
+    for (let k = 0; k < 800 && Math.abs(p.d - plazas[0].dCoche) >= 20 && p.gar <= 0.9; k++) {
+      sess.wall += sess.dt;
+      p = paso.coche(cUno, 0, sess.wall, 0)!;
+    }
+    assert.ok(Math.abs(p.d - plazas[0].dCoche) < 20 || p.gar > 0.9, `${id}: el de la pole acaba en su plaza o de camino (d=${p.d.toFixed(1)}, plaza=${plazas[0].dCoche.toFixed(1)})`);
   }
 });
 

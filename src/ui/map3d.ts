@@ -17,7 +17,7 @@
 import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "./map3d/climaVisual";
-import { apoyoPiano, avanzaRueda, giroGrabado, planoDuelo, recorridoBuje } from "./map3d/dinamicaVisual";
+import { apoyoPiano, avanzaRueda, giroDireccion, giroGrabado, planoDuelo, recorridoBuje, rumboDesplazamiento } from "./map3d/dinamicaVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico, seTocanPlantas } from "./geometriaVisual";
 import * as THREE from "three";
 import { hundirTerreno } from "./map3d/hundirTerreno";
@@ -67,6 +67,8 @@ import { HOLGURA_GOLPE, calculaAccidente, danoAccidente, piezasAccidente } from 
 import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { arrSuave as arrSuaveDe, lateralTrazada, buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
+import { variacionTrazada } from "./map3d/trazada";
+import { compuestoActual, desgasteMax as desgasteMaxCoche, enCalleBoxesVisual, enGarajeVisual, enPistaVisual } from "./map3d/estadoVisual";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import * as decorado from "./map3d/decorado";
@@ -173,7 +175,7 @@ function startQuality() {
 }
 let T, camMode = "circuito", q = startQuality(), prScale = 1;
 let prevSc = null, scRepetido = null; // coche de seguridad: dónde estaba en el paso anterior y el de la repetición
-const prevS = new Map(), prevV = new Map(), prevL = new Map(), labels = new Map();
+const prevS = new Map(), prevV = new Map(), prevL = new Map(), prevPsi = new Map(), labels = new Map();
 
 // ------------------------------------------------------------------ escena
 const glc = opt.canvas;
@@ -7605,7 +7607,7 @@ function record(list, W) {
   for (const p of list) cars.set(p.c.id, [
     p.s,
     p.l0 / (W * arrAt(T.wr, p.s)),
-    p.yaw || 0,
+    (p.yaw || 0) + (p.deriva || 0),
     FX_CODE[p.fxK] || 0,
     p.fxTau || 0,
     p.gnd || 0,
@@ -7794,7 +7796,7 @@ function startReplay(uidOrCarId, onEnd) {
     paused: false,
     teleCam: new THREE.Vector3(q.x + q.rx * out, q.y + alt, q.z + q.rz * out),
     followPos: null,
-    directo: replay?.directo ?? Array.from(pose.values(), (p) => ({ p, acc: p.acc, roll: p.roll, kap: p.kap, spin: p.spin, spinD: p.spinD, spinI: p.spinI, brk: p.brk, fxW: p.fxW, fxSide: p.fxSide, fxH: p.fxH, sGolpe: p.sGolpe, wing: p.wing, enPista: p.enPista, impactPitch: p.impactPitch })),
+    directo: replay?.directo ?? Array.from(pose.values(), (p) => ({ p, acc: p.acc, roll: p.roll, kap: p.kap, spin: p.spin, spinD: p.spinD, spinI: p.spinI, brk: p.brk, fxW: p.fxW, fxSide: p.fxSide, fxH: p.fxH, sGolpe: p.sGolpe, wing: p.wing, enPista: p.enPista, impactPitch: p.impactPitch, deriva: p.deriva, dDeriva: p.dDeriva })),
   };
   resetReplayFx();
   repEl.hidden = false; camSnap = true; updRepUi();
@@ -7905,7 +7907,8 @@ function latAt(p, s, W, far) {
   // (la trazada de ahora: en mojado, la simulación la aparta del vértice)
   const peso = (sess.lineFactor ? sess.lineFactor(s) : 1) * (1 - 0.45 * far) * p.pesoLinea;
   const medio = T.medio ? arrSuave(T.medio, s) : W_REAL * arrSuave(T.wr, s);
-  const aparte = clamp((peso - 1) * arrSuave(T.desvioLiso, s) + p.lat * medio, arrSuave(T.margenIzq, s), arrSuave(T.margenDer, s));
+  const micro = (p.pesoVar ?? 0) * (1 - far) * variacionTrazada(p.c.id, p.c.lapTimes?.length ?? 0, s, T.L, arrAt(track.curv, s), Math.max(p.c.tyres?.F?.wear ?? 0, p.c.tyres?.R?.wear ?? 0), p.c.push ?? 2);
+  const aparte = clamp((peso - 1) * arrSuave(T.desvioLiso, s) + p.lat * medio + micro, arrSuave(T.margenIzq, s), arrSuave(T.margenDer, s));
   return lateralTrazada(T, s, W) + (aparte * W) / W_REAL;
 }
 function updatePoses(dtReal) {
@@ -7917,8 +7920,8 @@ function updatePoses(dtReal) {
     // un coche que se ha estrellado se queda un rato donde acabó
     const wreck = c.loc === "out" && c.fx?.k === "crash" && tNow - reloj.de(c.fx.t) < WRECK_T;
     // en el garaje: los de libres y clasificación que no están en pista y los que han abandonado por avería
-    const inGarage = c.loc === "garage" || (c.loc === "out" && !wreck && c.fx?.k !== "crash");
-    const lane = c.loc === "lane_out" || c.loc === "lane_in", fin = c.loc === "fin" && isFinite(c.finishT);
+    const inGarage = enGarajeVisual(c, wreck);
+    const lane = enCalleBoxesVisual(c), fin = c.loc === "fin" && isFinite(c.finishT);
     if (!visible(c) && !wreck && !inGarage && !lane && !fin) { pose.delete(c.id); continue; }
     let p = pose.get(c.id);
     if (!p) { p = mkS(); p.c = c; p.lat = 0; p.latV = 0; p.acc = 0; p.roll = 0; p.vAnt = c.v; pose.set(c.id, p); }
@@ -7928,20 +7931,24 @@ function updatePoses(dtReal) {
     // lo que se aparta de la trazada: de la simulación (Car.latOff), interpolado como la distancia
     const l0 = prevL.get(c.id), lNow = c.latOff ?? 0;
     p.lat = jump || l0 === undefined ? lNow : l0 + (lNow - l0) * alpha;
+    const psi0 = prevPsi.get(c.id), psiNow = c.psi;
+    p.psiSim = psiNow === undefined ? undefined : (jump || psi0 === undefined ? psiNow : psi0 + (psiNow - psi0) * alpha);
     // la sesión sigue corriendo con bandera roja, aunque su reloj de carrera se pare
     const falta = (1 - alpha) * sess.dt, bx = wreck ? null : boxes().coche(c, p.s, sess.wall - falta, falta);
     if (wreck) boxes().olvida(c.id);
     p.b = bx; p.enBoxes = !!bx && !bx.pista; p.pf = bx ? bx.pf : -1; p.gar = bx ? bx.gar : 0; p.vDib = bx ? bx.v : c.v;
     if (bx) { p.s = bx.s; p.lat += bx.lado; p.pA = bx.pA; p.pB = bx.pB; }
-    // Los cambios de lado que decide el motor pueden coincidir en un solo paso en la primera frenada.
+    // Los cambios de lado de instantáneas antiguas o boxes pasan por suavizaLado; la cinemática 2D de sim ya es C1.
     const dtLat = sess.wall - falta - p.w;
     if (!jump && dtLat >= 0 && dtLat < 0.5) {
-      const meta = p.lat;
-      p.lat = p.latAnterior; suavizaLado(p, meta, dtLat, 0.8);
+      if (psiNow === undefined || bx || Math.abs(p.lat - (p.latAnterior ?? p.lat)) >= 0.25) {
+        const meta = p.lat;
+        p.lat = p.latAnterior; suavizaLado(p, meta, dtLat, 0.8);
+      } else p.latV = 0;
     } else p.latV = 0;
     p.latAnterior = p.lat;
     p.pinchada = ruedaPinchada(c); p.fondo = c.floor;
-    p.wing = c.wing ?? 0; p.enPista = c.loc === "track" ? 1 : 0; p.impactPitch = 0;
+    p.wing = c.wing ?? 0; p.enPista = enPistaVisual(c) ? 1 : 0; p.impactPitch = 0;
     // En la parrilla manda la casilla de salida, aunque la trazada de la recta pase por un borde.
     p.pesoLinea = (1 - Math.min(1, Math.abs(p.lat))) * (c.gridSide ? sstep(0, 120, p.s - c.gridS) : 1);
     // el compuesto que traía: la simulación cambia el juego al acabar el servicio
@@ -7977,6 +7984,10 @@ function updatePoses(dtReal) {
     } else {
       p.fxLatCur = undefined; p.fxVLat = 0;
     }
+    const libreVar = !p.enBoxes && c.loc === "track" && !p.fxK && !c.maneuver && c.duelDe === undefined && sess.flag === "green" && (c.followGap ?? 99) > 0.45 && !(c.gridSide && p.s - c.gridS < 180);
+    const objVar = libreVar ? 1 : 0;
+    if (p.pesoVar === undefined || jump || !(dtLat >= 0 && dtLat < 0.5)) p.pesoVar = objVar;
+    else if (dtLat > 0) p.pesoVar += (objVar - p.pesoVar) * (1 - Math.exp(-dtLat / 0.8));
     p.tn = tNow; p.w = sess.wall - falta;
     list.push(p);
   }
@@ -8065,8 +8076,8 @@ function juntaToques(list, W) {
     if (q && !q.enBoxes && q.c.loc === "track" && Number.isFinite(q.l0) && Number.isFinite(p.l0)) {
       let ds = mod(q.s - p.s + T.L / 2, T.L) - T.L / 2;
       const dl = (q.l0 - p.l0) * W_REAL / W;
-      if (ds > 4.6 && ds < 32) {
-        quiereS = Math.min(24, Math.max(0, ds - 5.45)) * cerca; p.tocaCon = otro;
+      if (ds > 4.6 && ds < 8.5) {
+        quiereS = Math.min(2.5, Math.max(0, ds - 5.45)) * cerca; p.tocaCon = otro;
         // si hay otro coche en medio, hasta él y no más
         for (const x of list) if (x !== p && x !== q && !x.enBoxes) {
           const d = mod(x.s - p.s + T.L / 2, T.L) - T.L / 2;
@@ -8093,6 +8104,10 @@ function sigueRodando(p, meta, v, vPunta) {
   if (!(dt >= 0 && dt < 0.5)) p.fxResto = 0;
   else if (dt > 0) {
     const falta = meta - p.fxSDib;
+    if (p.fxResto === 0 && Math.abs(falta) < 0.8 && meta >= p.fxSDib) {
+      p.s = meta; p.fxSDib = meta; p.fxSW = p.w;
+      return meta;
+    }
     p.fxResto = Math.abs(falta) > 90 ? 0 : p.fxSDib + clamp(v + (falta - v * dt) / 0.7, 0.03 * vPunta, Math.max(1.12 * vPunta, v + 6)) * dt - meta;
   }
   if (Math.abs(p.fxResto) < 0.05) p.fxResto = 0;
@@ -8182,25 +8197,16 @@ function apoyoEje(p, x, via) {
   return apoyoPiano(lateral, borde, via, ancho, arrAt(ladoP ? T.kHP : T.kHO, s), (ladoP ? T.kStyleP : T.kStyleO)[i]);
 }
 
-/** Los que están parados o cruzados y hay que rodear: accidentados (hasta que la grúa los levanta) y trompos. */
+/** Accidentados cuya trayectoria visual (accidenteDe) puede diferir de c.lat. Los trompos ya se esquivan en sim. */
 function obstaculos(list, W) {
   const r = [], e = W_REAL / W;
   for (const p of list) {
-    const crash = p.fxK === "crash";
-    if (p.rp || !Number.isFinite(p.l0) || p.wL0 !== W || !(crash ? p.fxTau < 72 : p.fxK === "spin" && p.fxTau < (p.fxPierde ?? 0) * 0.9)) continue;
+    if (p.fxK !== "crash" || p.rp || !Number.isFinite(p.l0) || p.wL0 !== W || !(p.fxTau < 72)) continue;
     const l = p.l0 * e, yaw = p.yaw || 0, co = Math.abs(Math.cos(yaw)), se = Math.abs(Math.sin(yaw)), ancho = 0.95 * co + 2.7 * se;
     const o = { id: p.c.id, s: p.s, medio: 2.7 * co + 0.95 * se, min: l - ancho, max: l + ancho, paso: 1 };
-    if (!crash) {
-      // acabará por fuera (fxSide), así que se le pasa por dentro, salvo que ahora mismo no quepa nadie
-      const der = lateralDe(T, p.s, 1, W_REAL) - o.max, izq = o.min - lateralDe(T, p.s, -1, W_REAL), [dentro, fuera] = p.fxSide > 0 ? [izq, der] : [der, izq];
-      o.paso = (dentro < 1.6 && fuera > dentro + 1 ? 1 : -1) * (p.fxSide || 1);
-    } else {
-      // el lado con más sitio donde se queda parado, para no cambiar de idea mientras resbala
-      const a = accidenteDe(p.c), fin = a.en(a.dura), s = p.sGolpe + fin.ds;
-      o.paso = lateralDe(T, s, 1, W_REAL) - fin.l > fin.l - lateralDe(T, s, -1, W_REAL) ? 1 : -1;
-      // y, si se puede, sitio para los comisarios
-      if (p.fxTau > 6 && p.fxTau < 60) { if (o.paso > 0) o.max += 1.1; else o.min -= 1.1; }
-    }
+    const a = accidenteDe(p.c), fin = a.en(a.dura), s = p.sGolpe + fin.ds;
+    o.paso = lateralDe(T, s, 1, W_REAL) - fin.l > fin.l - lateralDe(T, s, -1, W_REAL) ? 1 : -1;
+    if (p.fxTau > 6 && p.fxTau < 60) { if (o.paso > 0) o.max += 1.1; else o.min -= 1.1; }
     r.push(o);
   }
   return r;
@@ -8345,6 +8351,7 @@ function placeCars(list, W, kScale = carK(W)) {
       if (kScale < 1.15) { const d = l0 * W_REAL / W - enPlano.l; p.px = enPlano.x + p.sx * d; p.pz = enPlano.z + p.sz * d; }
     }
   }
+  for (const p of list) p.lBaseSim = p.l0;
   if (!replay) {
     for (const p of list) coser(p);
     paralelos.colocar(T, list, W, kScale);
@@ -8355,6 +8362,34 @@ function placeCars(list, W, kScale = carK(W)) {
     const peso = cerca ? clamp((1.15 - kScale) / 0.15, 0, 1) : 0;
     p.apoyoDel = cerca ? apoyoEje(p, 1.8, 0.83) * peso : 0;
     p.apoyoTras = cerca ? apoyoEje(p, -1.7, 0.82) * peso : 0;
+    if (!replay && !p.rp && !p.enBoxes && (!p.fxK || p.fxK === "lock")) {
+      const usaSim = p.psiSim !== undefined;
+      const lMedido = usaSim ? (p.l0 - (p.lBaseSim ?? p.l0)) * (W_REAL / W) : p.l0 * (W_REAL / W);
+      const dt = p.w - (p.rumboW ?? -9);
+      if (dt > 0.001 && dt < 0.5 && Number.isFinite(p.rumboL)) {
+        const vLatInst = clamp((lMedido - p.rumboL) / dt, -12, 12);
+        const kLat = 1 - Math.exp(-dt / 0.08);
+        p.vLatVisual = (p.vLatVisual ?? 0) + (vLatInst - (p.vLatVisual ?? 0)) * kLat;
+      } else if (!(dt >= 0 && dt <= 0.001 && Number.isFinite(p.rumboL))) {
+        p.vLatVisual = 0;
+      }
+      p.rumboL = lMedido; p.rumboW = p.w;
+      const derivaAnt = p.deriva ?? 0;
+      const derivaRes = rumboDesplazamiento(p.vLatVisual ?? 0, p.vDib ?? 0, p.enBoxes, p.fxK);
+      const deriva = usaSim ? clamp(p.psiSim + derivaRes, -0.35, 0.35) : derivaRes;
+      p.deriva = deriva;
+      p.dDeriva = dt > 0.001 && dt < 0.5 ? clamp((deriva - derivaAnt) / dt, -3, 3) : 0;
+      if (deriva) {
+        const cD = Math.cos(deriva), sD = Math.sin(deriva);
+        const nfx = p.fx * cD + p.sx * sD, nfz = p.fz * cD + p.sz * sD;
+        const nsx = p.sx * cD - p.fx * sD, nsz = p.sz * cD - p.fz * sD;
+        const hl = Math.hypot(nsx, nsz) || 1;
+        p.fx = nfx; p.fz = nfz;
+        p.sx = nsx / hl; p.sz = nsz / hl;
+      }
+    } else if (!replay) {
+      p.deriva = 0; p.dDeriva = 0; p.vLatVisual = 0; p.rumboL = NaN;
+    }
   }
   return far;
 }
@@ -9778,7 +9813,7 @@ function draw3d(dt, now) {
   for (const p of list) {
     const c = p.c;
     const vCar = p.vDib ?? 0;
-    const onTrack = replay ? (p.enPista ?? (p.enBoxes ? 0 : 1)) : (c.loc === "track" ? 1 : 0);
+    const onTrack = replay ? (p.enPista ?? (p.enBoxes ? 0 : 1)) : (enPistaVisual(c) ? 1 : 0);
     const wingDmg = replay ? (p.wing ?? 0) : c.wing;
     // base del coche: delante, lado y arriba, con cabeceo al frenar o acelerar y balanceo en curva
     let fx = p.fx, fy = p.fy, fz = p.fz, rx = p.sx, ry = 0, rz = p.sz;
@@ -9836,15 +9871,15 @@ function draw3d(dt, now) {
     const colC = _col.set(c.team.color);
     if (hi >= 0) { carsHi.setMatrixAt(hi, m4); carsHi.setColorAt(hi, colC); }
     else if (lo >= 0) { cars.setMatrixAt(lo, m4); cars.setColorAt(lo, colC); }
-    const giroObjetivo = clamp(Math.atan(3.5 * p.kap) * 1.6, -0.55, 0.55);
+    const giroObjetivo = giroDireccion(p.kap, p.deriva ?? 0, p.dDeriva ?? 0);
     // Las manos y las ruedas delanteras comparten el ángulo incluso al cambiar de cámara.
     const steer = p.direccion = replay || p.direccion === undefined ? giroObjetivo
       : p.direccion + (giroObjetivo - p.direccion) * (1 - Math.exp(-Math.max(0, p.simDt) / 0.055));
     const brkT = onTrack ? clamp((-p.acc - 10) / 26, 0, 1) : 0;
     p.brk = p.brk === undefined ? brkT : p.brk + (brkT - p.brk) * (1 - Math.exp(-dt / 0.18));
-    _col.set(COMPOUND[c.tyres?.c] || "#888888");
+    _col.set(COMPOUND[compuestoActual(c)] || "#888888");
     const spd01 = clamp(vCar / 85, 0, 1);
-    const desgasteMax = Math.max(c.tyres?.F?.wear ?? 0, c.tyres?.R?.wear ?? 0);
+    const desgasteMax = desgasteMaxCoche(c);
     const i3 = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), miL = track.msOfPoint[i3];
     const desvio = p.rp ? p.rp.l - T.line[i3] : p.lat;
     const wet = onTrack ? aguaBajoCoche(sess.water[miL], sess.waterOff[miL], desvio) : 0;
@@ -10433,7 +10468,7 @@ opt.fase?.("Trazando el circuito");
 yield;
 T = buildTrackData(track, track.id, opt.env, pitCalibrado ?? PIT_OFF, tramos);
 W_REAL = T.W_REAL;
-const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); } prevSc = sess.scCoche?.s ?? null; };
+const remember = () => { for (const c of sess.cars) { prevS.set(c.id, c.s); prevV.set(c.id, c.v); prevL.set(c.id, c.latOff ?? 0); prevPsi.set(c.id, c.psi ?? 0); } prevSc = sess.scCoche?.s ?? null; };
 yield;
 yield* buildWorld();
 remember();

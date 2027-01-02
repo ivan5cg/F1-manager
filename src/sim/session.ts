@@ -203,6 +203,8 @@ const NEUTRAL_LAP = { vsc: 1.26, sc: 1.35, chase: 1.06 };
 const SC_JOIN = 1, SC_JOIN_EASE = 1.5;
 /** Con el coche de seguridad, lo que se frena y se acelera como mucho al cambiar de tope (m/s²). */
 const SC_BRAKE = 30, SC_ACCEL = 15;
+/** Límites físicos continuos en pista (m/s²): frenada fuerte (~5,9 g) y aceleración máxima (~2,0 g). */
+const PHYS_BRAKE = 58, PHYS_ACCEL = 20;
 /**
  * Gomas detrás del coche de seguridad: la energía que se les mete rodando (frente a la de carrera) y, si se calientan con
  * eses, frenazos y acelerones, los grados de más, cuánto más se gastan y la gasolina frente a la vuelta de carrera. La
@@ -312,6 +314,11 @@ const SITIO = 2.2, SALE_LADO = 120, SALE_HUECO = 0.6, SALE_DELANTE = 12, SALE_ES
 const LAT_CLOSE = 5.6 * 1.3, LAT_SIDE = 0.4, LAT_YIELD = 0.3, LAT_TAU = 0.7, LAT_MAX = 0.82;
 /** Segundos de antelación con los que se aparta según lo deprisa que se acerca, y lo deprisa que se mueve si va pegado. */
 const LAT_LOOK = 1.4, LAT_TAU_QUICK = 0.18;
+/** Cinemática 2D lateral (rumbo relativo ψ): ángulo máximo normal/salida (rad) y tasa de giro (rad/s). */
+const PSI_MAX = 0.28, PSI_MAX_OFF = 0.42, PSI_RATE = 2.0, PSI_RATE_QUICK = 3.8;
+/** Límites físicos laterales en pista: velocidad (m/s) y aceleración (m/s²) normal, rápida y en salida de pista. */
+const LAT_VMAX = 4.2, LAT_VMAX_QUICK = 6.5, LAT_VMAX_OFF = 14;
+const LAT_ACCEL = 9, LAT_ACCEL_QUICK = 16, LAT_ACCEL_OFF = 24;
 /**
  * Estela del de delante según el lado (fase 2): a cuántos metros de su eje queda e^-1 del aire sucio (WAKE_DIRTY) y del
  * rebufo (WAKE_TOW, que es más ancho). Justo detrás se lleva todo; a un coche de lado, bastante menos.
@@ -624,6 +631,8 @@ export interface Car {
   offWide?: { side: number; until: number };
   /** Velocidad lateral (m/s, positivo a la derecha). */
   latV?: number;
+  /** Rumbo relativo al eje de la pista (rad, positivo a la derecha): cinemática 2D continua. */
+  psi?: number;
   /** Lado de su casilla en la parrilla (+1 derecha). */
   gridSide?: number;
   cross: number[];
@@ -1096,6 +1105,8 @@ export class Session {
   private _msHasSu = false;
   private _msTrim = 0;
   private _onPos: Float64Array = new Float64Array(0);
+  private _vStep0: Float64Array = new Float64Array(0);
+  private _obs: Car[] = [];
   private _latDt = -1;
   private _latK = 0;
   private _latKq = 0;
@@ -2963,6 +2974,9 @@ export class Session {
     else if (phName === "cool") { phSpeed = 0.8; phEnergy = 0.55; }
     else if (phName === "in") { phSpeed = 0.84; phEnergy = 0.6; }
     const vRefPi = tr.vref[pi];
+    const vPrev = c.v;
+    if (this._vStep0.length <= c.id) this._vStep0 = new Float64Array(Math.max(this.cars.length + 4, c.id + 4));
+    this._vStep0[c.id] = vPrev;
     let v = vRefPi * (this.tRef[msI] / t) * phSpeed;
     // libres/clasificación: en la vuelta de salida se levanta para abrir hueco con el de delante
     // (o para quedarse a rebufo en Monza), sin arriesgarse a no llegar a la bandera
@@ -2976,7 +2990,8 @@ export class Session {
       }
     }
 
-    if (isRace && this.launching(c)) {
+    const launching = isRace && this.launching(c);
+    if (launching) {
       // salida parada: cada uno reacciona y tracciona distinto (piloto, compuesto y agua)
       const la = c.launch ?? { react: 0, k: 1 };
       if (this.flag === "green" && this.t - this.launchT < la.react) v = 0;
@@ -3035,13 +3050,24 @@ export class Session {
     // en un duelo: la frenada, el radio y la salida de cada uno
     let geo = 1;
     if (c.maneuver?.duel || c.duelDe !== undefined) { const d = this.duelSpeed(c, pos, pi); v *= d.k; geo = d.geo; }
-    let move = v * dt * geo;
     if (c.delay > 0) {
       // al que le están adelantando en una maniobra, el tiempo que pierde se le reparte más (van un rato en paralelo)
       const lose = Math.min(c.delay, dt * (c.passedIn ? MV_DELAY_RATE : 0.6));
       c.delay -= lose;
-      move *= 1 - lose / dt;
+      v *= 1 - lose / dt;
     }
+    if (c.maneuver?.touch) {
+      const aT = this.carById(c.maneuver.a);
+      if (aT.loc === "track") {
+        let relT = (((c.s - aT.s) % L) + L) % L;
+        if (relT > L / 2) relT -= L;
+        if (relT < -CAR_LEN * 0.6 && relT > -22 && v < aT.v + 3) v = Math.max(v, aT.v + 3);
+      }
+    }
+    if (vPrev > 0 && !launching && !(c.gridAt !== undefined && this.gridForm) && !(c.redQ && this.trainHold && !c.unlap)) {
+      v = clamp(v, Math.max(v > 0 ? 1 : 0, vPrev - PHYS_BRAKE * dt), vPrev + PHYS_ACCEL * dt);
+    }
+    const move = v * dt * geo;
     c.v = v;
     const oldS = c.s;
     c.s += move;
@@ -4088,6 +4114,7 @@ export class Session {
       // Vuelta 0: NO sumar + this.L para evitar salir con una vuelta de ventaja
       c.s = this.track.pit.exit;
       c.v = this.track.pit.limit;
+      this.salidaBoxesPos(c, SALE_APARTADO);
       c.msK = this.msIndexAt(c.s);
       c.lapStart = 0;
       c.pitOutT = this.t;
@@ -4125,10 +4152,25 @@ export class Session {
       c.lane = undefined;
       const base = (Math.floor(Math.max(0, c.s) / this.L) + 1) * this.L;
       c.s = base + this.track.pit.exit;
+      c.v = this.track.pit.limit;
+      this.salidaBoxesPos(c, SALE_APARTADO);
       c.msK = Math.floor(c.s / this.L) * this.N + this.msIndexAt(c.s);
       c.lapStart = 0;
       c.lapValid = true;
     } else this.toGarage(c);
+  }
+
+  /** Alinea estado lateral, rumbo y velocidad al reincorporarse desde el pit-lane. */
+  private salidaBoxesPos(c: Car, fracLado: number) {
+    const tr = this.track;
+    const ps1 = (tr.def.boxes.ladoSalida ?? tr.def.boxes.lado) === "izquierda" ? -1 : 1;
+    const off = ps1 * fracLado;
+    c.latOff = off;
+    c.latWant = off;
+    c.psi = 0;
+    const pos = ((c.s % this.L) + this.L) % this.L;
+    const pi = Math.min(tr.wr.length - 1, Math.floor(pos / tr.ds));
+    c.lat = clamp(off, -LAT_MAX, LAT_MAX) * tr.wReal * tr.wr[pi];
   }
 
   /** Lo sueltan cuando tiene hueco: lo que tarda en llegar a la pista, sin coincidir con ninguno que ya está saliendo. */
@@ -4890,12 +4932,17 @@ export class Session {
       if (mv.touch) {
         // el que se mete va a por el sitio del otro hasta que se tocan (o se acaba el tiempo, o cambia la bandera)
         const byDef = mv.touch.byDef, mover = byDef ? a : c, other = byDef ? c : a;
-        const touching = Math.abs(rel) < CAR_LEN && Math.abs((c.lat ?? 0) - (a.lat ?? 0)) < CAR_W;
+        const dlTouch = Math.abs((c.lat ?? 0) - (a.lat ?? 0));
+        const touching = Math.abs(rel) < CAR_LEN && dlTouch < CAR_W;
         if (a.loc !== "track") { c.maneuver = undefined; continue; }
         if (touching || age > TOUCH_T || this.flag !== "green") {
           c.maneuver = undefined;
-          if (touching) this.stats.touchGeo++;
-          this.contact(c, a, touching ? this.touchSeverity(c, a) : TOUCH_MEAN, byDef);
+          if (touching) {
+            this.stats.touchGeo++;
+            this.contact(c, a, this.touchSeverity(c, a), byDef);
+          } else if (age > TOUCH_T && this.flag === "green" && Math.abs(rel) < CAR_LEN * 2.0 && dlTouch < CAR_W * 2.2) {
+            this.contact(c, a, TOUCH_MEAN, byDef);
+          }
           continue;
         }
         c.latWant = mv.side * MV_SIDE; a.latWant = -mv.side * (mv.cover ? MV_COVER : MV_YIELD);
@@ -4964,7 +5011,7 @@ export class Session {
       if (!goingIn) continue;
       let d = tr.pit.entry - onPos[i];
       if (d < 0) d += L;
-      if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; }
+      if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; if (d < 160) c.latQuick = true; }
     }
     if (!isRace) for (let i = 0; i < n; i++) {
       const c = on[i];
@@ -5040,18 +5087,102 @@ export class Session {
     const k = this._latK, kq = this._latKq;
     const lineArr = tr.line, lineLen = lineArr.length, msOfPt = tr.msOfPoint, wrArr = tr.wr;
     const wReal = tr.wReal, ds = tr.ds;
+    // Esquiva de coches accidentados (< 72 s) y trompos con pérdida activa
+    const obs = this._obs;
+    obs.length = 0;
+    for (let i = 0; i < cars.length; i++) {
+      const o = cars[i];
+      if ((o.loc === "out" && o.fx?.k === "crash" && this.t - o.fx.t < 72) || (o.loc === "track" && o.fx?.k === "spin" && o.delay > 0.3)) {
+        obs.push(o);
+      }
+    }
+    if (obs.length > 0) {
+      for (let i = 0; i < n; i++) {
+        const me = on[i];
+        if (me.offWide) continue;
+        const posMe = onPos[i];
+        const piMe = Math.min(lineLen - 1, Math.floor(posMe / ds));
+        const hw = wReal * wrArr[piMe];
+        const ahead = Math.max(45, 1.8 * me.v);
+        for (let j = 0; j < obs.length; j++) {
+          const o = obs[j];
+          if (o === me) continue;
+          let dS = (((o.s % L) + L) % L) - posMe;
+          if (dS > L / 2) dS -= L; else if (dS < -L / 2) dS += L;
+          if (dS <= -8 || dS >= ahead) continue;
+          const oLat = o.lat ?? 0;
+          const passSign = oLat > 0 ? -1 : oLat < 0 ? 1 : (me.id & 1 ? 1 : -1);
+          const safeLat = clamp(oLat + passSign * (CAR_W + 1.0), -LAT_MAX * hw, LAT_MAX * hw);
+          const wantOff = clamp((safeLat - lineArr[piMe] * this.lineFactorMs(msOfPt[piMe]) * hw) / Math.max(2, hw), -LAT_MAX, LAT_MAX);
+          if (Math.abs(wantOff) > Math.abs(me.latWant!) || Math.sign(wantOff) !== Math.sign(oLat || -passSign)) {
+            me.latWant = wantOff;
+            me.latQuick = true;
+            me.inMv = true;
+          }
+        }
+      }
+    }
+    // Separación mínima de cajas 2D en paralelo (excluyendo toques intencionados y salidas de pista)
+    if (n > 1) {
+      const checkMax = n - 1 < 3 ? n - 1 : 3;
+      const minLatSep = CAR_W + 0.35;
+      for (let i = 0; i < n; i++) {
+        const a = on[i];
+        if (a.offWide) continue;
+        const posA = onPos[i];
+        const hw = wReal * wrArr[Math.min(lineLen - 1, Math.floor(posA / ds))];
+        for (let k = 1; k <= checkMax; k++) {
+          const fi = (i - k + n) % n;
+          const b = on[fi];
+          if (b === a || b.offWide) continue;
+          if ((a.maneuver?.touch && a.maneuver.a === b.id) || (b.maneuver?.touch && b.maneuver.a === a.id)) continue;
+          let gapS = onPos[fi] - posA;
+          if (gapS < 0) gapS += L;
+          if (gapS > CAR_LEN + 2.0) continue;
+          const dlWant = (b.latWant! - a.latWant!) * hw;
+          if (Math.abs(dlWant) >= minLatSep) continue;
+          const dlNow = (b.lat ?? 0) - (a.lat ?? 0);
+          const sgn = Math.abs(dlNow) > 0.1 ? Math.sign(dlNow) : (b.id > a.id ? 1 : -1);
+          const pushOff = ((minLatSep - Math.abs(dlWant)) * 0.5) / Math.max(2, hw);
+          a.latWant = clamp(a.latWant! - sgn * pushOff, -LAT_MAX, LAT_MAX);
+          b.latWant = clamp(b.latWant! + sgn * pushOff, -LAT_MAX, LAT_MAX);
+          a.latQuick = b.latQuick = true;
+        }
+      }
+    }
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       const prevOff = c.latOff ?? 0;
-      let off = prevOff + (c.latWant! - prevOff) * (c.latQuick ? kq : k);
-      // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
-      if (!isRace) { const paso = (GIRO_LADO * c.v * dt) / wReal; off = clamp(off, prevOff - paso, prevOff + paso); }
+      const want = c.latWant!;
+      const quick = !!c.latQuick;
       c.latQuick = false;
-      c.latOff = off;
-      if (c.loc !== "track") continue;
+      if (c.loc !== "track") {
+        c.psi = 0;
+        c.latOff = prevOff + (want - prevOff) * (quick ? kq : k);
+        continue;
+      }
       const posC = ((c.s % L) + L) % L;
       const piRaw = Math.floor(posC / ds);
       const pi = piRaw < lineLen ? piRaw : lineLen - 1;
+      const hw = wReal * wrArr[pi];
+      const errM = (want - prevOff) * hw;
+      const vEff = Math.max(c.v, 8);
+      const tau = quick ? LAT_TAU_QUICK : LAT_TAU;
+      const vLatMax = c.offWide ? LAT_VMAX_OFF : !isRace ? Math.min(4.5, GIRO_LADO * vEff) : quick ? LAT_VMAX_QUICK : LAT_VMAX;
+      const aLatMax = c.offWide ? LAT_ACCEL_OFF : quick ? LAT_ACCEL_QUICK : LAT_ACCEL;
+      const vBrake = Math.sqrt(2 * 0.7 * aLatMax * Math.abs(errM));
+      const vCap = vLatMax < vBrake ? vLatMax : vBrake;
+      const vLatWant = clamp(errM / tau, -vCap, vCap);
+      const limPsi = Math.min(c.offWide ? PSI_MAX_OFF : !isRace ? Math.min(PSI_MAX, 0.15) : PSI_MAX, Math.asin(Math.min(0.95, vLatMax / vEff)));
+      const psiWant = clamp(Math.asin(clamp(vLatWant / vEff, -0.95, 0.95)), -limPsi, limPsi);
+      const maxRate = Math.min(quick ? PSI_RATE_QUICK : PSI_RATE, aLatMax / vEff) * dt;
+      const psiPrev = c.psi ?? 0;
+      const psi = psiPrev + clamp(psiWant - psiPrev, -maxRate, maxRate);
+      let off = prevOff + (vEff * Math.sin(psi) * dt) / Math.max(2, hw);
+      // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
+      if (!isRace) { const paso = (GIRO_LADO * c.v * dt) / wReal; off = clamp(off, prevOff - paso, prevOff + paso); }
+      c.psi = psi;
+      c.latOff = off;
       // la trazada de ahora (en mojado, apartada del vértice)
       const ln = lineArr[pi] * this.lineFactorMs(msOfPt[pi]);
       // apartado de la trazada, ya no la sigue del todo
@@ -5061,7 +5192,7 @@ export class Session {
       const nrm = clamp(ln * (1 - (absOff < 0.3 ? absOff / 0.3 : 1) * 0.65) + off, -lim, lim);
       // velocidad lateral (m/s): de ella sale lo fuerte que es un toque
       const latPrev = c.lat ?? 0;
-      c.lat = nrm * wReal * wrArr[pi];
+      c.lat = nrm * hw;
       c.latV = (c.lat - latPrev) / dt;
       // (el que se ha salido ya paga su salida con el tiempo perdido)
       c.offLine = c.offWide ? 0 : Math.abs(nrm - ln);
@@ -5125,6 +5256,7 @@ export class Session {
     const pole = this.track.inside[0] || 1;
     c.gridSide = (i % 2 === 0 ? 1 : -1) * pole;
     c.latOff = c.latWant = c.gridSide * GRID_SIDE;
+    c.psi = 0;
   }
 
   /**
@@ -5174,7 +5306,11 @@ export class Session {
   /** Libres, clasificación y banderas azules: b se queda a `hueco` m de a, acercándose poco a poco (`k`, 1/s) y sin pararse. */
   private retiene(b: Car, a: Car, gapM: number, hueco: number, k: number, dt: number) {
     // (al que va perdiendo tiempo le cunde menos lo que avanza)
-    const va = a.v * (a.delay > 0.03 ? 0.4 : 1), sobra = b.v - Math.max(va * 0.7, va + (gapM - hueco) * k);
+    const va = a.v * (a.delay > 0.03 ? 0.4 : 1);
+    const sobraBruta = b.v - Math.max(va * 0.7, va + (gapM - hueco) * k);
+    if (sobraBruta <= 0) return;
+    const minV = this._vStep0.length > b.id ? Math.max(0, this._vStep0[b.id] - PHYS_BRAKE * dt) : 0;
+    const sobra = Math.min(sobraBruta, Math.max(0, b.v - minV));
     if (sobra <= 0) return;
     const back = sobra * dt;
     b.v -= sobra;
@@ -5286,7 +5422,7 @@ export class Session {
       let slowAhead = false;
       if (this.flag === "green") {
         if (a.delay > 0.8 || a.slowPuncture || !!a.tyres?.punctured) slowAhead = true;
-        else if (this.lapsDone(b) > 0) {
+        else if (this.lapsDone(b) > 0 && !(a.aheadId >= 0 && a.followGap < 0.8)) {
           const ia = Math.floor(onPos[ai] / ds);
           const ib = Math.floor(onPos[i] / ds);
           const vaRef = vref[ia < vrefLast ? ia : vrefLast];
@@ -5319,11 +5455,24 @@ export class Session {
         this.retiene(b, a, gapM, CAR_LEN + 0.6, 4, dt);
         onPos[i] = ((b.s % L) + L) % L;
       }
+      // retención anticipada suave en carrera antes de llegar al tope de seguridad (evita efecto acordeón)
+      if (gapM < minGap + 14 && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id) && !this.alongside(b, a)) {
+        const prevS = b.s;
+        this.retiene(b, a, gapM, minGap, 3.0, dt);
+        const backR = prevS - b.s;
+        if (backR > 0) {
+          onPos[i] = ((b.s % L) + L) % L;
+          gapM += backR;
+          echado += backR;
+        }
+      }
       // (un toque en marcha: le deja llegar hasta tocarle)
       if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
         const back = minGap - gapM;
         b.s -= back;
-        echado = back;
+        echado += back;
+        const minV = this._vStep0.length > b.id ? Math.max(0, this._vStep0[b.id] - PHYS_BRAKE * dt) : 0;
+        if (a.v < b.v && b.v > minV) b.v = Math.max(a.v, minV);
         onPos[i] = ((b.s % L) + L) % L;
         // esa distancia se volverá a recorrer: no debe gastar combustible dos veces
         b.fuel += (this._carFuelLap[b.id] * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / L;
@@ -5503,6 +5652,7 @@ export class Session {
     if (wait > 0) this.log({ kind: "pit", carId: c.id, text: `⏳ ${c.d.abrev} espera ${wait.toFixed(1)} s a que su compañero deje libre el cajón`, important: c.player, code: "cola", n: wait });
     c.loc = "pit";
     c.s = entryAbs;
+    c.psi = 0;
     this.ordenCubrir(c);
     const limite = Math.round(tr.pit.limit * 3.6);
     const kmh = velocidadEntrada(limite, c.d.regularidad, c.push, this.rng.next());
@@ -5620,6 +5770,8 @@ export class Session {
       c.loc = "track";
       c.pit = undefined;
       c.pitOutT = this.t;
+      c.v = this.track.pit.limit;
+      this.salidaBoxesPos(c, PIT_SIDE);
       if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale de boxes P${this.order().indexOf(c) + 1}`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
     }
   }
