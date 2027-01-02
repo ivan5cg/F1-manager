@@ -5420,7 +5420,7 @@ export class Session {
       let slowAhead = false;
       if (this.flag === "green") {
         if (a.delay > 0.8 || a.slowPuncture || !!a.tyres?.punctured) slowAhead = true;
-        else if (this.lapsDone(b) > 0) {
+        else if (this.lapsDone(b) > 0 && !(a.aheadId >= 0 && a.followGap < 0.8)) {
           const ia = Math.floor(onPos[ai] / ds);
           const ib = Math.floor(onPos[i] / ds);
           const vaRef = vref[ia < vrefLast ? ia : vrefLast];
