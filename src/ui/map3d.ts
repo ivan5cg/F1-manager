@@ -8100,6 +8100,10 @@ function sigueRodando(p, meta, v, vPunta) {
   if (!(dt >= 0 && dt < 0.5)) p.fxResto = 0;
   else if (dt > 0) {
     const falta = meta - p.fxSDib;
+    if (p.fxResto === 0 && Math.abs(falta) < 0.8 && meta >= p.fxSDib) {
+      p.s = meta; p.fxSDib = meta; p.fxSW = p.w;
+      return meta;
+    }
     p.fxResto = Math.abs(falta) > 90 ? 0 : p.fxSDib + clamp(v + (falta - v * dt) / 0.7, 0.03 * vPunta, Math.max(1.12 * vPunta, v + 6)) * dt - meta;
   }
   if (Math.abs(p.fxResto) < 0.05) p.fxResto = 0;

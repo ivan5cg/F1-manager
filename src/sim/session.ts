@@ -203,6 +203,8 @@ const NEUTRAL_LAP = { vsc: 1.26, sc: 1.35, chase: 1.06 };
 const SC_JOIN = 1, SC_JOIN_EASE = 1.5;
 /** Con el coche de seguridad, lo que se frena y se acelera como mucho al cambiar de tope (m/s²). */
 const SC_BRAKE = 30, SC_ACCEL = 15;
+/** Límites físicos continuos en pista (m/s²): frenada fuerte (~5,9 g) y aceleración máxima (~2,0 g). */
+const PHYS_BRAKE = 58, PHYS_ACCEL = 20;
 /**
  * Gomas detrás del coche de seguridad: la energía que se les mete rodando (frente a la de carrera) y, si se calientan con
  * eses, frenazos y acelerones, los grados de más, cuánto más se gastan y la gasolina frente a la vuelta de carrera. La
@@ -1096,6 +1098,7 @@ export class Session {
   private _msHasSu = false;
   private _msTrim = 0;
   private _onPos: Float64Array = new Float64Array(0);
+  private _vStep0: Float64Array = new Float64Array(0);
   private _latDt = -1;
   private _latK = 0;
   private _latKq = 0;
@@ -2963,6 +2966,9 @@ export class Session {
     else if (phName === "cool") { phSpeed = 0.8; phEnergy = 0.55; }
     else if (phName === "in") { phSpeed = 0.84; phEnergy = 0.6; }
     const vRefPi = tr.vref[pi];
+    const vPrev = c.v;
+    if (this._vStep0.length <= c.id) this._vStep0 = new Float64Array(Math.max(this.cars.length + 4, c.id + 4));
+    this._vStep0[c.id] = vPrev;
     let v = vRefPi * (this.tRef[msI] / t) * phSpeed;
     // libres/clasificación: en la vuelta de salida se levanta para abrir hueco con el de delante
     // (o para quedarse a rebufo en Monza), sin arriesgarse a no llegar a la bandera
@@ -2976,7 +2982,8 @@ export class Session {
       }
     }
 
-    if (isRace && this.launching(c)) {
+    const launching = isRace && this.launching(c);
+    if (launching) {
       // salida parada: cada uno reacciona y tracciona distinto (piloto, compuesto y agua)
       const la = c.launch ?? { react: 0, k: 1 };
       if (this.flag === "green" && this.t - this.launchT < la.react) v = 0;
@@ -3035,13 +3042,16 @@ export class Session {
     // en un duelo: la frenada, el radio y la salida de cada uno
     let geo = 1;
     if (c.maneuver?.duel || c.duelDe !== undefined) { const d = this.duelSpeed(c, pos, pi); v *= d.k; geo = d.geo; }
-    let move = v * dt * geo;
     if (c.delay > 0) {
       // al que le están adelantando en una maniobra, el tiempo que pierde se le reparte más (van un rato en paralelo)
       const lose = Math.min(c.delay, dt * (c.passedIn ? MV_DELAY_RATE : 0.6));
       c.delay -= lose;
-      move *= 1 - lose / dt;
+      v *= 1 - lose / dt;
     }
+    if (vPrev > 0 && !launching && !(c.gridAt !== undefined && this.gridForm) && !(c.redQ && this.trainHold && !c.unlap)) {
+      v = clamp(v, Math.max(v > 0 ? 1 : 0, vPrev - PHYS_BRAKE * dt), vPrev + PHYS_ACCEL * dt);
+    }
+    const move = v * dt * geo;
     c.v = v;
     const oldS = c.s;
     c.s += move;
@@ -5174,7 +5184,11 @@ export class Session {
   /** Libres, clasificación y banderas azules: b se queda a `hueco` m de a, acercándose poco a poco (`k`, 1/s) y sin pararse. */
   private retiene(b: Car, a: Car, gapM: number, hueco: number, k: number, dt: number) {
     // (al que va perdiendo tiempo le cunde menos lo que avanza)
-    const va = a.v * (a.delay > 0.03 ? 0.4 : 1), sobra = b.v - Math.max(va * 0.7, va + (gapM - hueco) * k);
+    const va = a.v * (a.delay > 0.03 ? 0.4 : 1);
+    const sobraBruta = b.v - Math.max(va * 0.7, va + (gapM - hueco) * k);
+    if (sobraBruta <= 0) return;
+    const minV = this._vStep0.length > b.id ? Math.max(0, this._vStep0[b.id] - PHYS_BRAKE * dt) : 0;
+    const sobra = Math.min(sobraBruta, Math.max(0, b.v - minV));
     if (sobra <= 0) return;
     const back = sobra * dt;
     b.v -= sobra;
@@ -5319,11 +5333,20 @@ export class Session {
         this.retiene(b, a, gapM, CAR_LEN + 0.6, 4, dt);
         onPos[i] = ((b.s % L) + L) % L;
       }
+      // retención anticipada suave en carrera antes de llegar al tope de seguridad (evita efecto acordeón)
+      if (gapM < minGap + 14 && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id) && !this.alongside(b, a)) {
+        this.retiene(b, a, gapM, minGap, 3.0, dt);
+        onPos[i] = ((b.s % L) + L) % L;
+        gapM = onPos[ai] - onPos[i];
+        if (gapM < 0 && (i === 0 || -gapM > echado)) gapM += L;
+      }
       // (un toque en marcha: le deja llegar hasta tocarle)
       if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
         const back = minGap - gapM;
         b.s -= back;
         echado = back;
+        const minV = this._vStep0.length > b.id ? Math.max(0, this._vStep0[b.id] - PHYS_BRAKE * dt) : 0;
+        if (a.v < b.v && b.v > minV) b.v = Math.max(a.v, minV);
         onPos[i] = ((b.s % L) + L) % L;
         // esa distancia se volverá a recorrer: no debe gastar combustible dos veces
         b.fuel += (this._carFuelLap[b.id] * ENGINE_FUEL[b.engine] * PUSH_FUEL[b.push] * back) / L;
