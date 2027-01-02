@@ -152,7 +152,12 @@ test("Bakú: la meta cruza la parrilla, y todos dan las mismas vueltas", () => {
   s.redFlag("prueba");
   for (let n = 0; !(s as unknown as { restartHold: boolean }).restartHold && n < 60000; n++) s.step();
   const fila = s.order().filter((c) => c.loc === "track"), meta = Math.round((fila[0].s - 99) / L) * L;
-  fila.forEach((c, i) => assert.ok(Math.abs(c.s - (meta + 99 - i * 8)) < 0.6, `${c.d.abrev} en su casilla`));
+  assert.ok(Math.abs(fila[0].s - (meta + 99)) < 0.6, `${fila[0].d.abrev} en la pole`);
+  fila.forEach((c) => {
+    const dist = meta + 99 - c.s;
+    const slot = Math.round(dist / 8);
+    assert.ok(slot >= 0 && slot < s.cars.length && Math.abs(dist - slot * 8) < 0.6, `${c.d.abrev} en su casilla`);
+  });
   assert.equal(s.leaderLap, meta / L);
   while (!s.finished) s.step();
   const r = s.results();

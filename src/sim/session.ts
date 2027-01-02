@@ -316,6 +316,9 @@ const LAT_CLOSE = 5.6 * 1.3, LAT_SIDE = 0.4, LAT_YIELD = 0.3, LAT_TAU = 0.7, LAT
 const LAT_LOOK = 1.4, LAT_TAU_QUICK = 0.18;
 /** Cinemática 2D lateral (rumbo relativo ψ): ángulo máximo normal/salida (rad) y tasa de giro (rad/s). */
 const PSI_MAX = 0.28, PSI_MAX_OFF = 0.42, PSI_RATE = 2.0, PSI_RATE_QUICK = 3.8;
+/** Límites físicos laterales en pista: velocidad (m/s) y aceleración (m/s²) normal, rápida y en salida de pista. */
+const LAT_VMAX = 4.2, LAT_VMAX_QUICK = 6.5, LAT_VMAX_OFF = 14;
+const LAT_ACCEL = 9, LAT_ACCEL_QUICK = 16, LAT_ACCEL_OFF = 24;
 /**
  * Estela del de delante según el lado (fase 2): a cuántos metros de su eje queda e^-1 del aire sucio (WAKE_DIRTY) y del
  * rebufo (WAKE_TOW, que es más ancho). Justo detrás se lleva todo; a un coche de lado, bastante menos.
@@ -5165,18 +5168,17 @@ export class Session {
       const errM = (want - prevOff) * hw;
       const vEff = Math.max(c.v, 8);
       const tau = quick ? LAT_TAU_QUICK : LAT_TAU;
-      const look = clamp(vEff * tau, 5, 38);
-      const limPsi = c.offWide ? PSI_MAX_OFF : !isRace ? Math.min(PSI_MAX, 0.15) : PSI_MAX;
-      const psiWant = clamp(Math.atan2(errM, look), -limPsi, limPsi);
-      const maxRate = (quick ? PSI_RATE_QUICK : PSI_RATE) * dt;
+      const vLatMax = c.offWide ? LAT_VMAX_OFF : !isRace ? Math.min(4.5, GIRO_LADO * vEff) : quick ? LAT_VMAX_QUICK : LAT_VMAX;
+      const aLatMax = c.offWide ? LAT_ACCEL_OFF : quick ? LAT_ACCEL_QUICK : LAT_ACCEL;
+      const vBrake = Math.sqrt(2 * 0.7 * aLatMax * Math.abs(errM));
+      const vCap = vLatMax < vBrake ? vLatMax : vBrake;
+      const vLatWant = clamp(errM / tau, -vCap, vCap);
+      const limPsi = Math.min(c.offWide ? PSI_MAX_OFF : !isRace ? Math.min(PSI_MAX, 0.15) : PSI_MAX, Math.asin(Math.min(0.95, vLatMax / vEff)));
+      const psiWant = clamp(Math.asin(clamp(vLatWant / vEff, -0.95, 0.95)), -limPsi, limPsi);
+      const maxRate = Math.min(quick ? PSI_RATE_QUICK : PSI_RATE, aLatMax / vEff) * dt;
       const psiPrev = c.psi ?? 0;
-      let psi = psiPrev + clamp(psiWant - psiPrev, -maxRate, maxRate);
+      const psi = psiPrev + clamp(psiWant - psiPrev, -maxRate, maxRate);
       let off = prevOff + (vEff * Math.sin(psi) * dt) / Math.max(2, hw);
-      // Evita micro-oscilaciones alrededor del objetivo cuando el ángulo ya es pequeño
-      if ((prevOff - want) * (off - want) < 0 && Math.abs(psi) < 0.08) {
-        off = want;
-        psi = psiPrev + clamp(0 - psiPrev, -maxRate, maxRate);
-      }
       // libres y clasificación: se aparta girando, no de lado (si no llega a tiempo, el de detrás espera)
       if (!isRace) { const paso = (GIRO_LADO * c.v * dt) / wReal; off = clamp(off, prevOff - paso, prevOff + paso); }
       c.psi = psi;
