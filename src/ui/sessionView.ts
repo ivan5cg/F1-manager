@@ -25,6 +25,7 @@ import { Rng } from "../sim/rng";
 import { snapshotSession, SessionSnapshot } from "../sim/snapshot";
 import { stopOptions, undercut, undercutFase, gapHistory, pitLoss, paradaSegunPista, tandasPendientes, StopOption } from "../sim/pitwall";
 import { filasTorre, filasQueCaben, tramosBandera, puestoReferencia, rivalesDirectos } from "./pantallaCarrera";
+import { avisoUndercutAtaque, resumenTraficoSalida } from "./muroTactica";
 import { gearFor } from "./audio";
 import { createLobato } from "./lobato";
 import { createExperta, EXPERTA } from "./experta";
@@ -2388,9 +2389,23 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       // undercut del de detrás (si aún no ha parado)
       const mateBehind = !!behind && behind.team === c.team;
       const cercaParada = !!c.plan.stints[c.stops + 1] && c.plan.stints[c.stops].endLap - sess.lapsDone(c) <= 5; // solo si la parada ya tocaba
-      const u = !c.pitRequest && dry ? undercut(sess, c).defend : undefined;
+      const uc = !c.pitRequest && dry ? undercut(sess, c) : undefined;
+      const u = uc?.defend;
       if (u && !mateBehind && u.rival.loc === "track" && undercutFase(sess, u.rival) === "abierto" && cercaParada && u.gapNow < 30 && u.after < -0.5)
         return act("box", `Undercut −${(-u.after).toFixed(1)}`, "Parar", `Si ${u.rival.d.abrev} para ya y tú en la siguiente, te pasa por ${(-u.after).toFixed(1)} s`);
+      const uAtk = uc?.attack;
+      if (uAtk && avisoUndercutAtaque({
+        yaPidioParada: !!c.pitRequest,
+        seco: dry,
+        tieneParada: !!c.plan.stints[c.stops + 1],
+        vueltasHastaPlan: c.plan.stints[c.stops].endLap - sess.lapsDone(c),
+        rivalEnPista: uAtk.rival.loc === "track",
+        fase: undercutFase(sess, uAtk.rival),
+        gapNow: uAtk.gapNow,
+        after: uAtk.after,
+      })) {
+        return act("box", `Undercut +${uAtk.after.toFixed(1)}`, "Parar", `Si paras ya y ${uAtk.rival.d.abrev} en la siguiente, sales por delante por ${uAtk.after.toFixed(1)} s`);
+      }
       // el de detrás, encima
       if (behind && !mateBehind && behind.loc === "track" && isFinite(gb) && gb < 1.2 && sess.fightMode(c) !== "defend") {
         const o = sess.passOutlook(behind, c);
@@ -3274,7 +3289,8 @@ export function sessionView(wk: Weekend, kind: SessionKind, onFinish: (s: Sessio
       return `<div class="mw-car${r.car.player ? " mate" : ""}"><span class="teamdot" style="background:${r.car.team.color}"></span><b>${r.car.d.abrev}</b>${r.car.tyres ? `<span>${tyreHtml(r.car.tyres.c)}${Math.max(0, r.car.tyres.laps - 1)}</span>` : ""}<em class="${Math.abs(d) < 1.5 ? "close" : ""}">${n1(Math.abs(d))} s</em></div>`;
     };
     const before = others.slice(Math.max(0, k - 2), k), after = others.slice(k, k + 2);
-    return `<div class="mw-strip">${before.map(chip).join("")}<div class="mw-car me"><b>P${pos}</b><span>${esc(c.d.abrev)}</span><em>tú</em></div>${after.map(chip).join("")}</div>`;
+    const traf = resumenTraficoSalida(at, others.map((r) => ({ abrev: r.car.d.abrev, gap: r.gap, player: r.car.player })));
+    return `<div class="mw-traffic ${traf.tipo}">${esc(traf.etiqueta)}</div><div class="mw-strip">${before.map(chip).join("")}<div class="mw-car me"><b>P${pos}</b><span>${esc(c.d.abrev)}</span><em>tú</em></div>${after.map(chip).join("")}</div>`;
   }
   /** Lo que haría el muro ahora: la parada pedida, el consejo del estratega o lo que dice el plan. */
   function verdictHtml(c: Car, idx: number) {

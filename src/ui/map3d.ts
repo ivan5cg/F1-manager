@@ -18,6 +18,7 @@ import { enEspejo, rocio, nivelLente, suciedad } from "./map3d/entornoAbordo";
 import { Amortiguador, Vibracion, velocidadVisual, alcanceCabina, recorteCabina } from "./map3d/abordo";
 import { ReflejosCercanos, aguaBajoCoche, caudalVisual, humedadCarroceria, particulasEstela, inclinacionLluvia, sombraLocal, pasoNube } from "./map3d/climaVisual";
 import { apoyoPiano, avanzaRueda, giroDireccion, giroGrabado, planoDuelo, recorridoBuje, rumboDesplazamiento } from "./map3d/dinamicaVisual";
+import { fovDrsVisual, inerciaSeguir, puntuacionDueloTv } from "./map3d/camaraVisual";
 import { escalaMonoplaza, cotaPeralte, perfilPiano, fraccionBoxes, esGradaOsmValida, alturaMuroPitSintetico, seTocanPlantas } from "./geometriaVisual";
 import * as THREE from "three";
 import { hundirTerreno } from "./map3d/hundirTerreno";
@@ -2143,24 +2144,44 @@ let tGrid = null, tdNear = 0;
 function trackDist(x, z) {
   const CS = 60;
   if (!tGrid || tGrid.T !== T) {
-    const m = new Map();
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < T.n; i++) {
-      const k = (Math.floor(T.X[i] / CS) + 4096) * 8192 + (Math.floor(T.Z[i] / CS) + 4096);
-      let arr = m.get(k);
-      if (!arr) { arr = []; m.set(k, arr); }
-      arr.push(i);
+      const xi = T.X[i], zi = T.Z[i];
+      if (xi < minX) minX = xi;
+      if (xi > maxX) maxX = xi;
+      if (zi < minZ) minZ = zi;
+      if (zi > maxZ) maxZ = zi;
     }
-    tGrid = { T, m };
+    const ox = Math.floor(minX / CS), oz = Math.floor(minZ / CS);
+    const gw = Math.floor(maxX / CS) - ox + 1, gh = Math.floor(maxZ / CS) - oz + 1;
+    const head = new Int32Array(gw * gh).fill(-1);
+    const next = new Int32Array(T.n);
+    for (let i = 0; i < T.n; i++) {
+      const ci = (Math.floor(T.Z[i] / CS) - oz) * gw + (Math.floor(T.X[i] / CS) - ox);
+      next[i] = head[ci];
+      head[ci] = i;
+    }
+    tGrid = { T, ox, oz, gw, gh, head, next };
   }
-  const gx = Math.floor(x / CS), gz = Math.floor(z / CS);
+  const { ox, oz, gw, gh, head, next } = tGrid;
+  const gx = Math.floor(x / CS) - ox, gz = Math.floor(z / CS) - oz;
+  const X = T.X, Z = T.Z;
   let best = 1e9;
   for (let r = 0; r <= 6; r++) {
-    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
-      if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
-      const l = tGrid.m.get((gx + a + 4096) * 8192 + (gz + b + 4096));
-      if (l) for (const i of l) { const dx = T.X[i] - x, dz = T.Z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; tdNear = i; } }
+    const a0 = Math.max(0, gx - r), a1 = Math.min(gw - 1, gx + r);
+    const b0 = Math.max(0, gz - r), b1 = Math.min(gh - 1, gz + r);
+    for (let b = b0; b <= b1; b++) {
+      const row = b * gw;
+      const edgeB = b === gz - r || b === gz + r;
+      for (let a = a0; a <= a1; a++) {
+        if (!edgeB && a !== gx - r && a !== gx + r) continue;
+        for (let i = head[row + a]; i !== -1; i = next[i]) {
+          const dx = X[i] - x, dz = Z[i] - z, d = dx * dx + dz * dz;
+          if (d < best) { best = d; tdNear = i; }
+        }
+      }
     }
-    if (best < (r * CS) ** 2) break;
+    if (best < (r * CS) * (r * CS)) break;
   }
   return Math.sqrt(best);
 }
@@ -8537,15 +8558,27 @@ function resolveTvShot(now) {
       }
     }
   }
+  if (!cand && isRace) {
+    for (let i = 0; i < Math.min(3, ord.length); i++) {
+      const c = ord[i], p = pose.get(c.id);
+      if (enFaena(p)) {
+        cand = { carId: c.id, shot: "boxes", reason: "pit", prio: 2.5, holdMs: 3000 };
+        break;
+      }
+    }
+  }
   if (!cand && isRace && ord.length > 1 && typeof sess.gapBetween === "function") {
     let bestCar = null, rivalId = null, bestScore = -1e9;
     for (let i = 1; i < ord.length; i++) {
       const a = ord[i - 1], b = ord[i];
       if (a.loc !== "track" || b.loc !== "track" || !pose.has(a.id) || !pose.has(b.id)) continue;
       const gap = sess.gapBetween(a, b);
-      if (!(gap > 0 && gap < 0.4)) continue;
+      const maniobra = !!a.maneuver || !!b.maneuver;
+      const dueloActivo = !!a.duel || !!b.duel;
+      if (!(gap > 0 && (gap < 0.55 || (gap < 0.85 && (maniobra || dueloActivo))))) continue;
       const hasMe = a.player || b.player;
-      const sc = (hasMe ? 50 : 0) + Math.max(0, 22 - i) + (0.4 - gap) * 15;
+      const ritmoCierre = Math.max(0, (b.v ?? 0) - (a.v ?? 0)) * 0.25;
+      const sc = puntuacionDueloTv({ pos: i, gap, esJugador: hasMe, maniobra, dueloActivo, ritmoCierre });
       if (sc > bestScore) { bestScore = sc; bestCar = b.player ? b : a.player ? a : b; rivalId = bestCar === a ? b.id : a.id; }
     }
     if (bestCar) cand = { carId: bestCar.id, rivalId, shot: "tele", reason: "battle", prio: 2, holdMs: 7500 };
@@ -8590,6 +8623,7 @@ function camTarget() {
 const cuello = new Amortiguador(), apoyo = new Amortiguador(), vibracion = new Vibracion();
 let ultimoPiloto = null;
 let obCalle = 0, obLookLat = 0, obPitch = 0, obLift = 0, obRoll = 0, obLatShift = 0, obRumbleY = 0, obRumbleS = 0, obOnKerb = 0, obOffTrk = 0;
+let segInDist = 0, segInFov = 0, segInLat = 0, segInLook = 0;
 function updateCamera(dt, now) {
   let tgt = followCar(), mode = camMode, cut = false, onboard = false;
   if (mode === "tele") {
@@ -8640,29 +8674,48 @@ function updateCamera(dt, now) {
     // en urbanos, la cámara sigue el corredor abierto de la calzada (y se agacha suavemente dentro del túnel de Mónaco)
     const tun = tuneles(getTrackVisual(track.id)).find((x) => p.s >= x.s0 - 14 && p.s <= x.s1 + 14);
     const inTun = !!tun;
-    sample(p.s - (inTun ? 14 : 26 * fast), _tq);
+    const snapSeg = !segOn || camSnap || cut || reduced || (camT < 0.02 && camFrom);
+    const vSeg = p.vDib || 0;
+    const kAheadSeg = arrAt(track.curv, p.s + 24) * 0.5 + arrAt(track.curv, p.s + 38) * 0.5;
+    const inSeg = inerciaSeguir({ v: vSeg, acc: p.acc || 0, curv: arrAt(track.curv, p.s), kAhead: kAheadSeg, fast, reduced: reduced || inTun });
+    const kSm = snapSeg ? 1 : 1 - Math.exp(-Math.max(0, dt) / 0.28);
+    segInDist += (inSeg.dDist - segInDist) * kSm;
+    segInFov += (inSeg.dFov - segInFov) * kSm;
+    segInLat += (inSeg.dLat - segInLat) * kSm;
+    segInLook += (inSeg.lookLat - segInLook) * kSm;
+    sample(p.s - (inTun ? 14 : 26 * fast + segInDist * 0.5), _tq);
     sample(p.s + 18, _tp);
-    const lat = clamp(p.l0, -W_REAL * 0.6, W_REAL * 0.6) * 0.4;
+    const lat = clamp(p.l0, -W_REAL * 0.6, W_REAL * 0.6) * 0.4 + segInLat * 0.5;
     const camH = inTun ? Math.min(3.8, (tun.height ?? 6.4) - 2.2) : 13.5 * fast;
     _hv.set(_tq.x + _tq.rx * lat, _tq.y + camH, _tq.z + _tq.rz * lat);
     if (!segOn || camSnap || (camT < 0.02 && camFrom)) { segPos.copy(_hv); segOn = true; }
     else segPos.lerp(_hv, 1 - Math.exp(-dt / 0.35));
     const h = Math.hypot(_tp.x - p.px, _tp.z - p.pz) || 1;
     want.pos.copy(segPos);
-    want.look.set(p.px + ((_tp.x - p.px) / h) * 8, p.py + 0.9, p.pz + ((_tp.z - p.pz) / h) * 8);
-    want.fov = inTun ? 48 : 40;
+    want.look.set(p.px + ((_tp.x - p.px) / h) * 8 + p.sx * segInLook * 0.5, p.py + 0.9, p.pz + ((_tp.z - p.pz) / h) * 8 + p.sz * segInLook * 0.5);
+    want.fov = (inTun ? 48 : 40) + (inTun ? 0 : segInFov * 0.7);
   } else if (mode === "seguir") {
+    const snapSeg = !segOn || camSnap || cut || reduced || (camT < 0.02 && camFrom);
+    const vSeg = p.vDib || 0;
+    const kAheadSeg = arrAt(track.curv, p.s + 26) * 0.5 + arrAt(track.curv, p.s + 42) * 0.5;
+    const inSeg = inerciaSeguir({ v: vSeg, acc: p.acc || 0, curv: arrAt(track.curv, p.s), kAhead: kAheadSeg, fast, reduced });
+    const kSm = snapSeg ? 1 : 1 - Math.exp(-Math.max(0, dt) / 0.28);
+    segInDist += (inSeg.dDist - segInDist) * kSm;
+    segInFov += (inSeg.dFov - segInFov) * kSm;
+    segInLat += (inSeg.dLat - segInLat) * kSm;
+    segInLook += (inSeg.lookLat - segInLook) * kSm;
+    segOn = true;
     sample(p.s + 28, _tp);
     const yt = Math.atan2(_tp.tz, _tp.tx);
     let d = yt - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     if (camSnap || (camT < 0.02 && camFrom)) yaw = yt; else yaw += d * (1 - Math.exp(-dt / 0.95));
-    const D = 43 * fast, el = .32, cx = Math.cos(yaw), cz = Math.sin(yaw);
+    const D = 43 * fast + segInDist, el = .32, cx = Math.cos(yaw), cz = Math.sin(yaw);
     const avance = 9 * Math.max(.22, cx * p.fx + cz * p.fz);
-    want.look.set(p.px + cx * avance, p.py + 1, p.pz + cz * avance);
+    want.look.set(p.px + cx * avance + p.sx * segInLook, p.py + 1, p.pz + cz * avance + p.sz * segInLook);
     // En bajadas y horquillas la cámara sigue el eje que ya ha recorrido el coche.
     sample(p.s - D, _tq);
-    want.pos.set(_tq.x + _tq.rx * p.l0 * .22, Math.max(_tq.y, p.py) + D * Math.sin(el), _tq.z + _tq.rz * p.l0 * .22);
-    want.fov = 34;
+    want.pos.set(_tq.x + _tq.rx * (p.l0 * .22 + segInLat), Math.max(_tq.y, p.py) + D * Math.sin(el), _tq.z + _tq.rz * (p.l0 * .22 + segInLat));
+    want.fov = 34 + segInFov;
   } else if (mode === "abordo" || mode === "piloto") {
     // a bordo: T-Cam (encima de la toma de aire) o Piloto / Halo (a la altura del casco), con inercia G y mirada al ápice
     const isHalo = mode === "piloto";
@@ -8723,7 +8776,7 @@ function updateCamera(dt, now) {
       ly + (gy + (isHalo ? 0.65 : 0.55) - ly) * 0.34 * guia,
       lz + (gz - lz) * 0.26 * guia
     );
-    want.fov = (isHalo ? 64 : 60) + 5 * tvK; // la lente de TV amplía el centro: se abre el campo para no perder el volante
+    want.fov = (isHalo ? 64 : 60) + 5 * tvK + fovDrsVisual(p.drs ?? 0, vNow, reduced); // la lente de TV amplía el centro: se abre el campo para no perder el volante
     onboard = true;
   } else if (mode === "heli") {
     // helicóptero: alto, detrás y a un lado, que deriva despacio alrededor del coche y se acerca con suavidad
@@ -10078,6 +10131,23 @@ function draw3d(dt, now) {
       }
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
+    if (q > 0 && !reduced && onTrack && !p.enBoxes && p.simDt > 0) {
+      if (!p.fxK && p.gnd > 0.25 && vCar > 12) {
+        const rateG = Math.min(28, 10 + p.gnd * vCar * 0.45) * p.simDt;
+        const nnG = Math.min(2, Math.floor(rateG) + (Math.random() < rateG % 1 ? 1 : 0));
+        for (let j = 0; j < nnG; j++) {
+          const wzG = j % 2 ? 0.82 : -0.82;
+          _e.set(-1.75, 0.12, wzG).applyMatrix4(m4);
+          emit(_e.x, _e.y, _e.z, -fx * 1.8 + (Math.random() - 0.5) * 0.9, 0.35 + Math.random() * 0.45, -fz * 1.8 + (Math.random() - 0.5) * 0.9, 0.24 * k, 1.35 * k, 0.72, 0.66, 0.58, 0.44, Math.min(0.42, 0.16 + p.gnd * 0.22), 0.35);
+        }
+      }
+      const apoyoTot = Math.abs(p.apoyoDel || 0) + Math.abs(p.apoyoTras || 0);
+      if (k < 1.15 && apoyoTot > 0.045 && vCar > 30 && Math.random() < p.simDt * 10) {
+        const sideK = (p.kap || 0) >= 0 ? -0.82 : 0.82;
+        _e.set(-1.65, 0.10, sideK).applyMatrix4(m4);
+        emit(_e.x, _e.y, _e.z, -fx * 1.5 + (Math.random() - 0.5) * 0.5, 0.22 + Math.random() * 0.25, -fz * 1.5 + (Math.random() - 0.5) * 0.5, 0.16 * k, 0.78 * k, 0.40, 0.72, 0.66, 0.56, 0.20, 0.25);
+      }
+    }
     if (pinchada >= 0 && onTrack && !p.enBoxes && p.simDt > 0 && vCar > 4) {
       // humo gris oscuro de goma deshilachada en la rueda pinchada para distinguirlo también desde lejos
       const wd = WHEELS[pinchada], xP = 22 * p.simDt, nnP = Math.min(4, Math.floor(xP) + (Math.random() < xP % 1 ? 1 : 0));
@@ -10129,7 +10199,7 @@ function draw3d(dt, now) {
     const alaMovil = dano && roto(dano.alaTrasera) ? -1 : 0; // -1: sin alerón trasero
     // alerón móvil: en 2026 (aero activa) abre en Modo X en rectas secas y cierra en Modo Z en curvas/lluvia; en 2011-2025, con DRS
     const drsT = onTrack && (sess.era.activeAero ? !!c.xMode : !!c.drs) ? 1 : 0;
-    p.drs = p.drs === undefined || dt <= 0 ? drsT : p.drs + (drsT - p.drs) * (1 - Math.exp(-dt / 0.12));
+    p.drs = p.drs === undefined || dt <= 0 ? drsT : p.drs + (drsT - p.drs) * (1 - Math.exp(-dt / 0.08));
     // luz trasera: parpadeo rápido de recarga ERS (~4,5 Hz) distinto de la luz de lluvia (~1,5 Hz con base fija)
     const wetL = onTrack ? Math.max(sess.water[miL] || 0, sess.waterOff[miL] || 0) : 0;
     const lluviaCoche = lluviaMapa > 0 ? lluviaEn(p.px, p.pz) : 0;

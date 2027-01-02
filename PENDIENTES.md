@@ -15,7 +15,7 @@ Cuando algo se termine, quítalo de aquí y anótalo en el plan correspondiente.
 
 ## 3D · Calidad HD en móvil
 
-- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco terminado, con el rendimiento dado por bueno. Monza y Spielberg, añadidos (25-12-2026): falta medirlos en el teléfono. Para otro circuito con máscara de bosque basta una línea en `src/ui/map3d/hd/circuitos.ts` y revisarlo (por superficie de bosque: Nürburgring y Estambul). También: medir en el móvil lo que tarda en abrirse el 3D (6 s en Spa y 10 en Mónaco el 25-12-2026, antes de guardar la distancia a las defensas) y, si hace falta, seguir acortándolo.
+- [ ] [Plan HD para el Xiaomi 15T Pro](docs/PLAN-HD-15T-PRO.md). Piloto de Spa y Mónaco terminado, con el rendimiento dado por bueno. Monza y Spielberg añadidos (25-12-2026) y Nürburgring y Estambul añadidos (02-01-2027) en `src/ui/map3d/hd/circuitos.ts`: falta medirlos en el teléfono. Arranque 3D perfilado con CDP y optimizado en `conjunto.ts` (`relieveComun`), `tramoLocal.ts` (`vertice`) y `map3d.ts` (`trackDist`, −71 % en Mónaco): en navegador con Vite dev pasa de 10,2 s a 9,8 s en Spa y de 6,7 s a 6,5 s en Mónaco; falta re-medir en el móvil.
 
 ## 3D · Editor de circuitos y piezas de Blender (`PLAN-EDITOR-CIRCUITOS.md`)
 
@@ -51,8 +51,8 @@ Nada pendiente desde el 1-1-2027. Lo que salga va de uno en uno y en una PR apar
 - [ ] **Relieve de Bakú, Lusail, Shanghái, Singapur y Yas Marina**: sigue saliendo de un satélite que mide edificios. El modelo mundial de `relieve-eje.ts` también los confunde con suelo, así que hace falta LIDAR. Salvo Bakú, son casi llanos; el de Bakú está corregido a mano en parte.
 - [ ] **Suzuka**: la grava añadida a la salida de la segunda curva si una foto fechada la confirma.
 - [ ] **Boxes en 3D en el móvil**: medir la fluidez en un teléfono de verdad con varias paradas a la vez, y revisar las repeticiones.
-- [ ] **Tirones de los coches dibujados**: los fuertes (más de 12 m/s en un paso) ya son raros: 989 en seis circuitos (semilla 42), cuando el 31-12-2026 eran 6.054. Quedan sobre todo suaves, en curvas muy cerradas donde la trazada toca el borde (Singapur, 1710 m; Madrid, 210 y 1330 m; Bakú, 2750 m). Se mide con `saltos.mjs ID`. Solo es dibujo.
-- [ ] **Coches encima en boxes con bandera roja**: cuando un doblado tiene que llegar a su sitio y las tres filas están ocupadas, pasa por encima de alguno (Austin, semilla 7; Madrid, semilla 12). Se mide con `carrera-boxes.mjs ID SEMILLA --cola --roja`. Solo es dibujo.
+- [ ] **Tirones de los coches dibujados**: los fuertes (más de 12 m/s en un paso) bajaron a 277 en cinco circuitos (`singapur,madrid,baku,monza,spa`, semilla 42; 0 teletransportes) frente a 404 antes de suavizar `Paralelos` (02-01-2027). Se mide con `saltos.mjs ID`. Solo es dibujo.
+- [ ] **Coches encima en boxes con bandera roja**: ampliado a 4 filas libres (`boxes.ts`, 02-01-2027); Austin semilla 7 pasa con `choques: 0` y Yas Marina semilla 42 baja de `26` saltos / `40` giros a `0`/`0` (`muros: 0`). En Madrid semilla 12 queda 1 contacto `pit/pit` (`COL-LAW`, 5367 m, fuera de `redQ`). Se mide con `carrera-boxes.mjs ID SEMILLA --cola --roja`. Solo es dibujo.
 - [ ] **Baréin**: peraltes (el modelo de alturas de 1 m del SLRB es de pago), y contrastar el eje con otra fuente entre las curvas 11 y 13.
 - [ ] **Lusail**: peraltes (falta un modelo de alturas abierto).
 - [ ] **Estambul**: peraltes (falta un modelo de alturas abierto de 1 m), rehacer paddock, gradas y servicios con una foto posterior a la reforma de 2027 (la del catastro turco tampoco responde desde España).

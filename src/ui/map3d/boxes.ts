@@ -27,6 +27,7 @@ const PREVIO = 60, POSTERIOR = 140; // m de pista que se añaden para dejar y re
 const LAT_CAJON = 0.82;             // del centro de la calle al cajón
 const LAT_RAPIDO = -0.2, LAT_INTERIOR = 0.2; // carril rápido (de los que pasan) y el de los que salen de su cajón
 const LAT_TERCERA = 0.6;            // con bandera roja, el que pasa a uno parado en el carril interior
+const LAT_CUARTA = 0.85;            // con bandera roja, un doblado cuando las tres primeras filas están ocupadas
 const LAT_RAMAL = 0.5;               // dónde para el que va al garaje: al empujarlo, el morro no invade el carril rápido
 const LAT_MURO = 0.25;                // lo mismo, si tiene que esperar antes del primer garaje
 const HUECO_COLA = 8.5;     // m entre el que espera y el cajón
@@ -84,6 +85,46 @@ export function calleSintetica(T: any, track: any): PuntoCalle[] {
     sampleTrack(T, s, o);
     const lat = T.PS * (pitCocheOf(T, track, s) * wr + pitCorridoOf(T, track, s) / T.W_REAL);
     r.push({ x: o.x, y: o.y + cotaPeralte(lat * T.W_REAL, T.W_REAL * wr, arrAt(T, T.bank, s)) + pitDesnivelOf(T, s), z: o.z, rx: o.rx, rz: o.rz, latU: lat, latM: 0, s });
+  }
+  // En curvas muy cerradas (ej. entrada de Yas Marina), desplazar la calle hacia el interior puede plegar o comprimir los nodos.
+  const px = (p: PuntoCalle) => p.x + p.rx * p.latU * T.W_REAL;
+  const pz = (p: PuntoCalle) => p.z + p.rz * p.latU * T.W_REAL;
+  const pliegues: [number, number][] = [];
+  for (let i = 1; i < r.length; i++) {
+    const dxT = r[i].x - r[i - 1].x, dzT = r[i].z - r[i - 1].z;
+    const dxO = px(r[i]) - px(r[i - 1]), dzO = pz(r[i]) - pz(r[i - 1]);
+    const lenT = Math.hypot(dxT, dzT), lenO = Math.hypot(dxO, dzO);
+    if (lenT > 1e-4 && (dxO * dxT + dzO * dzT <= 0 || lenO < 0.30 * lenT)) {
+      const a = Math.max(0, i - 8), b = Math.min(r.length - 1, i + 8);
+      const prev = pliegues[pliegues.length - 1];
+      if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
+      else pliegues.push([a, b]);
+    }
+  }
+  for (const [a, b] of pliegues) {
+    if (b - a < 2) continue;
+    const pa = r[a], pb = r[b];
+    const axW = px(pa), azW = pz(pa), bxW = px(pb), bzW = pz(pb);
+    for (let i = a + 1; i < b; i++) {
+      const f = (i - a) / (b - a);
+      const rx0 = pa.rx + (pb.rx - pa.rx) * f, rz0 = pa.rz + (pb.rz - pa.rz) * f;
+      const h = Math.hypot(rx0, rz0) || 1;
+      const rx = rx0 / h, rz = rz0 / h;
+      const latU = pa.latU + (pb.latU - pa.latU) * f;
+      const latM = pa.latM + (pb.latM - pa.latM) * f;
+      const wx = axW + (bxW - axW) * f, wz = azW + (bzW - azW) * f;
+      const off = latU * T.W_REAL + latM;
+      r[i] = {
+        x: wx - rx * off,
+        y: pa.y + (pb.y - pa.y) * f,
+        z: wz - rz * off,
+        rx,
+        rz,
+        latU,
+        latM,
+        s: pa.s + (pb.s - pa.s) * f,
+      };
+    }
   }
   return r;
 }
@@ -1050,17 +1091,29 @@ export class PasoBoxes {
         if (!libre) this.sigue(e, dSim - atras, vSitio, dt, false, 0, dSim);
         e.modo = "roja";
         if ((e.d <= 0 || e.d >= R.largo) && Math.abs(e.d - dSim) < 0.1) { e.modo = "pista"; return null; }
-        // si para llegar a su sitio tiene que pasar a otros ya parados, va por la primera fila en la que no haya ninguno
+        // si para llegar a su sitio tiene que pasar a otros ya parados, va por la primera fila libre (hasta 4 filas)
         const sitio = (o: any) => o.redQ.at - o.redQ.entry, va = (o: any) => o.s - o.redQ.entry;
-        if (e.fila < 2 && va(c) > -30) for (const o of sess.cars as any[]) {
-          if (o !== c && o.redQ && sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1) e.fila = Math.max(e.fila, Math.min(2, (this.e.get(o.id)?.fila ?? 0) + 1));
+        if (va(c) > -30) {
+          let ocupadas = 0;
+          for (const o of sess.cars as any[]) {
+            if (o === c || !o.redQ) continue;
+            const delante = sitio(o) < sitio(c) - 1 && va(o) > va(c) + 3 && va(o) < sitio(o) + 1;
+            const junto = Math.abs(va(o) - va(c)) < 9 && sitio(o) < sitio(c) - 1;
+            if (delante || junto) ocupadas |= 1 << (this.e.get(o.id)?.fila ?? 0);
+          }
+          if (ocupadas & (1 << e.fila)) {
+            let libre = 3;
+            for (let f = 0; f < 4; f++) if (!(ocupadas & (1 << f))) { libre = f; break; }
+            e.fila = Math.max(e.fila, libre);
+          }
         }
-        const meta = [LAT_RAPIDO, LAT_INTERIOR, LAT_TERCERA][e.fila];
+        const meta = [LAT_RAPIDO, LAT_INTERIOR, LAT_TERCERA, LAT_CUARTA][e.fila];
         // si cambia de fila por el camino, se abre en unos 25 m
         e.latFila = e.d < R.dA - 70 ? meta : e.latFila + clamp(meta - e.latFila, -0.016 * e.v * clamp(dt, 0, 0.5), 0.016 * e.v * clamp(dt, 0, 0.5));
         const ini = e.dSale, de = e.de, fila = e.latFila;
-        // la tercera fila solo se abre delante de los garajes: antes y después, el carril es más estrecho
-        const ancho = (d: number) => Math.min(fila, LAT_INTERIOR) * sstep(R.dA - 70, R.dA - 25, d) + Math.max(0, fila - LAT_INTERIOR) * sstep(R.dA - 8, R.dA + 27, d) * (1 - sstep(R.dB - 8, R.dB + 20, d));
+        // las filas extra solo se abren delante de los garajes y se mantienen hasta pasada la fila de espera
+        const dFinFila = Math.min(R.dSalida - 25, Math.max(R.dB, R.dFila) + 4);
+        const ancho = (d: number) => Math.min(fila, LAT_INTERIOR) * sstep(R.dA - 70, R.dA - 25, d) + Math.max(0, fila - LAT_INTERIOR) * sstep(R.dA - 8, R.dA + 27, d) * (1 - sstep(dFinFila, dFinFila + 24, d));
         const carril = (d: number) => ancho(d) * (1 - sstep(R.dSalida - 15, R.dSalida + 30, d));
         this.enCarril(e, e.d, e.v, (d) => (de === "cajon" ? R.cajon + (carril(d) - R.cajon) * sstep(ini + 0.4, ini + this.largoCajon, d) : carril(d)));
         return conS();
