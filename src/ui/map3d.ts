@@ -68,6 +68,7 @@ import { RelojVisual } from "./map3d/relojVisual";
 import { CLIP_POST, MAX_CLIPS, REC_T, interpolarFrame, recortarClip, resolverPuntoDesdeRec, ventanaReplay } from "./map3d/repeticion";
 import { arrSuave as arrSuaveDe, lateralTrazada, buildTrackData, sampleTrack, lateralDe, pitCorridoOf, sitioCoche, suavizaLado, arrAt as arrAtTrack, pitRampOf, pitBoxRampOf, pitLaneOffOf, pitCocheOf, pitDesnivelOf, pitTunnelYOf, pitCruceOf, pitLadoOf, scEnBoxes } from "./map3d/trazado";
 import { variacionTrazada } from "./map3d/trazada";
+import { compuestoActual, desgasteMax as desgasteMaxCoche, enCalleBoxesVisual, enGarajeVisual, enPistaVisual } from "./map3d/estadoVisual";
 import { PASO, Obra, lineas, lienzoMuro, lienzoFachadas } from "./map3d/frentes";
 import { muelles, cruzaPista } from "./map3d/puerto";
 import * as decorado from "./map3d/decorado";
@@ -7919,8 +7920,8 @@ function updatePoses(dtReal) {
     // un coche que se ha estrellado se queda un rato donde acabó
     const wreck = c.loc === "out" && c.fx?.k === "crash" && tNow - reloj.de(c.fx.t) < WRECK_T;
     // en el garaje: los de libres y clasificación que no están en pista y los que han abandonado por avería
-    const inGarage = c.loc === "garage" || (c.loc === "out" && !wreck && c.fx?.k !== "crash");
-    const lane = c.loc === "lane_out" || c.loc === "lane_in", fin = c.loc === "fin" && isFinite(c.finishT);
+    const inGarage = enGarajeVisual(c, wreck);
+    const lane = enCalleBoxesVisual(c), fin = c.loc === "fin" && isFinite(c.finishT);
     if (!visible(c) && !wreck && !inGarage && !lane && !fin) { pose.delete(c.id); continue; }
     let p = pose.get(c.id);
     if (!p) { p = mkS(); p.c = c; p.lat = 0; p.latV = 0; p.acc = 0; p.roll = 0; p.vAnt = c.v; pose.set(c.id, p); }
@@ -7943,7 +7944,7 @@ function updatePoses(dtReal) {
     } else p.latV = 0;
     p.latAnterior = p.lat;
     p.pinchada = ruedaPinchada(c); p.fondo = c.floor;
-    p.wing = c.wing ?? 0; p.enPista = c.loc === "track" ? 1 : 0; p.impactPitch = 0;
+    p.wing = c.wing ?? 0; p.enPista = enPistaVisual(c) ? 1 : 0; p.impactPitch = 0;
     // En la parrilla manda la casilla de salida, aunque la trazada de la recta pase por un borde.
     p.pesoLinea = (1 - Math.min(1, Math.abs(p.lat))) * (c.gridSide ? sstep(0, 120, p.s - c.gridS) : 1);
     // el compuesto que traía: la simulación cambia el juego al acabar el servicio
@@ -9810,7 +9811,7 @@ function draw3d(dt, now) {
   for (const p of list) {
     const c = p.c;
     const vCar = p.vDib ?? 0;
-    const onTrack = replay ? (p.enPista ?? (p.enBoxes ? 0 : 1)) : (c.loc === "track" ? 1 : 0);
+    const onTrack = replay ? (p.enPista ?? (p.enBoxes ? 0 : 1)) : (enPistaVisual(c) ? 1 : 0);
     const wingDmg = replay ? (p.wing ?? 0) : c.wing;
     // base del coche: delante, lado y arriba, con cabeceo al frenar o acelerar y balanceo en curva
     let fx = p.fx, fy = p.fy, fz = p.fz, rx = p.sx, ry = 0, rz = p.sz;
@@ -9874,9 +9875,9 @@ function draw3d(dt, now) {
       : p.direccion + (giroObjetivo - p.direccion) * (1 - Math.exp(-Math.max(0, p.simDt) / 0.055));
     const brkT = onTrack ? clamp((-p.acc - 10) / 26, 0, 1) : 0;
     p.brk = p.brk === undefined ? brkT : p.brk + (brkT - p.brk) * (1 - Math.exp(-dt / 0.18));
-    _col.set(COMPOUND[c.tyres?.c] || "#888888");
+    _col.set(COMPOUND[compuestoActual(c)] || "#888888");
     const spd01 = clamp(vCar / 85, 0, 1);
-    const desgasteMax = Math.max(c.tyres?.F?.wear ?? 0, c.tyres?.R?.wear ?? 0);
+    const desgasteMax = desgasteMaxCoche(c);
     const i3 = Math.min(T.n - 1, Math.floor(mod(p.s, T.L) / T.ds)), miL = track.msOfPoint[i3];
     const desvio = p.rp ? p.rp.l - T.line[i3] : p.lat;
     const wet = onTrack ? aguaBajoCoche(sess.water[miL], sess.waterOff[miL], desvio) : 0;
