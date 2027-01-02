@@ -8076,8 +8076,8 @@ function juntaToques(list, W) {
     if (q && !q.enBoxes && q.c.loc === "track" && Number.isFinite(q.l0) && Number.isFinite(p.l0)) {
       let ds = mod(q.s - p.s + T.L / 2, T.L) - T.L / 2;
       const dl = (q.l0 - p.l0) * W_REAL / W;
-      if (ds > 4.6 && ds < 32) {
-        quiereS = Math.min(24, Math.max(0, ds - 5.45)) * cerca; p.tocaCon = otro;
+      if (ds > 4.6 && ds < 8.5) {
+        quiereS = Math.min(2.5, Math.max(0, ds - 5.45)) * cerca; p.tocaCon = otro;
         // si hay otro coche en medio, hasta él y no más
         for (const x of list) if (x !== p && x !== q && !x.enBoxes) {
           const d = mod(x.s - p.s + T.L / 2, T.L) - T.L / 2;
@@ -8197,25 +8197,16 @@ function apoyoEje(p, x, via) {
   return apoyoPiano(lateral, borde, via, ancho, arrAt(ladoP ? T.kHP : T.kHO, s), (ladoP ? T.kStyleP : T.kStyleO)[i]);
 }
 
-/** Los que están parados o cruzados y hay que rodear: accidentados (hasta que la grúa los levanta) y trompos. */
+/** Accidentados cuya trayectoria visual (accidenteDe) puede diferir de c.lat. Los trompos ya se esquivan en sim. */
 function obstaculos(list, W) {
   const r = [], e = W_REAL / W;
   for (const p of list) {
-    const crash = p.fxK === "crash";
-    if (p.rp || !Number.isFinite(p.l0) || p.wL0 !== W || !(crash ? p.fxTau < 72 : p.fxK === "spin" && p.fxTau < (p.fxPierde ?? 0) * 0.9)) continue;
+    if (p.fxK !== "crash" || p.rp || !Number.isFinite(p.l0) || p.wL0 !== W || !(p.fxTau < 72)) continue;
     const l = p.l0 * e, yaw = p.yaw || 0, co = Math.abs(Math.cos(yaw)), se = Math.abs(Math.sin(yaw)), ancho = 0.95 * co + 2.7 * se;
     const o = { id: p.c.id, s: p.s, medio: 2.7 * co + 0.95 * se, min: l - ancho, max: l + ancho, paso: 1 };
-    if (!crash) {
-      // acabará por fuera (fxSide), así que se le pasa por dentro, salvo que ahora mismo no quepa nadie
-      const der = lateralDe(T, p.s, 1, W_REAL) - o.max, izq = o.min - lateralDe(T, p.s, -1, W_REAL), [dentro, fuera] = p.fxSide > 0 ? [izq, der] : [der, izq];
-      o.paso = (dentro < 1.6 && fuera > dentro + 1 ? 1 : -1) * (p.fxSide || 1);
-    } else {
-      // el lado con más sitio donde se queda parado, para no cambiar de idea mientras resbala
-      const a = accidenteDe(p.c), fin = a.en(a.dura), s = p.sGolpe + fin.ds;
-      o.paso = lateralDe(T, s, 1, W_REAL) - fin.l > fin.l - lateralDe(T, s, -1, W_REAL) ? 1 : -1;
-      // y, si se puede, sitio para los comisarios
-      if (p.fxTau > 6 && p.fxTau < 60) { if (o.paso > 0) o.max += 1.1; else o.min -= 1.1; }
-    }
+    const a = accidenteDe(p.c), fin = a.en(a.dura), s = p.sGolpe + fin.ds;
+    o.paso = lateralDe(T, s, 1, W_REAL) - fin.l > fin.l - lateralDe(T, s, -1, W_REAL) ? 1 : -1;
+    if (p.fxTau > 6 && p.fxTau < 60) { if (o.paso > 0) o.max += 1.1; else o.min -= 1.1; }
     r.push(o);
   }
   return r;

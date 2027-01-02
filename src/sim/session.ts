@@ -1103,6 +1103,7 @@ export class Session {
   private _msTrim = 0;
   private _onPos: Float64Array = new Float64Array(0);
   private _vStep0: Float64Array = new Float64Array(0);
+  private _obs: Car[] = [];
   private _latDt = -1;
   private _latK = 0;
   private _latKq = 0;
@@ -3052,6 +3053,14 @@ export class Session {
       c.delay -= lose;
       v *= 1 - lose / dt;
     }
+    if (c.maneuver?.touch) {
+      const aT = this.carById(c.maneuver.a);
+      if (aT.loc === "track") {
+        let relT = (((c.s - aT.s) % L) + L) % L;
+        if (relT > L / 2) relT -= L;
+        if (relT < -CAR_LEN * 0.6 && relT > -22 && v < aT.v + 3) v = Math.max(v, aT.v + 3);
+      }
+    }
     if (vPrev > 0 && !launching && !(c.gridAt !== undefined && this.gridForm) && !(c.redQ && this.trainHold && !c.unlap)) {
       v = clamp(v, Math.max(v > 0 ? 1 : 0, vPrev - PHYS_BRAKE * dt), vPrev + PHYS_ACCEL * dt);
     }
@@ -4904,12 +4913,17 @@ export class Session {
       if (mv.touch) {
         // el que se mete va a por el sitio del otro hasta que se tocan (o se acaba el tiempo, o cambia la bandera)
         const byDef = mv.touch.byDef, mover = byDef ? a : c, other = byDef ? c : a;
-        const touching = Math.abs(rel) < CAR_LEN && Math.abs((c.lat ?? 0) - (a.lat ?? 0)) < CAR_W;
+        const dlTouch = Math.abs((c.lat ?? 0) - (a.lat ?? 0));
+        const touching = Math.abs(rel) < CAR_LEN && dlTouch < CAR_W;
         if (a.loc !== "track") { c.maneuver = undefined; continue; }
         if (touching || age > TOUCH_T || this.flag !== "green") {
           c.maneuver = undefined;
-          if (touching) this.stats.touchGeo++;
-          this.contact(c, a, touching ? this.touchSeverity(c, a) : TOUCH_MEAN, byDef);
+          if (touching) {
+            this.stats.touchGeo++;
+            this.contact(c, a, this.touchSeverity(c, a), byDef);
+          } else if (age > TOUCH_T && this.flag === "green" && Math.abs(rel) < CAR_LEN * 2.0 && dlTouch < CAR_W * 2.2) {
+            this.contact(c, a, TOUCH_MEAN, byDef);
+          }
           continue;
         }
         c.latWant = mv.side * MV_SIDE; a.latWant = -mv.side * (mv.cover ? MV_COVER : MV_YIELD);
@@ -5054,6 +5068,69 @@ export class Session {
     const k = this._latK, kq = this._latKq;
     const lineArr = tr.line, lineLen = lineArr.length, msOfPt = tr.msOfPoint, wrArr = tr.wr;
     const wReal = tr.wReal, ds = tr.ds;
+    // Esquiva de coches accidentados (< 72 s) y trompos con pérdida activa
+    const obs = this._obs;
+    obs.length = 0;
+    for (let i = 0; i < cars.length; i++) {
+      const o = cars[i];
+      if ((o.loc === "out" && o.fx?.k === "crash" && this.t - o.fx.t < 72) || (o.loc === "track" && o.fx?.k === "spin" && o.delay > 0.3)) {
+        obs.push(o);
+      }
+    }
+    if (obs.length > 0) {
+      for (let i = 0; i < n; i++) {
+        const me = on[i];
+        if (me.offWide) continue;
+        const posMe = onPos[i];
+        const piMe = Math.min(lineLen - 1, Math.floor(posMe / ds));
+        const hw = wReal * wrArr[piMe];
+        const ahead = Math.max(45, 1.8 * me.v);
+        for (let j = 0; j < obs.length; j++) {
+          const o = obs[j];
+          if (o === me) continue;
+          let dS = (((o.s % L) + L) % L) - posMe;
+          if (dS > L / 2) dS -= L; else if (dS < -L / 2) dS += L;
+          if (dS <= -8 || dS >= ahead) continue;
+          const oLat = o.lat ?? 0;
+          const passSign = oLat > 0 ? -1 : oLat < 0 ? 1 : (me.id & 1 ? 1 : -1);
+          const safeLat = clamp(oLat + passSign * (CAR_W + 1.0), -LAT_MAX * hw, LAT_MAX * hw);
+          const wantOff = clamp((safeLat - lineArr[piMe] * this.lineFactorMs(msOfPt[piMe]) * hw) / Math.max(2, hw), -LAT_MAX, LAT_MAX);
+          if (Math.abs(wantOff) > Math.abs(me.latWant!) || Math.sign(wantOff) !== Math.sign(oLat || -passSign)) {
+            me.latWant = wantOff;
+            me.latQuick = true;
+            me.inMv = true;
+          }
+        }
+      }
+    }
+    // Separación mínima de cajas 2D en paralelo (excluyendo toques intencionados y salidas de pista)
+    if (n > 1) {
+      const checkMax = n - 1 < 3 ? n - 1 : 3;
+      const minLatSep = CAR_W + 0.35;
+      for (let i = 0; i < n; i++) {
+        const a = on[i];
+        if (a.offWide) continue;
+        const posA = onPos[i];
+        const hw = wReal * wrArr[Math.min(lineLen - 1, Math.floor(posA / ds))];
+        for (let k = 1; k <= checkMax; k++) {
+          const fi = (i - k + n) % n;
+          const b = on[fi];
+          if (b === a || b.offWide) continue;
+          if ((a.maneuver?.touch && a.maneuver.a === b.id) || (b.maneuver?.touch && b.maneuver.a === a.id)) continue;
+          let gapS = onPos[fi] - posA;
+          if (gapS < 0) gapS += L;
+          if (gapS > CAR_LEN + 2.0) continue;
+          const dlWant = (b.latWant! - a.latWant!) * hw;
+          if (Math.abs(dlWant) >= minLatSep) continue;
+          const dlNow = (b.lat ?? 0) - (a.lat ?? 0);
+          const sgn = Math.abs(dlNow) > 0.1 ? Math.sign(dlNow) : (b.id > a.id ? 1 : -1);
+          const pushOff = ((minLatSep - Math.abs(dlWant)) * 0.5) / Math.max(2, hw);
+          a.latWant = clamp(a.latWant! - sgn * pushOff, -LAT_MAX, LAT_MAX);
+          b.latWant = clamp(b.latWant! + sgn * pushOff, -LAT_MAX, LAT_MAX);
+          a.latQuick = b.latQuick = true;
+        }
+      }
+    }
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       const prevOff = c.latOff ?? 0;

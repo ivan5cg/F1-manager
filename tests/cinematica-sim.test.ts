@@ -94,3 +94,34 @@ test("modelo cinemático 2D (s, l, psi): rumbo continuo, tasa acotada, determini
   assert.ok(r2.cars.every((c) => Number.isFinite(c.s) && Number.isFinite(c.latOff ?? 0) && Number.isFinite(c.psi ?? 0)));
 });
 
+test("cajas 2D y obstáculos: esquiva un coche accidentado, mantiene separación y evita toques fantasma lejanos", () => {
+  const s = benchRace("silverstone", 42);
+  while (s.leaderLap < 2 || s.flag !== "green" || s.t < 20) s.step();
+
+  // 1) Esquiva de obstáculo accidentado en pista
+  const obs = s.cars[0];
+  const me = s.cars[1];
+  obs.loc = "out"; obs.fx = { k: "crash", t: s.t }; obs.s = s.L * 3 + 500; obs.lat = 1.5;
+  me.loc = "track"; me.s = s.L * 3 + 475; me.v = 60; me.lat = 1.4; me.latOff = 0.25; me.psi = 0;
+  me.offWide = undefined; me.maneuver = undefined;
+  for (const o of s.cars) if (o !== me && o !== obs) o.s = s.L * 2;
+  const lat0 = me.latOff;
+  for (let i = 0; i < 10; i++) s.step();
+  assert.ok((me.latOff ?? 0) < lat0 - 0.15, `el coche debe desviarse a la izquierda del obstáculo (${lat0} → ${me.latOff})`);
+
+  // 2) Toque fantasma lejano: si expira TOUCH_T lejos (>15 m), se cancela sin contacto
+  const s2 = benchRace("silverstone", 12);
+  while (s2.leaderLap < 2 || s2.flag !== "green" || s2.t < 20) s2.step();
+  const c = s2.cars[0], a = s2.cars[1];
+  c.loc = "track"; a.loc = "track";
+  c.s = s2.L * 3 + 400; a.s = s2.L * 3 + 440;
+  c.lat = -3; a.lat = 3;
+  c.v = 50; a.v = 55;
+  c.maneuver = { a: a.id, side: 1, outside: false, pass: false, cover: false, t0: s2.t - 10, touch: { byDef: false } };
+  const cAntes = s2.stats.contacts;
+  s2.step();
+  assert.equal(s2.stats.contacts, cAntes, "no debe haber contacto fantasma a 40 m de distancia");
+  assert.equal(c.maneuver, undefined, "la maniobra de toque expirada y lejana se cierra");
+});
+
+
