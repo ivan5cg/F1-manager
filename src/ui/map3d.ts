@@ -10111,6 +10111,23 @@ function draw3d(dt, now) {
       }
     }
     if (p.fxK && p.simDt > 0) emitFx(p, c, m4, k, fx, fz);
+    if (q > 0 && !reduced && onTrack && !p.enBoxes && p.simDt > 0) {
+      if (!p.fxK && p.gnd > 0.25 && vCar > 12) {
+        const rateG = Math.min(28, 10 + p.gnd * vCar * 0.45) * p.simDt;
+        const nnG = Math.min(2, Math.floor(rateG) + (Math.random() < rateG % 1 ? 1 : 0));
+        for (let j = 0; j < nnG; j++) {
+          const wzG = j % 2 ? 0.82 : -0.82;
+          _e.set(-1.75, 0.12, wzG).applyMatrix4(m4);
+          emit(_e.x, _e.y, _e.z, -fx * 1.8 + (Math.random() - 0.5) * 0.9, 0.35 + Math.random() * 0.45, -fz * 1.8 + (Math.random() - 0.5) * 0.9, 0.24 * k, 1.35 * k, 0.72, 0.66, 0.58, 0.44, Math.min(0.42, 0.16 + p.gnd * 0.22), 0.35);
+        }
+      }
+      const apoyoTot = Math.abs(p.apoyoDel || 0) + Math.abs(p.apoyoTras || 0);
+      if (k < 1.15 && apoyoTot > 0.045 && vCar > 30 && Math.random() < p.simDt * 10) {
+        const sideK = (p.kap || 0) >= 0 ? -0.82 : 0.82;
+        _e.set(-1.65, 0.10, sideK).applyMatrix4(m4);
+        emit(_e.x, _e.y, _e.z, -fx * 1.5 + (Math.random() - 0.5) * 0.5, 0.22 + Math.random() * 0.25, -fz * 1.5 + (Math.random() - 0.5) * 0.5, 0.16 * k, 0.78 * k, 0.40, 0.72, 0.66, 0.56, 0.20, 0.25);
+      }
+    }
     if (pinchada >= 0 && onTrack && !p.enBoxes && p.simDt > 0 && vCar > 4) {
       // humo gris oscuro de goma deshilachada en la rueda pinchada para distinguirlo también desde lejos
       const wd = WHEELS[pinchada], xP = 22 * p.simDt, nnP = Math.min(4, Math.floor(xP) + (Math.random() < xP % 1 ? 1 : 0));
