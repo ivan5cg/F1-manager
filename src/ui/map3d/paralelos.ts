@@ -15,7 +15,7 @@ interface Pose {
   metro: number; filaT?: number; filaS?: number; filaV?: number; objetivo?: number;
 }
 interface Sitio {
-  p: Pose; m: number; min: number; max: number; d: number;
+  p: Pose; m: number; min: number; max: number; d: number; prevD: number; dt: number;
   t: number; x: number; z: number; sx: number; sz: number; escala: number; ancho: number; largo: number;
 }
 interface Pareja {
@@ -91,7 +91,13 @@ export class Paralelos {
         const tope = Math.min(dos.metro - (FILA + ANCHO) * estrecha * huecoFila(p, dos, T.L),
           tres ? tres.metro - FILA * huecoFila(p, tres, T.L) : Infinity);
         if (p.metro > tope) {
-          const espera = Math.min(p.metro - tope, p.s - (p.filaS ?? -Infinity));
+          const dtFila = p.w - (p.filaT ?? -1);
+          const falta = p.metro - tope;
+          const prevV = p.filaV ?? p.vDib;
+          const topeEspera = p.filaS !== undefined && dtFila > 0 && dtFila < 0.5
+            ? Math.max(0, p.s - (p.filaS + (prevV - 65 * dtFila) * dtFila))
+            : Infinity;
+          const espera = Math.min(falta, p.s - (p.filaS ?? -Infinity), topeEspera);
           p.s -= espera; p.metro -= espera;
         }
       }
@@ -111,11 +117,11 @@ export class Paralelos {
       if ((p.enBoxes && !p.mezcla) || p.c.loc !== "track" || p.b?.arcen) { this.sitios.delete(p.c.id); continue; }
       let a = this.sitios.get(p.c.id);
       if (!a) {
-        a = { p, m: 0, min: 0, max: 0, d: 0, t: -1, x: 0, z: 0, sx: 0, sz: 0, escala, largo: LARGO, ancho: ANCHO };
+        a = { p, m: 0, min: 0, max: 0, d: 0, prevD: 0, dt: -1, t: -1, x: 0, z: 0, sx: 0, sz: 0, escala, largo: LARGO, ancho: ANCHO };
         this.sitios.set(p.c.id, a);
       }
       const dt = p.w - a.t;
-      a.p = p; a.m = ((p.s % T.L) + T.L) % T.L;
+      a.p = p; a.m = ((p.s % T.L) + T.L) % T.L; a.dt = dt;
       // Si dos se van juntos a la escapatoria, uno puede quedarse más corto, nunca ir más allá.
       // El que se incorpora desde boxes solo cede terreno a medida que se abre la calle.
       const mezcla = p.enBoxes ? p.mezcla! : 1;
@@ -133,7 +139,8 @@ export class Paralelos {
       // Al despejarse el camino se vuelve poco a poco a la trazada.
       const previo = a.d * (escala / a.escala);
       const paso = Math.max(0, dt) * 4 * escala;
-      a.d = previo - acotar(previo, -paso, paso);
+      const ret = Math.min(Math.abs(previo) * (1 - Math.exp(-Math.max(0, dt) / 0.35)), Math.max(0, dt) * 3.5 * escala);
+      a.d = previo - Math.sign(previo) * ret;
       if (a.t >= 0 && dt > 0 && !p.fxK && !p.enBoxes && escala === a.escala && (previo || p.lat)) {
         // Medir solo el movimiento transversal al rumbo medio. Así, cuando cambia de lado,
         // la vuelta a la trazada y la maniobra del motor no se suman en un solo fotograma.
@@ -149,6 +156,8 @@ export class Paralelos {
         a.d = previo + acotar(acotar(a.d, min, max) - previo, -tope, tope);
         a.min = Math.min(min, a.d); a.max = Math.max(max, a.d);
       }
+      // Base tras absorber dif de la simulación: Fase 1 solo acota el empuje de anticipación añadido.
+      a.prevD = a.d;
       pista.push(a);
     }
 
@@ -168,7 +177,7 @@ export class Paralelos {
       const l = (a.largo + b.largo) / 2, w = (a.ancho + b.ancho) / 2;
       const largo = l * cos + w * sen + HOLGURA_LONGITUDINAL, hueco = Math.abs(avance) - largo;
       const cierre = (p.vDib - q.vDib) * Math.sign(avance);
-      const anticipar = 1.6 + acotar(cierre * 0.45, 0, 16);
+      const anticipar = 3.0 + acotar(cierre * 0.45, 0, 16);
       if (hueco >= anticipar + 4) continue;
       const f = acotar(hueco / anticipar, 0, 1);
       const enToque = (!!p.c.maneuver?.touch && p.c.maneuver.a === q.c.id)
@@ -191,19 +200,40 @@ export class Paralelos {
       r.fd = der.p.rx * rz - der.p.rz * rx;
     }
 
-    // Repartir el espacio que falta entre los dos. Si uno está contra el borde, lo cede el otro.
+    // Fase 1: anticipación suave cuando aún no se solapan, acotando la velocidad lateral por fotograma.
+    if (n) {
+      for (let j = 0; j < n; j++) {
+        const { izq, der, margen, ki, kd, avance, fi, fd, largo, suavidad } = this.parejas[j];
+        const distancia = avance + der.d * fd - izq.d * fi;
+        const fondo = largo - Math.abs(distancia);
+        if (fondo > 0) continue;
+        const falta = (margen + izq.d * ki - der.d * kd) * suavidad;
+        if (falta < 0.001) continue;
+        const li = (izq.d - izq.min) * ki, ld = (der.max - der.d) * kd;
+        const a = Math.min(li, Math.max(falta / 2, falta - ld)), b = Math.min(ld, falta - a);
+        izq.d -= a / ki; der.d += b / kd;
+      }
+      for (const a of pista) {
+        if (a.t >= 0 && a.dt > 0 && a.dt < 0.5) {
+          const tope = a.dt * 4.5 * escala;
+          a.d = acotar(a.prevD + acotar(a.d - a.prevD, -tope, tope), a.min, a.max);
+        }
+      }
+    }
+
+    // Fase 2: repartir el espacio que falta cuando ya hay solape físico. Si uno está contra el borde, lo cede el otro.
     // Repetir solo para propagar una corrección al tercero cuando van de tres en fondo.
     for (let k = 0; k < 24 && n; k++) {
       // Si el grupo llena todo el ancho, ceder la holgura antes de que se rocen las carrocerías.
       const justo = k >= 12;
       let cambio = false;
       for (let j = 0; j < n; j++) {
-        const { izq, der, margen, ki, kd, avance, fi, fd, largo, suavidad } = this.parejas[j];
+        const { izq, der, margen, ki, kd, avance, fi, fd, largo } = this.parejas[j];
         const distancia = avance + der.d * fd - izq.d * fi;
         const fondo = largo - (justo ? HOLGURA_LONGITUDINAL : 0) - Math.abs(distancia);
         const cerca = fondo > 0;
-        if (k && !cerca) continue;
-        const falta = (margen + izq.d * ki - der.d * kd - (justo ? HOLGURA_LATERAL * anchoVisual : 0)) * (cerca ? 1 : suavidad);
+        if (!cerca) continue;
+        const falta = margen + izq.d * ki - der.d * kd - (justo ? HOLGURA_LATERAL * anchoVisual : 0);
         if (falta < 0.001) continue;
         const li = (izq.d - izq.min) * ki, ld = (der.max - der.d) * kd;
         const a = Math.min(li, Math.max(falta / 2, falta - ld)), b = Math.min(ld, falta - a);

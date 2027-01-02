@@ -256,3 +256,41 @@ test("variacionTrazada es determinista, continua en meta, diferente por piloto y
   assert.ok(gastada > normal, "con goma gastada se abre hacia fuera");
 });
 
+test("paralelos: la anticipación antes de solaparse se reparte gradualmente sin saltar en un paso", () => {
+  const grupo = new Paralelos();
+  const a = coche(0, 100, -0.2), b = coche(1, 108, 0.2);
+  a.vDib = 45; b.vDib = 30;
+  grupo.colocar(pista, [a, b], 6);
+  const prevA = a.pz, prevB = b.pz;
+  // Paso de 0,05 s: se acercan sin llegar a solaparse longitudinalmente todavía
+  Object.assign(a, { w: 1.05, s: 102.25, px: 102.25, pz: -0.2, l0: -0.2 });
+  Object.assign(b, { w: 1.05, s: 109.5, px: 109.5, pz: 0.2, l0: 0.2 });
+  grupo.colocar(pista, [a, b], 6);
+  assert.ok(Math.abs(a.pz - prevA) <= 0.24, `a saltó ${Math.abs(a.pz - prevA).toFixed(3)} m`);
+  assert.ok(Math.abs(b.pz - prevB) <= 0.24, `b saltó ${Math.abs(b.pz - prevB).toFixed(3)} m`);
+  // Cuando ya se solapan físicamente, garantiza que no se monten uno encima del otro
+  Object.assign(a, { w: 1.1, s: 108, px: 108, pz: -0.2, l0: -0.2 });
+  Object.assign(b, { w: 1.1, s: 109, px: 109, pz: 0.2, l0: 0.2 });
+  grupo.colocar(pista, [a, b], 6);
+  assert.ok(Math.abs(b.pz - a.pz) >= 1.9, `solape al emparejarse: ${Math.abs(b.pz - a.pz).toFixed(3)} m`);
+});
+
+test("escalonar: absorbe un hueco en fila sin detener un coche de golpe en 0,05 s", () => {
+  const grupo = new Paralelos();
+  const estrecha = {
+    ...pista,
+    medio: new Float32Array(10).fill(5.0),
+  };
+  const c0 = coche(0, 120, 0), c1 = coche(1, 118, 0), c2 = coche(2, 110, 0);
+  c0.vDib = 30; c1.vDib = 30; c2.vDib = 30;
+  grupo.escalonar(estrecha, [c0, c1, c2]);
+  const s2Prev = c2.s;
+  // Paso de 0,05 s: c2 avanza pero queda muy cerca de c0 en pista estrecha
+  c0.w = c1.w = c2.w = 1.05;
+  c0.s = 120.5; c1.s = 118.5; c2.s = 113.5;
+  grupo.escalonar(estrecha, [c0, c1, c2]);
+  const vMedia = (c2.s - s2Prev) / 0.05;
+  assert.ok(vMedia >= 26, `frenazo excesivo: ${vMedia.toFixed(1)} m/s`);
+});
+
+
