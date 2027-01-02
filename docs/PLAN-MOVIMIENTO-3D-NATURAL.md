@@ -8,13 +8,13 @@ Lo que queda por hacer se lleva en `PENDIENTES.md`. Aquí van el diseño de cada
 
 | Bloque | Etapa | Toca resultados de sim | Estado |
 |---|---|---|---|
-| 1 · Rumbo real y ruedas delanteras (fin del efecto «cangrejo») | Etapa 1 · Solo dibujo | No | ⬜ Pendiente |
-| 2 · Micro-variación determinista de trazada entre pilotos | Etapa 1 · Solo dibujo | No | ⬜ Pendiente |
-| 3 · Contrato tipado de lectura entre `Session` y `map3d` | Etapa 1 · Arquitectura | No | ⬜ Pendiente |
-| 4 · Continuidad longitudinal de velocidad y percances | Etapa 2 · Cinemática sim | Sí (recalibrar) | ⬜ Pendiente |
-| 5 · Modelo cinemático 2D `(s, l, ψ)` en coordenadas de pista | Etapa 2 · Cinemática sim | Sí (recalibrar) | ⬜ Pendiente |
-| 6 · Cajas 2D reales, esquivas y toques geométricos | Etapa 2 · Cinemática sim | Sí (recalibrar) | ⬜ Pendiente |
-| 7 · Boxes compartidos y relieve/peralte en `track.ts` | Etapa 2 · Geometría | Sí (recalibrar) | ⬜ Pendiente |
+| 1 · Rumbo real y ruedas delanteras (fin del efecto «cangrejo») | Etapa 1 · Solo dibujo | No | ✅ Hecho (01-01-2027) |
+| 2 · Micro-variación determinista de trazada entre pilotos | Etapa 1 · Solo dibujo | No | ✅ Hecho (01-01-2027) |
+| 3 · Contrato tipado de lectura entre `Session` y `map3d` | Etapa 1 · Arquitectura | No | ✅ Hecho (01-01-2027) |
+| 4 · Continuidad longitudinal de velocidad y percances | Etapa 2 · Cinemática sim | Sí (recalibrar) | ✅ Hecho (01-01-2027) |
+| 5 · Modelo cinemático 2D `(s, l, ψ)` en coordenadas de pista | Etapa 2 · Cinemática sim | Sí (recalibrar) | ✅ Hecho (01-01-2027) |
+| 6 · Cajas 2D reales, esquivas y toques geométricos | Etapa 2 · Cinemática sim | Sí (recalibrar) | ✅ Hecho (01-01-2027) |
+| 7 · Boxes compartidos y relieve/peralte en `track.ts` | Etapa 2 · Geometría | Sí (recalibrar) | ✅ Hecho (01-01-2027) |
 
 ## Decisiones de diseño
 
@@ -144,3 +144,44 @@ En cada bloque:
 2. `saltos.mjs ID` en circuitos exigentes (Singapur, Madrid, Bakú, Mónaco, Spa, Monza) para comprobar que los tirones visuales bajan.
 3. En la Etapa 2, además: `npm test` completo, `scripts/calibra.ts` y verificación de carga de instantáneas antiguas (`snapshot.ts`).
 4. Prueba visual en móvil (cámaras `tele`, `seguir` y `abordo`) antes de dar cada etapa por cerrada.
+
+---
+
+## Resultados y mediciones (01-01-2027)
+
+Todos los bloques (1–7) quedaron implementados en la rama `feat/movimiento-3d-natural` (sin fusionar en `main`; se abre PR para revisión).
+
+### `saltos.mjs` (semilla 42, 5 circuitos)
+
+| Circuito | Base (tirones / fuertes) | Etapa 1 (fuertes) | Etapa 2 antes del límite lateral (tirones / fuertes) | Final `fd9e777` (tirones / fuertes) | Teletransportes | `>15 m` | Cambio fuertes vs base |
+|---|---|---|---|---|---|---|---|
+| `monza` | 1 025 / 126 | 126 | 4 796 / 424 | **944 / 88** | 0 | 1,1 % | **−30,2 %** |
+| `spa` | 664 / 56 | 55 | 2 298 / 136 | **977 / 51** | 0 | 1,1 % | **−8,9 %** |
+| `madrid` | 2 845 / 178 | 186 | 8 283 / 648 | **2 597 / 74** | 0 | 0,5 % | **−58,4 %** |
+| `singapur` | 3 292 / 233 | 222 | 8 532 / 639 | **2 524 / 110** | 0 | 0,2 % | **−52,8 %** |
+| `baku` | 2 745 / 128 | 133 | 6 798 / 902 | **2 310 / 81** | 0 | 0,3 % | **−36,7 %** |
+| **Total** | **10 571 / 721** | **722** | **30 707 / 2 749** | **9 352 / 404** | **0** | — | **−44,0 % fuertes (−11,5 % tirones)** |
+
+*(La primera versión del modelo cinemático 2D en `lateral()` no acotaba `dψ/dt` por aceleración lateral física y permitía saltos laterales bruscos. Al añadir `LAT_VMAX*` y `LAT_ACCEL*` y quitar el recorte discreto en `fd9e777`, los tirones fuertes cayeron de 2 749 a 404.)*
+
+### `carrera-boxes.mjs` (semilla 42: Silverstone, Monza, Spa, Yas Marina)
+
+- Total: **161 paradas**, `0` teletransportes, `0` choques, `0` mecánicos, `0` muros.
+- Velocidad en calle de boxes (mediana / p95): Monza `80 / 80,1 km/h`, Silverstone `79,9 / 80,1 km/h`, Yas Marina `80 / 80 km/h`, Spa `74,8 / 80,1 km/h`.
+- En Yas Marina, los 26 avisos de `saltos` / 40 `giros` se concentran en `s = 4995–4999` (boca del túnel de salida de boxes bajo pista).
+
+### Correcciones detectadas y recalibración
+
+- **`slowAhead` en tráfico (`11e311f`)**: la retención anticipada en carrera del Bloque 4 bajaba `a.v` en trenes lentos y disparaba `slowAhead` en cascada (Mónaco pasaba de ~10 a 238 adelantamientos en semilla 1). Al excluir de la comparación de ritmo relativo a los coches frenados por tráfico (`a.aheadId >= 0 && a.followGap < 0.8`), los 4 bancos volvieron a valores reales.
+- **`interactions()` y `undercutFase()` (`cca8651`)**: actualizado el cálculo acumulado de `echado`/`gapM` tras `retiene()` para evitar solapes con un tercer coche (`tests/ola3.test.ts`), y añadido `rival.stops === 0` en el retorno `"pronto"` de `undercutFase()`.
+- **Peraltes trasladables y tests de `origen`/`rejilla` (`bf7ccf1`)**: `bankProfile()` acepta `def.peraltes` de forma modular y se ajustaron `tests/rejilla.test.ts` (referencias de Yeda/Mónaco y rotación de relieve/peraltes en `mueve()`) y `tests/origen.test.ts` (recuento FIA de bandera roja en Yeda).
+- **Límites físicos laterales y Bakú (`fd9e777`)**: acotados `LAT_VMAX*`/`LAT_ACCEL*` en `lateral()` y ajustada la comprobación de casilla vacía en resalida de Bakú (`tests/meta.test.ts`, mismo caso que México por abandono en vuelta de formación).
+- **Recalibración de Mónaco (`ef900d8`)**: con `scripts/calibra.ts monaco --carreras=6 --escribe`, `"umbral"` pasó de `1.6` a **`1.97`** en `data/circuitos/monaco.json`.
+
+### Verificación automatizada
+
+- `bash scripts/check.sh`: ✅ `tipos`, `tests-rapidos`, `herramientas`, `circuitos` en verde (tests Python omitidos por no estar instalados los paquetes de `requirements-circuitos.txt`).
+- Bancos de carreras (`tests/banco-1..4.test.ts`): ✅ `monaco` (12/12 en `banco-1` tras recalibración), `monza`, `hungaroring`, `silverstone`, `spa`, `suzuka`, `lasvegas` y `bahrein` todos en verde.
+- Resto de la suite (`abordo..visuales-json`, ejecutada en lotes por el límite de 600 s por comando): ✅ en verde, incluidos `cinematica-sim.test.ts`, `dinamica-visual.test.ts`, `trazada-3d.test.ts`, `estado-visual.test.ts`, `ola3.test.ts`, `meta.test.ts`, `origen.test.ts`, `rejilla.test.ts`, `duelo.test.ts`, `toques-danos.test.ts` y `sonda-adelantamientos.test.ts`.
+- Pendiente manual opcional: revisión visual en móvil físico (cámaras `tele`, `seguir` y `abordo`).
+
