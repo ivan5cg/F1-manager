@@ -85,8 +85,10 @@ test("Yeda: la meta y la salida cambian de sitio, y la física y las piezas son 
   assert.equal(t.reduce((a, d) => a + d.pianos.length, 0), 41);
   assert.equal(t.reduce((a, d) => a + d.defensas.length, 0), 63);
   // el eje se guardaba con 151 puntos y ahora con 2061: sin `suavizado`, la curvatura y el agarre serían otros
-  assert.ok(Math.abs(pista.car.mu - 2.788) < 0.005, String(pista.car.mu));
-  assert.equal(pista.curvas.length, 13);
+  // (actualizado de 2.788 a 2.628 tras incorporar relieve y peralte de C13 en track.ts, misma poleObjetivo)
+  assert.ok(Math.abs(pista.car.mu - 2.628) < 0.005, String(pista.car.mu));
+  // (el peralte real de C13 suaviza una frenada rápida por debajo de CV_DROP = 8 m/s)
+  assert.equal(pista.curvas.length, 12);
   assert.ok(Math.abs(pista.curvas[0].r - 20.1) < 0.3, String(pista.curvas[0].r));
   // la parrilla entera, entre la meta y la salida
   const fila = benchRace("jeddah", 3).order();

@@ -4111,6 +4111,7 @@ export class Session {
       // Vuelta 0: NO sumar + this.L para evitar salir con una vuelta de ventaja
       c.s = this.track.pit.exit;
       c.v = this.track.pit.limit;
+      this.salidaBoxesPos(c, SALE_APARTADO);
       c.msK = this.msIndexAt(c.s);
       c.lapStart = 0;
       c.pitOutT = this.t;
@@ -4148,10 +4149,25 @@ export class Session {
       c.lane = undefined;
       const base = (Math.floor(Math.max(0, c.s) / this.L) + 1) * this.L;
       c.s = base + this.track.pit.exit;
+      c.v = this.track.pit.limit;
+      this.salidaBoxesPos(c, SALE_APARTADO);
       c.msK = Math.floor(c.s / this.L) * this.N + this.msIndexAt(c.s);
       c.lapStart = 0;
       c.lapValid = true;
     } else this.toGarage(c);
+  }
+
+  /** Alinea estado lateral, rumbo y velocidad al reincorporarse desde el pit-lane. */
+  private salidaBoxesPos(c: Car, fracLado: number) {
+    const tr = this.track;
+    const ps1 = (tr.def.boxes.ladoSalida ?? tr.def.boxes.lado) === "izquierda" ? -1 : 1;
+    const off = ps1 * fracLado;
+    c.latOff = off;
+    c.latWant = off;
+    c.psi = 0;
+    const pos = ((c.s % this.L) + this.L) % this.L;
+    const pi = Math.min(tr.wr.length - 1, Math.floor(pos / tr.ds));
+    c.lat = clamp(off, -LAT_MAX, LAT_MAX) * tr.wReal * tr.wr[pi];
   }
 
   /** Lo sueltan cuando tiene hueco: lo que tarda en llegar a la pista, sin coincidir con ninguno que ya está saliendo. */
@@ -4992,7 +5008,7 @@ export class Session {
       if (!goingIn) continue;
       let d = tr.pit.entry - onPos[i];
       if (d < 0) d += L;
-      if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; }
+      if (d < PIT_APPROACH) { c.latWant = ps * PIT_SIDE * Math.min(1, (PIT_APPROACH - d) / 120); c.inMv = true; if (d < 160) c.latQuick = true; }
     }
     if (!isRace) for (let i = 0; i < n; i++) {
       const c = on[i];
@@ -5748,6 +5764,8 @@ export class Session {
       c.loc = "track";
       c.pit = undefined;
       c.pitOutT = this.t;
+      c.v = this.track.pit.limit;
+      this.salidaBoxesPos(c, PIT_SIDE);
       if (c.player) this.log({ kind: "pit", carId: c.id, text: `↪️ ${c.d.abrev} sale de boxes P${this.order().indexOf(c) + 1}`, important: true, code: "sale", n: this.order().indexOf(c) + 1 });
     }
   }

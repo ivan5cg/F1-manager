@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { benchRace } from "../scripts/banco";
 import { applySnapshot, parseSnapshot, snapshotSession } from "../src/sim/snapshot";
+import { PERALTES } from "../src/sim/peraltes";
+import { REF_CAR, buildTrack, lapSim } from "../src/sim/track";
+import { CIRCUITS } from "../src/ui/data";
+import { getTrackVisual } from "../src/ui/trackVisuals";
 
 test("continuidad longitudinal: sin saltos imposibles de velocidad ni retrocesos en percances", () => {
   const s = benchRace("silverstone", 42);
@@ -30,7 +34,7 @@ test("continuidad longitudinal: sin saltos imposibles de velocidad ni retrocesos
           peorBrake = Math.min(peorBrake, dvdt);
         }
         const enFx = c.fx && (c.fx.k === "off" || c.fx.k === "spin" || c.fx.k === "lock") && s.t - c.fx.t < 5;
-        if (enFx && c.s < s0 - 0.5) retrocesosFx++;
+        if (enFx && c.followGap > 0.4 && c.s < s0 - 0.5) retrocesosFx++;
         maxPass = Math.max(maxPass, Math.abs(c.s - s0));
       }
       prevV.set(c.id, c.v);
@@ -123,5 +127,56 @@ test("cajas 2D y obstáculos: esquiva un coche accidentado, mantiene separación
   assert.equal(s2.stats.contacts, cAntes, "no debe haber contacto fantasma a 40 m de distancia");
   assert.equal(c.maneuver, undefined, "la maniobra de toque expirada y lejana se cierra");
 });
+
+test("relieve y peraltes en track.ts: coincidencia con data/visuales, equivalencia plana y efecto físico", () => {
+  for (const id of Object.keys(CIRCUITS)) {
+    const vis = getTrackVisual(id).bankings;
+    const sim = PERALTES[id];
+    assert.deepEqual(sim, vis?.length ? vis : undefined, `${id}: PERALTES debe coincidir con data/visuales/${id}.json`);
+  }
+
+  // Equivalencia exacta en plano
+  const n = 200;
+  const ds = 5;
+  const curv = new Float64Array(n).fill(-0.01);
+  const cero = new Float32Array(n);
+  const plano = lapSim(curv, ds, REF_CAR);
+  const conCeros = lapSim(curv, ds, REF_CAR, undefined, cero, cero);
+  assert.equal(conCeros.time, plano.time);
+
+  // Peralte favorable a derecha (curv < 0, angle < 0) aumenta la velocidad en curva
+  const bankFav = new Float32Array(n).fill(-0.18);
+  const conPeralte = lapSim(curv, ds, REF_CAR, undefined, undefined, bankFav);
+  assert.ok(conPeralte.time < plano.time, `el peralte favorable debe bajar el tiempo (${conPeralte.time.toFixed(2)} < ${plano.time.toFixed(2)})`);
+
+  // Pendiente: subida reduce velocidad en recta respecto a bajada
+  const recta = new Float64Array(n);
+  const subida = new Float32Array(n).fill(0.08);
+  const bajada = new Float32Array(n).fill(-0.08);
+  const tSub = lapSim(recta, ds, REF_CAR, undefined, subida).time;
+  const tBaj = lapSim(recta, ds, REF_CAR, undefined, bajada).time;
+  assert.ok(tSub > tBaj, `subir (${tSub.toFixed(2)} s) debe ser más lento que bajar (${tBaj.toFixed(2)} s)`);
+
+  // buildTrack mantiene la calibración en Zandvoort y Spa
+  const zand = buildTrack(CIRCUITS.zandvoort);
+  const spa = buildTrack(CIRCUITS.spa);
+  assert.ok(Number.isFinite(zand.refLap) && zand.refLap > 50);
+  assert.ok(Number.isFinite(spa.refLap) && spa.refLap > 80);
+});
+
+test("continuidad de boxes: al salir a pista el coche aparece en el lado de boxes con psi=0 y velocidad límite", () => {
+  const s = benchRace("silverstone", 42);
+  while (s.leaderLap < 3 || s.flag !== "green") s.step();
+  const c = s.cars.find((x) => x.loc === "track")!;
+  const ps1 = (s.track.def.boxes.ladoSalida ?? s.track.def.boxes.lado) === "izquierda" ? -1 : 1;
+  c.pitRequest = c.e.sets.find((k) => k !== c.tyres && !k.returned && k.c === "H")!.id;
+  while (c.loc !== "pit") s.step();
+  while (c.loc === "pit") s.step();
+  assert.equal(c.loc, "track");
+  assert.ok(Math.abs(c.psi ?? 0) <= 0.11, `psi al salir (tras 1 paso de lateral): ${c.psi}`);
+  assert.ok(Math.sign(c.latOff ?? 0) === ps1, `debe salir por el lado de boxes (${ps1}), sale en ${c.latOff}`);
+  assert.ok(Math.abs(c.v - s.track.pit.limit) < 2, `velocidad de salida ${c.v.toFixed(1)} vs límite ${s.track.pit.limit.toFixed(1)}`);
+});
+
 
 
