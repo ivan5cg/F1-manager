@@ -5455,16 +5455,20 @@ export class Session {
       }
       // retención anticipada suave en carrera antes de llegar al tope de seguridad (evita efecto acordeón)
       if (gapM < minGap + 14 && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id) && !this.alongside(b, a)) {
+        const prevS = b.s;
         this.retiene(b, a, gapM, minGap, 3.0, dt);
-        onPos[i] = ((b.s % L) + L) % L;
-        gapM = onPos[ai] - onPos[i];
-        if (gapM < 0 && (i === 0 || -gapM > echado)) gapM += L;
+        const backR = prevS - b.s;
+        if (backR > 0) {
+          onPos[i] = ((b.s % L) + L) % L;
+          gapM += backR;
+          echado += backR;
+        }
       }
       // (un toque en marcha: le deja llegar hasta tocarle)
       if (gapM < minGap && !(b.grant === a.id && this.t < b.grantUntil) && !(b.maneuver?.touch && b.maneuver.a === a.id && gapM > 0.5) && !this.alongside(b, a)) {
         const back = minGap - gapM;
         b.s -= back;
-        echado = back;
+        echado += back;
         const minV = this._vStep0.length > b.id ? Math.max(0, this._vStep0[b.id] - PHYS_BRAKE * dt) : 0;
         if (a.v < b.v && b.v > minV) b.v = Math.max(a.v, minV);
         onPos[i] = ((b.s % L) + L) % L;
