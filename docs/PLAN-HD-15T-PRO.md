@@ -86,6 +86,13 @@ Segunda prueba por piezas (Seguir): HD 53,1; sin bosque lejano 58,7; sin árbole
 
 La GPU sube 23 MB. Montar la capa tarda unos 6 s en Spa y 2 s en Mónaco en el ordenador, repartidos entre fotogramas con la carrera en marcha. Quedan fuera del piloto los carros, los mecánicos fuera de boxes y los caminos.
 
+**Actualización (02-01-2027)** — Se añaden **Nürburgring** y **Estambul** a `src/ui/map3d/hd/circuitos.ts` (pendientes de medición en móvil junto a Monza y Spielberg). Perfilando el arranque 3D en Chrome headless (Vite dev, `412 × 800`) se optimizaron `relieveComun()` (`conjunto.ts`: segmentos precalculados en `Float64Array` y `cortar()`/`dividir()` sin asignaciones), el caché de color en `vertice()` (`tramoLocal.ts`) y `trackDist()` (`map3d.ts`: rejilla plana `Int32Array`):
+
+| Circuito | Arranque antes (CDP) | Arranque después (CDP) | Cuello principal antes → después |
+|---|---:|---:|---|
+| Spa (`tramos`) | 10 183 ms (7 979 hits) | 9 802 ms (7 783 hits) | `cortar`: 4,9 % → fuera del top 10 |
+| Mónaco (`tramos`) | 6 725 ms (5 388 hits) | 6 529 ms (5 165 hits) | `trackDist`: 7,6 % → 2,3 % (−71 %) |
+
 ## 4. Extender lo que funcione
 
 1. **Monza, Singapur y Baréin.** Comprobar bosque rápido a bordo, ciudad nocturna con lluvia y desierto al atardecer. Ajustar materiales compartidos, aparcamientos, iluminación local simulada y actividad en garajes. Evitar que los tres entornos parezcan el mismo lugar.
